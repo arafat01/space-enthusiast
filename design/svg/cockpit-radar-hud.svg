@@ -1,0 +1,317 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img" aria-labelledby="cockpit-hud-title">
+  <title id="cockpit-hud-title">SOLARIS ASCENT — Retro-NASA Cockpit Radar HUD</title>
+  <defs>
+    <linearGradient id="cockpitVoidGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#070B16"/>
+      <stop offset="100%" stop-color="#0B1020"/>
+    </linearGradient>
+    <linearGradient id="consoleShellGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1C2640"/>
+      <stop offset="50%" stop-color="#151D33"/>
+      <stop offset="100%" stop-color="#101729"/>
+    </linearGradient>
+    <linearGradient id="subPanelGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#222F4D"/>
+      <stop offset="100%" stop-color="#18223A"/>
+    </linearGradient>
+    <radialGradient id="radarWellGrad" cx="50%" cy="48%" r="54%">
+      <stop offset="0%" stop-color="#0E2A3F"/>
+      <stop offset="55%" stop-color="#091529"/>
+      <stop offset="100%" stop-color="#060A14"/>
+    </radialGradient>
+    <radialGradient id="holoSphereGrad" cx="42%" cy="38%" r="58%">
+      <stop offset="0%" stop-color="#2CE6FF" stop-opacity="0.28"/>
+      <stop offset="58%" stop-color="#2CE6FF" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#2CE6FF" stop-opacity="0.02"/>
+    </radialGradient>
+    <linearGradient id="throttleBarGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#38E59B"/>
+      <stop offset="55%" stop-color="#FFB020"/>
+      <stop offset="100%" stop-color="#FF5A26"/>
+    </linearGradient>
+    <linearGradient id="fuelBarGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#FFB020"/>
+      <stop offset="28%" stop-color="#2CE6FF"/>
+      <stop offset="100%" stop-color="#A6F4FF"/>
+    </linearGradient>
+    <linearGradient id="heatBarGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#38E59B"/>
+      <stop offset="60%" stop-color="#FFB020"/>
+      <stop offset="100%" stop-color="#FF4757"/>
+    </linearGradient>
+    <linearGradient id="switchActiveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5A26"/>
+      <stop offset="100%" stop-color="#D94012"/>
+    </linearGradient>
+    <radialGradient id="orangeGlowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF5A26" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#FF5A26" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Layer 1: Cockpit Frame & Outer Chassis -->
+  <g id="cockpit-frame">
+    <rect x="0" y="0" width="1200" height="520" fill="url(#cockpitVoidGrad)"/>
+    <!-- Chamfered Retro-NASA Instrument Console Shell -->
+    <path d="M40 16 L1160 16 L1184 40 L1184 484 L1160 504 L40 504 L16 484 L16 40 Z" fill="url(#consoleShellGrad)" stroke="#32436B" stroke-width="2.5"/>
+    <!-- Inner Warm Titanium Trim Pinstripe -->
+    <path d="M46 24 L1154 24 L1174 44 L1174 478 L1154 494 L46 494 L26 478 L26 44 Z" fill="none" stroke="#D8D3C8" stroke-opacity="0.18" stroke-width="1.2"/>
+  </g>
+
+  <!-- Layer 2: Top Telemetry Status Bar -->
+  <g id="top-telemetry-bar">
+    <rect x="38" y="34" width="1124" height="36" rx="8" fill="#0E1528" stroke="#2C3B5E" stroke-width="1.2"/>
+    <rect x="48" y="42" width="10" height="20" rx="3" fill="#FF5A26"/>
+    <text x="68" y="57" fill="#F4F1EA" font-family="Space Grotesk, Inter, sans-serif" font-size="16" font-weight="700" letter-spacing="1.2">SOLARIS MK-IV COCKPIT HUD</text>
+    <!-- Live Mission Mode Pills -->
+    <rect x="424" y="40" width="184" height="24" rx="12" fill="#1E2942" stroke="#2CE6FF" stroke-width="1"/>
+    <circle cx="439" cy="52" r="4" fill="#2CE6FF"/>
+    <text x="451" y="56" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">TARGET: MARS ORBIT</text>
+
+    <rect x="622" y="40" width="166" height="24" rx="12" fill="#125238" stroke="#38E59B" stroke-width="1"/>
+    <circle cx="637" cy="52" r="4" fill="#38E59B"/>
+    <text x="649" y="56" fill="#38E59B" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">RETRO: NOMINAL</text>
+
+    <text x="1148" y="56" text-anchor="end" fill="#FFB020" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">MET 02:14:38 • SAS ON</text>
+  </g>
+
+  <!-- Layer 3: Left Gauge Cluster (Throttle / Fuel / Heat) -->
+  <g id="hud-left-gauges">
+    <rect x="38" y="84" width="292" height="398" rx="14" fill="url(#subPanelGrad)" stroke="#2C3B5E" stroke-width="1.5"/>
+    <text x="56" y="110" fill="#D8D3C8" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" letter-spacing="1">PROPULSION &amp; THERMAL</text>
+    <line x1="56" y1="120" x2="312" y2="120" stroke="#2C3B5E" stroke-width="1"/>
+
+    <!-- Gauge 1: THROTTLE -->
+    <g id="gauge-throttle">
+      <text x="90" y="144" text-anchor="middle" fill="#F4F1EA" font-family="Space Grotesk, sans-serif" font-size="13" font-weight="700">THROTTLE</text>
+      <!-- Recessed Track -->
+      <rect x="66" y="156" width="48" height="236" rx="10" fill="#0B1020" stroke="#2C3B5E" stroke-width="1.5"/>
+      <!-- Tick Marks -->
+      <g stroke="#7D8FB3" stroke-width="1.2">
+        <line x1="56" y1="168" x2="64" y2="168"/>
+        <line x1="58" y1="224" x2="64" y2="224"/>
+        <line x1="56" y1="274" x2="64" y2="274"/>
+        <line x1="58" y1="326" x2="64" y2="326"/>
+        <line x1="56" y1="380" x2="64" y2="380"/>
+      </g>
+      <!-- Active Fill (78%) -->
+      <rect x="74" y="208" width="32" height="176" rx="6" fill="url(#throttleBarGrad)"/>
+      <!-- Segmented Cutouts -->
+      <g stroke="#0B1020" stroke-width="2.5">
+        <line x1="72" y1="230" x2="108" y2="230"/>
+        <line x1="72" y1="252" x2="108" y2="252"/>
+        <line x1="72" y1="274" x2="108" y2="274"/>
+        <line x1="72" y1="296" x2="108" y2="296"/>
+        <line x1="72" y1="318" x2="108" y2="318"/>
+        <line x1="72" y1="340" x2="108" y2="340"/>
+        <line x1="72" y1="362" x2="108" y2="362"/>
+      </g>
+      <!-- Tactile Ceramic Throttle Handle -->
+      <rect x="60" y="198" width="60" height="18" rx="6" fill="#F4F1EA" stroke="#0B1020" stroke-width="2"/>
+      <rect x="76" y="204" width="28" height="6" rx="3" fill="#FF5A26"/>
+      <!-- Readout -->
+      <rect x="54" y="404" width="72" height="30" rx="6" fill="#0B1020" stroke="#FFB020" stroke-width="1.2"/>
+      <text x="90" y="424" text-anchor="middle" fill="#FFB020" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">78%</text>
+      <text x="90" y="454" text-anchor="middle" fill="#D8D3C8" font-family="JetBrains Mono, monospace" font-size="12">RETRO</text>
+    </g>
+
+    <!-- Gauge 2: FUEL -->
+    <g id="gauge-fuel">
+      <text x="184" y="144" text-anchor="middle" fill="#F4F1EA" font-family="Space Grotesk, sans-serif" font-size="13" font-weight="700">FUEL</text>
+      <rect x="160" y="156" width="48" height="236" rx="10" fill="#0B1020" stroke="#2C3B5E" stroke-width="1.5"/>
+      <!-- Reserve Threshold Marker -->
+      <line x1="154" y1="340" x2="214" y2="340" stroke="#FFB020" stroke-width="1.5" stroke-dasharray="3 2"/>
+      <!-- Active Fill (64%) -->
+      <rect x="168" y="238" width="32" height="146" rx="6" fill="url(#fuelBarGrad)"/>
+      <!-- Glossy Glass Tube Specular -->
+      <rect x="172" y="164" width="6" height="218" rx="3" fill="#FAF8F4" opacity="0.16"/>
+      <rect x="148" y="404" width="72" height="30" rx="6" fill="#0B1020" stroke="#2CE6FF" stroke-width="1.2"/>
+      <text x="184" y="424" text-anchor="middle" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">64%</text>
+      <text x="184" y="454" text-anchor="middle" fill="#D8D3C8" font-family="JetBrains Mono, monospace" font-size="12">1420 KG</text>
+    </g>
+
+    <!-- Gauge 3: HEAT -->
+    <g id="gauge-heat">
+      <text x="278" y="144" text-anchor="middle" fill="#F4F1EA" font-family="Space Grotesk, sans-serif" font-size="13" font-weight="700">HEAT</text>
+      <rect x="254" y="156" width="48" height="236" rx="10" fill="#0B1020" stroke="#2C3B5E" stroke-width="1.5"/>
+      <!-- Overheat Hazard Zone -->
+      <rect x="262" y="164" width="32" height="44" rx="4" fill="#6B1722" opacity="0.7"/>
+      <line x1="250" y1="208" x2="306" y2="208" stroke="#FF4757" stroke-width="1.8"/>
+      <!-- Active Thermal Bar (42%) -->
+      <rect x="262" y="286" width="32" height="98" rx="6" fill="url(#heatBarGrad)"/>
+      <rect x="266" y="164" width="6" height="218" rx="3" fill="#FAF8F4" opacity="0.16"/>
+      <rect x="242" y="404" width="72" height="30" rx="6" fill="#0B1020" stroke="#38E59B" stroke-width="1.2"/>
+      <text x="278" y="424" text-anchor="middle" fill="#38E59B" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">412 K</text>
+      <text x="278" y="454" text-anchor="middle" fill="#38E59B" font-family="JetBrains Mono, monospace" font-size="12">SAFE</text>
+    </g>
+  </g>
+
+  <!-- Layer 4: Central 3D Spherical Radar Hologram -->
+  <g id="hud-center-radar">
+    <rect x="348" y="84" width="504" height="398" rx="14" fill="url(#subPanelGrad)" stroke="#2CE6FF" stroke-opacity="0.5" stroke-width="1.8"/>
+
+    <!-- Top Radar Telemetry Callouts -->
+    <g id="radar-header-callouts">
+      <text x="368" y="110" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">3D ORBITAL NAV-SPHERE</text>
+      <text x="832" y="110" text-anchor="end" fill="#FFB020" font-family="JetBrains Mono, monospace" font-size="13" font-weight="600">BRG 042° / EL +14°</text>
+    </g>
+
+    <!-- Recessed Circular Oscilloscope Housing -->
+    <g id="radar-scope-bezel">
+      <circle cx="600" cy="252" r="144" fill="#10182C" stroke="#D8D3C8" stroke-opacity="0.35" stroke-width="3"/>
+      <circle cx="600" cy="252" r="134" fill="url(#radarWellGrad)" stroke="#2CE6FF" stroke-opacity="0.6" stroke-width="1.5"/>
+      <!-- Cardinal Degree Labels -->
+      <text x="600" y="132" text-anchor="middle" fill="#7D8FB3" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">000°</text>
+      <text x="724" y="256" text-anchor="end" fill="#7D8FB3" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">090°</text>
+      <text x="476" y="256" text-anchor="start" fill="#7D8FB3" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">270°</text>
+    </g>
+
+    <!-- 3D Spherical Wireframe Hologram -->
+    <g id="radar-3d-sphere">
+      <circle cx="600" cy="252" r="102" fill="url(#holoSphereGrad)" stroke="#2CE6FF" stroke-opacity="0.7" stroke-width="1.6"/>
+      <!-- Equator & Latitude Ellipses -->
+      <ellipse cx="600" cy="252" rx="102" ry="30" fill="none" stroke="#2CE6FF" stroke-opacity="0.65" stroke-width="1.3"/>
+      <ellipse cx="600" cy="216" rx="88" ry="22" fill="none" stroke="#2CE6FF" stroke-opacity="0.32" stroke-width="1" stroke-dasharray="4 3"/>
+      <ellipse cx="600" cy="288" rx="88" ry="22" fill="none" stroke="#2CE6FF" stroke-opacity="0.32" stroke-width="1" stroke-dasharray="4 3"/>
+      <!-- Longitude Meridian Ellipses -->
+      <ellipse cx="600" cy="252" rx="38" ry="102" fill="none" stroke="#2CE6FF" stroke-opacity="0.45" stroke-width="1.1"/>
+      <ellipse cx="600" cy="252" rx="76" ry="102" fill="none" stroke="#2CE6FF" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="3 4"/>
+      <!-- Polar Axis Crosshair -->
+      <line x1="600" y1="150" x2="600" y2="354" stroke="#2CE6FF" stroke-opacity="0.35" stroke-width="1"/>
+      <line x1="498" y1="252" x2="702" y2="252" stroke="#2CE6FF" stroke-opacity="0.35" stroke-width="1"/>
+    </g>
+
+    <!-- Safe-Braking Arc & Overshoot Hazard Arc -->
+    <g id="radar-safe-braking-arc">
+      <!-- Outer Safe Mint Arc (Lower Right -> Bottom) -->
+      <path d="M 718 276 A 120 120 0 0 1 564 366" fill="none" stroke="#38E59B" stroke-width="7" stroke-linecap="round"/>
+      <!-- Caution Amber Segment -->
+      <path d="M 556 364 A 120 120 0 0 1 516 338" fill="none" stroke="#FFB020" stroke-width="7" stroke-linecap="round"/>
+      <!-- Overshoot Hazard Red Segment -->
+      <path d="M 508 330 A 120 120 0 0 1 488 294" fill="none" stroke="#FF4757" stroke-width="7" stroke-linecap="round"/>
+      <!-- Safe Braking Arc Indicator Pip -->
+      <circle cx="648" cy="362" r="6" fill="#FAF8F4" stroke="#38E59B" stroke-width="2.5"/>
+      <rect x="698" y="346" width="138" height="24" rx="12" fill="#125238" stroke="#38E59B" stroke-width="1"/>
+      <text x="767" y="362" text-anchor="middle" fill="#38E59B" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">SAFE BRAKING</text>
+      <!-- Hazard Tag -->
+      <rect x="364" y="346" width="108" height="24" rx="12" fill="#6B1722" stroke="#FF4757" stroke-width="1"/>
+      <text x="418" y="362" text-anchor="middle" fill="#FF707D" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">OVERSHOOT</text>
+    </g>
+
+    <!-- Target Bearing Vector & Ship Reticle -->
+    <g id="radar-target-vector">
+      <!-- Dotted Projection Drop Line to Equatorial Plane -->
+      <line x1="664" y1="194" x2="664" y2="256" stroke="#FFB020" stroke-opacity="0.7" stroke-width="1.4" stroke-dasharray="3 3"/>
+      <ellipse cx="664" cy="256" rx="7" ry="3" fill="#FFB020" opacity="0.65"/>
+
+      <!-- Bearing Vector Line from Center Ship -->
+      <line x1="600" y1="252" x2="657" y2="200" stroke="#FF5A26" stroke-width="3.2" stroke-linecap="round"/>
+      <polygon points="664,194 652,197 659,206" fill="#FFB020"/>
+
+      <!-- Center Player Spacecraft Reticle -->
+      <circle cx="600" cy="252" r="10" fill="#0B1020" stroke="#2CE6FF" stroke-width="2"/>
+      <polygon points="600,245 606,256 600,253 594,256" fill="#F4F1EA"/>
+
+      <!-- Locked Target Diamond & Brackets -->
+      <g transform="translate(664, 194)">
+        <circle cx="0" cy="0" r="16" fill="url(#orangeGlowGrad)"/>
+        <polygon points="0,-9 9,0 0,9 -9,0" fill="#FF5A26" stroke="#FFD972" stroke-width="1.8"/>
+        <path d="M-14 -7 L-14 -14 L-7 -14 M7 -14 L14 -14 L14 -7 M14 7 L14 14 L7 14 M-7 14 L-14 14 L-14 7" fill="none" stroke="#FFB020" stroke-width="1.6"/>
+      </g>
+      <!-- Floating Target Label -->
+      <rect x="698" y="168" width="136" height="40" rx="8" fill="#0B1020" fill-opacity="0.9" stroke="#FFB020" stroke-width="1.2"/>
+      <text x="710" y="185" fill="#FFB020" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">MARS PAD-01</text>
+      <text x="710" y="201" fill="#F4F1EA" font-family="JetBrains Mono, monospace" font-size="12">LOCKED • 042°</text>
+    </g>
+
+    <!-- Bottom Digital Readouts: Distance / Closing Speed / Burn Timer -->
+    <g id="radar-telemetry-strip">
+      <rect x="366" y="408" width="148" height="58" rx="8" fill="#0B1020" stroke="#2C3B5E" stroke-width="1.4"/>
+      <text x="380" y="428" fill="#7D8FB3" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">DISTANCE</text>
+      <text x="380" y="454" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="20" font-weight="700">18.4 KM</text>
+
+      <rect x="526" y="408" width="148" height="58" rx="8" fill="#0B1020" stroke="#38E59B" stroke-width="1.4"/>
+      <text x="540" y="428" fill="#7D8FB3" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">CLOSING SPD</text>
+      <text x="540" y="454" fill="#38E59B" font-family="JetBrains Mono, monospace" font-size="20" font-weight="700">-24.6 M/S</text>
+
+      <rect x="686" y="408" width="148" height="58" rx="8" fill="#0B1020" stroke="#FFB020" stroke-width="1.4"/>
+      <text x="700" y="428" fill="#7D8FB3" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">SAFE BURN</text>
+      <text x="700" y="454" fill="#FFB020" font-family="JetBrains Mono, monospace" font-size="20" font-weight="700">T-00:14</text>
+    </g>
+  </g>
+
+  <!-- Layer 5: Right 5 Illuminated Stage Switches -->
+  <g id="hud-right-stage-switches">
+    <rect x="870" y="84" width="292" height="398" rx="14" fill="url(#subPanelGrad)" stroke="#2C3B5E" stroke-width="1.5"/>
+    <text x="888" y="110" fill="#D8D3C8" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" letter-spacing="1">STAGE CONTROL BUS</text>
+    <circle cx="1140" cy="105" r="5" fill="#38E59B"/>
+    <line x1="888" y1="120" x2="1144" y2="120" stroke="#2C3B5E" stroke-width="1"/>
+
+    <!-- Switch 1: DROP BOOSTERS (Completed) -->
+    <g id="switch-01-drop-boosters" transform="translate(888, 134)">
+      <rect x="0" y="0" width="256" height="58" rx="10" fill="#131B2E" stroke="#38E59B" stroke-opacity="0.55" stroke-width="1.5"/>
+      <rect x="10" y="11" width="36" height="36" rx="7" fill="#125238" stroke="#38E59B" stroke-width="1.2"/>
+      <text x="28" y="34" text-anchor="middle" fill="#38E59B" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">S1</text>
+      <text x="58" y="27" fill="#D8D3C8" font-family="Space Grotesk, sans-serif" font-size="14" font-weight="700">DROP BOOSTERS</text>
+      <text x="58" y="45" fill="#38E59B" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">JETTISONED ✓</text>
+      <!-- Status LED Pill -->
+      <rect x="218" y="21" width="26" height="16" rx="8" fill="#125238" stroke="#38E59B" stroke-width="1.2"/>
+      <circle cx="235" cy="29" r="5" fill="#38E59B"/>
+    </g>
+
+    <!-- Switch 2: SHED NOSE CONE (Completed) -->
+    <g id="switch-02-shed-nose-cone" transform="translate(888, 202)">
+      <rect x="0" y="0" width="256" height="58" rx="10" fill="#131B2E" stroke="#2CE6FF" stroke-opacity="0.55" stroke-width="1.5"/>
+      <rect x="10" y="11" width="36" height="36" rx="7" fill="#0B5368" stroke="#2CE6FF" stroke-width="1.2"/>
+      <text x="28" y="34" text-anchor="middle" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">S2</text>
+      <text x="58" y="27" fill="#D8D3C8" font-family="Space Grotesk, sans-serif" font-size="14" font-weight="700">SHED NOSE CONE</text>
+      <text x="58" y="45" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">FAIRING CLEAR ✓</text>
+      <rect x="218" y="21" width="26" height="16" rx="8" fill="#0B5368" stroke="#2CE6FF" stroke-width="1.2"/>
+      <circle cx="235" cy="29" r="5" fill="#2CE6FF"/>
+    </g>
+
+    <!-- Switch 3: RETRO BRAKE (Active / Illuminated Orange) -->
+    <g id="switch-03-retro-brake" transform="translate(888, 270)">
+      <rect x="-4" y="-4" width="264" height="66" rx="13" fill="#FF5A26" opacity="0.22"/>
+      <rect x="0" y="0" width="256" height="58" rx="10" fill="url(#switchActiveGrad)" stroke="#FFD972" stroke-width="2"/>
+      <rect x="10" y="11" width="36" height="36" rx="7" fill="#0B1020" stroke="#FFD972" stroke-width="1.5"/>
+      <text x="28" y="34" text-anchor="middle" fill="#FFB020" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">S3</text>
+      <text x="58" y="27" fill="#FAF8F4" font-family="Space Grotesk, sans-serif" font-size="15" font-weight="700">RETRO BRAKE</text>
+      <text x="58" y="45" fill="#FFE68C" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">FIRING • 78% THRUST</text>
+      <!-- Illuminated Tactile Toggle -->
+      <rect x="216" y="19" width="28" height="20" rx="10" fill="#0B1020" stroke="#FFD972" stroke-width="1.4"/>
+      <circle cx="234" cy="29" r="6" fill="#FFD972"/>
+    </g>
+
+    <!-- Switch 4: PARACHUTE (Armed Ready) -->
+    <g id="switch-04-parachute" transform="translate(888, 338)">
+      <rect x="0" y="0" width="256" height="58" rx="10" fill="#1C2742" stroke="#FFB020" stroke-width="1.6"/>
+      <rect x="10" y="11" width="36" height="36" rx="7" fill="#151D33" stroke="#FFB020" stroke-width="1.4"/>
+      <text x="28" y="34" text-anchor="middle" fill="#FFB020" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">S4</text>
+      <text x="58" y="27" fill="#F4F1EA" font-family="Space Grotesk, sans-serif" font-size="14" font-weight="700">PARACHUTE</text>
+      <text x="58" y="45" fill="#FFB020" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">ARMED • ALT &lt; 4 KM</text>
+      <rect x="218" y="21" width="26" height="16" rx="8" fill="#0B1020" stroke="#FFB020" stroke-width="1.2"/>
+      <circle cx="226" cy="29" r="5" fill="#FFB020"/>
+    </g>
+
+    <!-- Switch 5: LANDING ROCKETS (Standby) -->
+    <g id="switch-05-landing-rockets" transform="translate(888, 406)">
+      <rect x="0" y="0" width="256" height="58" rx="10" fill="#1C2742" stroke="#D8D3C8" stroke-opacity="0.45" stroke-width="1.5"/>
+      <rect x="10" y="11" width="36" height="36" rx="7" fill="#151D33" stroke="#D8D3C8" stroke-opacity="0.55" stroke-width="1.2"/>
+      <text x="28" y="34" text-anchor="middle" fill="#D8D3C8" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700">S5</text>
+      <text x="58" y="27" fill="#F4F1EA" font-family="Space Grotesk, sans-serif" font-size="14" font-weight="700">LANDING ROCKETS</text>
+      <text x="58" y="45" fill="#D8D3C8" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">STANDBY • AUTO-HOVER</text>
+      <rect x="218" y="21" width="26" height="16" rx="8" fill="#0B1020" stroke="#7D8FB3" stroke-width="1.2"/>
+      <circle cx="226" cy="29" r="5" fill="#7D8FB3"/>
+    </g>
+  </g>
+
+  <!-- Layer 6: Corner Hardware Rivets -->
+  <g id="hardware-rivets-trim" fill="#2C3B5E" stroke="#D8D3C8" stroke-opacity="0.4" stroke-width="1">
+    <circle cx="34" cy="30" r="4"/>
+    <circle cx="1166" cy="30" r="4"/>
+    <circle cx="34" cy="488" r="4"/>
+    <circle cx="1166" cy="488" r="4"/>
+  </g>
+</svg>

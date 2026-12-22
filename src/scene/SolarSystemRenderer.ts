@@ -1,0 +1,625 @@
+import * as THREE from 'three';
+import { PLANETS } from '../data/planets';
+import type {
+  CameraMode,
+  CrystalNode,
+  EvaState,
+  PlanetId,
+  RadarTelemetry,
+  ShipPhysicsState,
+  Vec3Tuple,
+} from '../types/game';
+import { AstronautModel } from './AstronautModel';
+import { CockpitModel } from './CockpitModel';
+import { SolarSystemWorld } from './PlanetBuilder';
+import { RocketModel, createDetachedPartMesh, disposeDetachedPartMesh } from './RocketModel';
+
+export interface ScreenMarker {
+  x: number;
+  y: number;
+  visible: boolean;
+  inFront: boolean;
+}
+
+export interface RenderFrameParams {
+  ship: ShipPhysicsState;
+  eva: EvaState;
+  radar: RadarTelemetry;
+  cameraMode: CameraMode;
+  outposts: PlanetId[];
+  crystals: CrystalNode[];
+  flagsPlanted?: Array<{ planetId: PlanetId; position: Vec3Tuple; normal: Vec3Tuple }>;
+  dt: number;
+  elapsedTime: number;
+}
+
+// Rotates standard Three.js camera/cockpit frame (-Z forward, +Y up, +X right)
+// into ship-local frame (+Y nose forward, +Z dorsal up, +X right)
+const SHIP_TO_COCKPIT_QUAT = new THREE.Quaternion().setFromAxisAngle(
+  new THREE.Vector3(1, 0, 0),
+  Math.PI / 2
+);
+
+export class SolarSystemRenderer {
+  private readonly container: HTMLElement;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene: THREE.Scene;
+  private readonly camera: THREE.PerspectiveCamera;
+
+  private readonly world: SolarSystemWorld;
+  private readonly rocket: RocketModel;
+  private readonly cockpit: CockpitModel;
+  private readonly astronaut: AstronautModel;
+
+  private readonly detachedMeshes = new Map<string, THREE.Group>();
+
+  // Orbital pointer-drag camera offsets (CHASE & EVA modes)
+  private isDragging = false;
+  private activePointerId: number | null = null;
+  private lastPointerX = 0;
+  private lastPointerY = 0;
+  private orbitYaw = 0;
+  private orbitPitch = 0.22;
+  private chaseDistance = 19.5;
+  private evaOrbitYaw = 0;
+  private evaOrbitPitch = 0.22;
+
+  // Smooth camera tracking state
+  private cameraInitialized = false;
+  private readonly smoothCamPos = new THREE.Vector3();
+  private readonly smoothCamLook = new THREE.Vector3();
+  private readonly smoothCamUp = new THREE.Vector3(0, 1, 0);
+  private lastWasEva = false;
+  private lastCameraMode: CameraMode = 'CHASE';
+  private impactShake = 0;
+  private lastPhase: ShipPhysicsState['phase'] = 'PRELAUNCH';
+
+  // Reusable scratch math objects (zero hot-loop allocations)
+  private readonly tmpShipPos = new THREE.Vector3();
+  private readonly tmpShipQuat = new THREE.Quaternion();
+  private readonly tmpShipNose = new THREE.Vector3();
+  private readonly tmpShipDorsal = new THREE.Vector3();
+  private readonly tmpShipRight = new THREE.Vector3();
+  private readonly tmpPlanetPos = new THREE.Vector3();
+  private readonly tmpSurfaceNormal = new THREE.Vector3();
+  private readonly tmpDesiredPos = new THREE.Vector3();
+  private readonly tmpDesiredLook = new THREE.Vector3();
+  private readonly tmpDesiredUp = new THREE.Vector3();
+  private readonly tmpOffset = new THREE.Vector3();
+  private readonly tmpTangentFwd = new THREE.Vector3();
+  private readonly tmpTangentRight = new THREE.Vector3();
+  private readonly tmpAstroPos = new THREE.Vector3();
+  private readonly tmpAstroFwd = new THREE.Vector3();
+  private readonly tmpShake = new THREE.Vector3();
+  private readonly tmpProject = new THREE.Vector3();
+  private readonly tmpCamSpace = new THREE.Vector3();
+  private readonly tmpCockpitQuat = new THREE.Quaternion();
+  private readonly tmpCockpitOffset = new THREE.Vector3();
+  private readonly tmpInvCamMatrix = new THREE.Matrix4();
+  private readonly tmpRotQuat = new THREE.Quaternion();
+  private readonly worldZ = new THREE.Vector3(0, 0, 1);
+  private readonly worldX = new THREE.Vector3(1, 0, 0);
+
+  constructor(container: HTMLElement) {
+    this.container = container;
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      logarithmicDepthBuffer: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    const dom = this.renderer.domElement;
+    dom.style.width = '100%';
+    dom.style.height = '100%';
+    dom.style.display = 'block';
+    dom.style.touchAction = 'none';
+    this.container.appendChild(dom);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color('#0B1020');
+
+    const width = Math.max(1, container.clientWidth || window.innerWidth);
+    const height = Math.max(1, container.clientHeight || window.innerHeight);
+    this.camera = new THREE.PerspectiveCamera(60, width / height, 0.2, 65000);
+    this.renderer.setSize(width, height, false);
+
+    // Rich Pixar-meets-Outer-Wilds ambient & rim fill complementing SolarSystemWorld's radial Sun PointLight
+    const hemiLight = new THREE.HemisphereLight('#90BCFF', '#141B30', 0.62);
+    this.scene.add(hemiLight);
+
+    const rimLight = new THREE.DirectionalLight('#66D4FF', 0.34);
+    rimLight.position.set(-1, 0.6, -0.8).normalize();
+    this.scene.add(rimLight);
+
+    // Build all world & actor 3D sub-models
+    this.world = new SolarSystemWorld();
+    this.scene.add(this.world.group);
+
+    this.rocket = new RocketModel();
+    this.scene.add(this.rocket.group);
+
+    this.cockpit = new CockpitModel();
+    this.cockpit.group.visible = false;
+    this.scene.add(this.cockpit.group);
+
+    this.astronaut = new AstronautModel();
+    this.astronaut.group.visible = false;
+    this.scene.add(this.astronaut.group);
+
+    // Bind pointer-drag orbital camera controls
+    dom.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
+    dom.addEventListener('wheel', this.onWheel, { passive: true });
+  }
+
+  private readonly onPointerDown = (e: PointerEvent): void => {
+    if (e.button !== 0 && e.button !== 2) return;
+    this.isDragging = true;
+    this.activePointerId = e.pointerId;
+    this.lastPointerX = e.clientX;
+    this.lastPointerY = e.clientY;
+  };
+
+  private readonly onPointerMove = (e: PointerEvent): void => {
+    if (!this.isDragging || (this.activePointerId !== null && e.pointerId !== this.activePointerId)) {
+      return;
+    }
+    const dx = e.clientX - this.lastPointerX;
+    const dy = e.clientY - this.lastPointerY;
+    this.lastPointerX = e.clientX;
+    this.lastPointerY = e.clientY;
+
+    const sens = 0.0062;
+    if (this.lastWasEva) {
+      this.evaOrbitYaw -= dx * sens;
+      this.evaOrbitPitch = THREE.MathUtils.clamp(this.evaOrbitPitch + dy * sens, -0.35, 1.15);
+    } else {
+      this.orbitYaw -= dx * sens;
+      this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + dy * sens, -1.05, 1.2);
+    }
+  };
+
+  private readonly onPointerUp = (e: PointerEvent): void => {
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
+    this.isDragging = false;
+    this.activePointerId = null;
+  };
+
+  private readonly onWheel = (e: WheelEvent): void => {
+    if (this.lastWasEva || this.lastCameraMode === 'COCKPIT') return;
+    this.chaseDistance = THREE.MathUtils.clamp(this.chaseDistance + e.deltaY * 0.012, 11.5, 42);
+  };
+
+  public resetCameraOrbit(): void {
+    this.orbitYaw = 0;
+    this.orbitPitch = 0.22;
+    this.evaOrbitYaw = 0;
+    this.evaOrbitPitch = 0.22;
+    this.chaseDistance = 19.5;
+  }
+
+  public syncFlag(planetId: PlanetId, pos: Vec3Tuple, normal: Vec3Tuple): void {
+    this.world.syncFlags(planetId, pos, normal);
+  }
+
+  public resize(): void {
+    const width = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.container.clientHeight || window.innerHeight);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(width, height, false);
+  }
+
+  private syncDetachedParts(ship: ShipPhysicsState): void {
+    const activeIds = new Set<string>();
+
+    for (const part of ship.detachedParts) {
+      activeIds.add(part.id);
+      let mesh = this.detachedMeshes.get(part.id);
+      if (!mesh) {
+        mesh = createDetachedPartMesh(part.kind);
+        this.scene.add(mesh);
+        this.detachedMeshes.set(part.id, mesh);
+      }
+      mesh.position.set(part.position.x, part.position.y, part.position.z);
+      mesh.quaternion.set(
+        part.quaternion[0],
+        part.quaternion[1],
+        part.quaternion[2],
+        part.quaternion[3]
+      );
+    }
+
+    for (const [id, mesh] of this.detachedMeshes.entries()) {
+      if (!activeIds.has(id)) {
+        this.scene.remove(mesh);
+        disposeDetachedPartMesh(mesh);
+        this.detachedMeshes.delete(id);
+      }
+    }
+  }
+
+  private computeShakeOffset(ship: ShipPhysicsState, eva: EvaState, dt: number, elapsedTime: number): void {
+    if (ship.phase === 'FAILURE' && this.lastPhase !== 'FAILURE') {
+      this.impactShake = 1.0;
+    }
+    this.lastPhase = ship.phase;
+    this.impactShake = Math.max(0, this.impactShake - dt * 1.6);
+
+    if (eva.active) {
+      const jetShake = eva.jetpackFiring ? 0.028 : 0;
+      this.tmpShake.set(
+        Math.sin(elapsedTime * 47.0) * jetShake,
+        Math.cos(elapsedTime * 53.0) * jetShake,
+        Math.sin(elapsedTime * 39.0) * jetShake
+      );
+      return;
+    }
+
+    let mag = 0;
+    if (ship.boostersAttached && ship.boostersIgnited && ship.boosterFuel > 0) {
+      mag += 0.14;
+    }
+    if (ship.throttle > 0.02 && ship.coreFuel > 0) {
+      const atmoBoost = ship.dominantPlanet && ship.altitude < 90 ? 1.0 : 0.35;
+      mag += ship.throttle * 0.075 * atmoBoost;
+    }
+    if (ship.retroThrustersActive || ship.brakingActive) {
+      mag += 0.055;
+    }
+    if (ship.currentWindSpeed > 4 && ship.dominantPlanet && ship.altitude < 120) {
+      mag += Math.min(0.06, (ship.currentWindSpeed - 4) * 0.0032);
+    }
+    if (ship.temperature > 650) {
+      mag += Math.min(0.12, ((ship.temperature - 650) / 500) * 0.12);
+    }
+    mag += this.impactShake * 0.42;
+
+    // Scale down shake subtly inside cockpit so HUD & holo-globe remain readable
+    const modeScale = this.lastCameraMode === 'COCKPIT' ? 0.18 : 1.0;
+    const m = mag * modeScale;
+
+    this.tmpShake.set(
+      (Math.sin(elapsedTime * 61.3) + 0.5 * Math.cos(elapsedTime * 113.7)) * m,
+      (Math.cos(elapsedTime * 57.9) + 0.5 * Math.sin(elapsedTime * 97.1)) * m,
+      (Math.sin(elapsedTime * 49.1) + 0.5 * Math.cos(elapsedTime * 83.3)) * m
+    );
+  }
+
+  private updateCamera(
+    ship: ShipPhysicsState,
+    eva: EvaState,
+    cameraMode: CameraMode,
+    dt: number,
+    elapsedTime: number
+  ): void {
+    const safeDt = Math.min(Math.max(dt, 0.001), 0.1);
+    const modeChanged = this.lastCameraMode !== cameraMode || this.lastWasEva !== eva.active;
+    this.lastCameraMode = cameraMode;
+    this.lastWasEva = eva.active;
+
+    this.computeShakeOffset(ship, eva, safeDt, elapsedTime);
+
+    // =========================================================================
+    // CASE A: EVA 3RD-PERSON OVER-THE-SHOULDER SPHERICAL CAMERA
+    // =========================================================================
+    if (eva.active && eva.planetId) {
+      this.rocket.setCockpitMode(false);
+      this.cockpit.group.visible = false;
+
+      const planet = PLANETS[eva.planetId];
+      this.tmpPlanetPos.set(planet.position.x, planet.position.y, planet.position.z);
+      this.tmpAstroPos.set(eva.position.x, eva.position.y, eva.position.z);
+
+      // Local spherical surface up normal
+      this.tmpSurfaceNormal.copy(this.tmpAstroPos).sub(this.tmpPlanetPos).normalize();
+      this.astronaut.getWorldForward(this.tmpAstroFwd);
+      // Ensure forward is orthogonal to surface normal
+      this.tmpAstroFwd
+        .addScaledVector(this.tmpSurfaceNormal, -this.tmpAstroFwd.dot(this.tmpSurfaceNormal));
+      if (this.tmpAstroFwd.lengthSq() < 1e-5) {
+        this.tmpAstroFwd
+          .copy(Math.abs(this.tmpSurfaceNormal.z) < 0.9 ? this.worldZ : this.worldX)
+          .cross(this.tmpSurfaceNormal);
+      }
+      this.tmpAstroFwd.normalize();
+
+      // Apply user EVA mouse-drag orbit yaw around surface normal
+      if (!this.isDragging && eva.walking) {
+        this.evaOrbitYaw *= Math.exp(-safeDt * 1.2);
+      }
+      this.tmpRotQuat.setFromAxisAngle(this.tmpSurfaceNormal, this.evaOrbitYaw);
+      this.tmpTangentFwd.copy(this.tmpAstroFwd).applyQuaternion(this.tmpRotQuat).normalize();
+      this.tmpTangentRight.crossVectors(this.tmpTangentFwd, this.tmpSurfaceNormal).normalize();
+
+      const camBack = 6.4 * Math.cos(this.evaOrbitPitch);
+      const camHeight = 2.25 + 5.2 * Math.sin(this.evaOrbitPitch);
+
+      this.tmpDesiredPos
+        .copy(this.tmpAstroPos)
+        .addScaledVector(this.tmpTangentFwd, -camBack)
+        .addScaledVector(this.tmpSurfaceNormal, camHeight)
+        .addScaledVector(this.tmpTangentRight, 0.72); // over-the-right-shoulder framing!
+
+      // Prevent camera from clipping below planet surface
+      const distFromCenter = this.tmpDesiredPos.distanceTo(this.tmpPlanetPos);
+      const minSurfaceR = planet.radius + 1.2;
+      if (distFromCenter < minSurfaceR) {
+        this.tmpDesiredPos
+          .sub(this.tmpPlanetPos)
+          .normalize()
+          .multiplyScalar(minSurfaceR)
+          .add(this.tmpPlanetPos);
+      }
+
+      this.tmpDesiredLook
+        .copy(this.tmpAstroPos)
+        .addScaledVector(this.tmpSurfaceNormal, 1.55)
+        .addScaledVector(this.tmpTangentFwd, 1.8);
+
+      const lerpAlpha = !this.cameraInitialized || modeChanged ? 1.0 : 1 - Math.exp(-safeDt * 8.5);
+      this.smoothCamPos.lerp(this.tmpDesiredPos, lerpAlpha);
+      this.smoothCamLook.lerp(this.tmpDesiredLook, lerpAlpha);
+      this.smoothCamUp.lerp(this.tmpSurfaceNormal, lerpAlpha).normalize();
+      this.cameraInitialized = true;
+
+      this.camera.position.copy(this.smoothCamPos).add(this.tmpShake);
+      this.camera.up.copy(this.smoothCamUp);
+      this.camera.lookAt(this.smoothCamLook);
+      return;
+    }
+
+    // =========================================================================
+    // CASE B: 1ST-PERSON COCKPIT MODE (INSIDE RETRO-NASA CANOPY)
+    // =========================================================================
+    if (cameraMode === 'COCKPIT') {
+      this.rocket.setCockpitMode(true);
+      this.cockpit.group.visible = true;
+
+      // Mount cockpit at rocket capsule position aligned with ship nose (+Y -> cockpit -Z) & dorsal (+Z -> cockpit +Y)
+      this.tmpCockpitQuat.copy(this.tmpShipQuat).multiply(SHIP_TO_COCKPIT_QUAT);
+      this.tmpCockpitOffset.set(0, 2.05, 0).applyQuaternion(this.tmpShipQuat);
+      this.cockpit.group.position.copy(this.tmpShipPos).add(this.tmpCockpitOffset);
+      this.cockpit.group.quaternion.copy(this.tmpCockpitQuat);
+
+      // Position camera at pilot eye point inside canopy looking straight out front glass
+      this.tmpOffset.set(0, 0.08, 0.24).applyQuaternion(this.tmpCockpitQuat);
+      this.camera.position.copy(this.cockpit.group.position).add(this.tmpOffset).add(this.tmpShake);
+      this.camera.quaternion.copy(this.tmpCockpitQuat);
+      this.camera.up.set(0, 1, 0).applyQuaternion(this.tmpCockpitQuat);
+
+      // Sync smooth chase state so switching back to CHASE starts cleanly nearby
+      this.smoothCamPos.copy(this.camera.position);
+      this.smoothCamLook.copy(this.tmpShipPos).addScaledVector(this.tmpShipNose, 10);
+      this.smoothCamUp.copy(this.tmpShipDorsal);
+      this.cameraInitialized = true;
+      return;
+    }
+
+    // =========================================================================
+    // CASE C: 3RD-PERSON CHASE CAMERA WITH MOUSE-DRAG ORBIT & SMOOTH AUTO-RECENTER
+    // =========================================================================
+    this.rocket.setCockpitMode(false);
+    this.cockpit.group.visible = false;
+
+    // Auto-recenter orbital drag smoothly during active flight
+    if (!this.isDragging && ship.phase !== 'PRELAUNCH') {
+      const recenter = Math.exp(-safeDt * 1.45);
+      this.orbitYaw *= recenter;
+      this.orbitPitch = THREE.MathUtils.lerp(0.22, this.orbitPitch, recenter);
+    }
+
+    const dominantCfg = ship.dominantPlanet ? PLANETS[ship.dominantPlanet] : null;
+    const padTransitionTop = dominantCfg ? Math.max(dominantCfg.atmoHeight * 1.5, 130) : 0;
+    const nearSurface = dominantCfg !== null && ship.altitude < padTransitionTop;
+
+    // Compute orbital space chase framing (behind tail -Y, dorsal +Z, looking ahead of nose)
+    const spaceBlend = dominantCfg
+      ? THREE.MathUtils.smoothstep(ship.altitude, 38, Math.max(95, padTransitionTop))
+      : 1.0;
+
+    // 1. Space-relative desired offset
+    const spaceDist = this.chaseDistance;
+    // Build orthonormal camera-orbit frame in ship space: back = -nose, up = dorsal, right = right
+    const cosP = Math.cos(this.orbitPitch);
+    const sinP = Math.sin(this.orbitPitch);
+    const cosY = Math.cos(this.orbitYaw);
+    const sinY = Math.sin(this.orbitYaw);
+
+    // Default space view (orbitYaw=0, orbitPitch=0.22): behind tail & slightly dorsal
+    const spaceLocalX = sinY * cosP * spaceDist;
+    const spaceLocalY = -cosY * cosP * spaceDist;
+    const spaceLocalZ = sinP * spaceDist + 3.2;
+
+    const spaceDesiredPos = this.tmpOffset
+      .copy(this.tmpShipPos)
+      .addScaledVector(this.tmpShipRight, spaceLocalX)
+      .addScaledVector(this.tmpShipNose, spaceLocalY)
+      .addScaledVector(this.tmpShipDorsal, spaceLocalZ);
+
+    if (nearSurface && dominantCfg) {
+      // 2. Planet-horizon grounded framing so launchpad & landing never clip into ground!
+      this.tmpPlanetPos.set(dominantCfg.position.x, dominantCfg.position.y, dominantCfg.position.z);
+      this.tmpSurfaceNormal.copy(this.tmpShipPos).sub(this.tmpPlanetPos).normalize();
+
+      // Project ship dorsal (+Z) onto planet tangent plane for stable camera azimuth
+      this.tmpTangentFwd
+        .copy(this.tmpShipDorsal)
+        .addScaledVector(this.tmpSurfaceNormal, -this.tmpShipDorsal.dot(this.tmpSurfaceNormal));
+      if (this.tmpTangentFwd.lengthSq() < 1e-4) {
+        this.tmpTangentFwd
+          .copy(Math.abs(this.tmpSurfaceNormal.z) < 0.9 ? this.worldZ : this.worldX)
+          .addScaledVector(
+            this.tmpSurfaceNormal,
+            -(Math.abs(this.tmpSurfaceNormal.z) < 0.9 ? this.tmpSurfaceNormal.z : this.tmpSurfaceNormal.x)
+          );
+      }
+      this.tmpTangentFwd.normalize();
+      this.tmpTangentRight.crossVectors(this.tmpSurfaceNormal, this.tmpTangentFwd).normalize();
+
+      const surfPitch = THREE.MathUtils.clamp(this.orbitPitch, -0.18, 1.12);
+      const horizR = spaceDist * Math.cos(surfPitch);
+      const vertH = spaceDist * Math.sin(surfPitch) + 1.4;
+
+      const padX = Math.sin(this.orbitYaw) * horizR;
+      const padZ = Math.cos(this.orbitYaw) * horizR;
+
+      this.tmpDesiredPos
+        .copy(this.tmpShipPos)
+        .addScaledVector(this.tmpTangentRight, padX)
+        .addScaledVector(this.tmpTangentFwd, padZ)
+        .addScaledVector(this.tmpSurfaceNormal, vertH);
+
+      // Blend smoothly from surface horizon framing to full 3D space chase framing as altitude increases
+      this.tmpDesiredPos.lerp(spaceDesiredPos, spaceBlend);
+
+      // Hard safety clamp above planet surface terrain
+      const camR = this.tmpDesiredPos.distanceTo(this.tmpPlanetPos);
+      const minR = dominantCfg.radius + 2.2;
+      if (camR < minR) {
+        this.tmpDesiredPos
+          .sub(this.tmpPlanetPos)
+          .normalize()
+          .multiplyScalar(minR)
+          .add(this.tmpPlanetPos);
+      }
+
+      this.tmpDesiredUp.copy(this.tmpSurfaceNormal).lerp(this.tmpShipDorsal, spaceBlend).normalize();
+      this.tmpDesiredLook
+        .copy(this.tmpShipPos)
+        .addScaledVector(this.tmpSurfaceNormal, 1.1 * (1 - spaceBlend))
+        .addScaledVector(this.tmpShipNose, 2.2 * spaceBlend);
+    } else {
+      this.tmpDesiredPos.copy(spaceDesiredPos);
+      this.tmpDesiredUp.copy(this.tmpShipDorsal);
+      this.tmpDesiredLook.copy(this.tmpShipPos).addScaledVector(this.tmpShipNose, 2.2);
+    }
+
+    const snap = !this.cameraInitialized || modeChanged;
+    const posLerp = snap ? 1.0 : 1 - Math.exp(-safeDt * 8.5);
+    const lookLerp = snap ? 1.0 : 1 - Math.exp(-safeDt * 12.0);
+    const upLerp = snap ? 1.0 : 1 - Math.exp(-safeDt * 6.5);
+
+    this.smoothCamPos.lerp(this.tmpDesiredPos, posLerp);
+    this.smoothCamLook.lerp(this.tmpDesiredLook, lookLerp);
+    this.smoothCamUp.lerp(this.tmpDesiredUp, upLerp).normalize();
+    this.cameraInitialized = true;
+
+    this.camera.position.copy(this.smoothCamPos).add(this.tmpShake);
+    this.camera.up.copy(this.smoothCamUp);
+    this.camera.lookAt(this.smoothCamLook);
+  }
+
+  private projectTargetMarker(targetId: PlanetId | null): ScreenMarker {
+    if (!targetId) {
+      return { x: 0.5, y: 0.5, visible: false, inFront: false };
+    }
+
+    const cfg = PLANETS[targetId];
+    this.camera.updateMatrixWorld();
+
+    this.tmpProject.set(cfg.position.x, cfg.position.y, cfg.position.z);
+    this.tmpInvCamMatrix.copy(this.camera.matrixWorld).invert();
+    this.tmpCamSpace.copy(this.tmpProject).applyMatrix4(this.tmpInvCamMatrix);
+
+    // Three.js camera looks down -Z, so target is in front when camera-space z < 0
+    const inFront = this.tmpCamSpace.z < -0.1;
+
+    this.tmpProject.project(this.camera);
+    let x = (this.tmpProject.x + 1) * 0.5;
+    let y = (1 - this.tmpProject.y) * 0.5;
+
+    // Flip behind-camera projection so off-screen HUD indicators point toward the true edge
+    if (!inFront) {
+      x = 1 - x;
+      y = 1 - y;
+    }
+
+    const visible = inFront && x >= 0 && x <= 1 && y >= 0 && y <= 1;
+    return { x, y, visible, inFront };
+  }
+
+  public render(params: RenderFrameParams): ScreenMarker {
+    const { ship, eva, radar, cameraMode, outposts, crystals, flagsPlanted, dt, elapsedTime } = params;
+
+    // 1. Update rocket world transform & animations
+    this.tmpShipPos.set(ship.position.x, ship.position.y, ship.position.z);
+    this.tmpShipQuat.set(
+      ship.quaternion[0],
+      ship.quaternion[1],
+      ship.quaternion[2],
+      ship.quaternion[3]
+    ).normalize();
+
+    this.tmpShipNose.set(0, 1, 0).applyQuaternion(this.tmpShipQuat).normalize();
+    this.tmpShipDorsal.set(0, 0, 1).applyQuaternion(this.tmpShipQuat).normalize();
+    this.tmpShipRight.set(1, 0, 0).applyQuaternion(this.tmpShipQuat).normalize();
+
+    this.rocket.group.position.copy(this.tmpShipPos);
+    this.rocket.group.quaternion.copy(this.tmpShipQuat);
+    this.rocket.update(ship, dt, elapsedTime);
+
+    // 2. Sync detached tumbling boosters & fairing halves
+    this.syncDetachedParts(ship);
+
+    // 3. Update AstronautModel when on EVA
+    if (eva.active && eva.planetId) {
+      this.astronaut.update(eva, PLANETS[eva.planetId].position, dt, elapsedTime);
+    } else {
+      this.astronaut.group.visible = false;
+    }
+
+    // 4. Sync optional externally tracked planted flags & update SolarSystemWorld
+    if (flagsPlanted) {
+      for (const f of flagsPlanted) {
+        this.world.syncFlags(f.planetId, f.position, f.normal);
+      }
+    }
+    this.world.update(ship, eva, outposts, crystals, elapsedTime, dt);
+
+    // 5. Update active camera (EVA / COCKPIT / CHASE) + cockpit interior live telemetry
+    this.updateCamera(ship, eva, cameraMode, dt, elapsedTime);
+    if (!eva.active && cameraMode === 'COCKPIT') {
+      this.cockpit.update(ship, radar, elapsedTime);
+    }
+
+    // 6. Render frame & project locked target planet center to normalized screen space (0..1)
+    this.renderer.render(this.scene, this.camera);
+
+    const targetId = ship.lockedTarget ?? radar.targetId;
+    return this.projectTargetMarker(targetId);
+  }
+
+  public dispose(): void {
+    const dom = this.renderer.domElement;
+    dom.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
+    dom.removeEventListener('wheel', this.onWheel);
+
+    for (const mesh of this.detachedMeshes.values()) {
+      this.scene.remove(mesh);
+      disposeDetachedPartMesh(mesh);
+    }
+    this.detachedMeshes.clear();
+
+    this.rocket.dispose();
+    this.cockpit.dispose();
+    this.astronaut.dispose();
+    this.world.dispose();
+
+    this.renderer.dispose();
+    if (dom.parentElement === this.container) {
+      this.container.removeChild(dom);
+    }
+  }
+}

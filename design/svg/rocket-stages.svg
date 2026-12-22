@@ -1,0 +1,437 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-labelledby="rocket-stages-title">
+  <title id="rocket-stages-title">SOLARIS ASCENT — Launch Vehicle 4-Stage Visual Sheet</title>
+  <defs>
+    <!-- Canvas & Panel Gradients -->
+    <linearGradient id="bgSpaceGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0B1020"/>
+      <stop offset="100%" stop-color="#0E162B"/>
+    </linearGradient>
+    <linearGradient id="stageCardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#18223C"/>
+      <stop offset="100%" stop-color="#121A2E"/>
+    </linearGradient>
+    <!-- Stylized 3D Ceramic Hull Cylindrical Gradients -->
+    <linearGradient id="ceramicCylGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D8D3C8"/>
+      <stop offset="28%" stop-color="#FAF8F4"/>
+      <stop offset="65%" stop-color="#F4F1EA"/>
+      <stop offset="100%" stop-color="#B8B2A6"/>
+    </linearGradient>
+    <linearGradient id="orangeCylGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#C93A10"/>
+      <stop offset="30%" stop-color="#FF784A"/>
+      <stop offset="68%" stop-color="#FF5A26"/>
+      <stop offset="100%" stop-color="#A82F0B"/>
+    </linearGradient>
+    <linearGradient id="titaniumCylGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7D8699"/>
+      <stop offset="35%" stop-color="#D8D3C8"/>
+      <stop offset="72%" stop-color="#9CA3B2"/>
+      <stop offset="100%" stop-color="#535B6E"/>
+    </linearGradient>
+    <linearGradient id="goldFoilGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE082"/>
+      <stop offset="48%" stop-color="#FFB020"/>
+      <stop offset="100%" stop-color="#B36E00"/>
+    </linearGradient>
+    <!-- Thruster Plume Gradients -->
+    <linearGradient id="flameOuterGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFB020"/>
+      <stop offset="45%" stop-color="#FF5A26"/>
+      <stop offset="100%" stop-color="#FF5A26" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="flameCoreGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF5"/>
+      <stop offset="55%" stop-color="#FFD972"/>
+      <stop offset="100%" stop-color="#FFB020" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="plumeGlowGrad" cx="50%" cy="30%" r="60%">
+      <stop offset="0%" stop-color="#FFB020" stop-opacity="0.45"/>
+      <stop offset="55%" stop-color="#FF5A26" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#FF5A26" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cyanHaloGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#2CE6FF" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#2CE6FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="chuteOrangeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF784A"/>
+      <stop offset="60%" stop-color="#FF5A26"/>
+      <stop offset="100%" stop-color="#C93A10"/>
+    </linearGradient>
+    <linearGradient id="chuteCreamGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FAF8F4"/>
+      <stop offset="65%" stop-color="#F4F1EA"/>
+      <stop offset="100%" stop-color="#C7C1B6"/>
+    </linearGradient>
+    <linearGradient id="regolithGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3A4763"/>
+      <stop offset="100%" stop-color="#1A243B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Layer 1: Background Canvas -->
+  <g id="background-canvas">
+    <rect x="0" y="0" width="1200" height="420" fill="url(#bgSpaceGrad)"/>
+    <!-- Subtle Starfield -->
+    <g id="ambient-stars" fill="#F4F1EA">
+      <circle cx="88" cy="118" r="1.4" opacity="0.55"/>
+      <circle cx="235" cy="102" r="1.1" opacity="0.45"/>
+      <circle cx="385" cy="126" r="1.5" opacity="0.6"/>
+      <circle cx="520" cy="106" r="1.0" opacity="0.4"/>
+      <circle cx="670" cy="115" r="1.4" opacity="0.55"/>
+      <circle cx="822" cy="104" r="1.2" opacity="0.45"/>
+      <circle cx="965" cy="122" r="1.5" opacity="0.5"/>
+      <circle cx="1118" cy="110" r="1.1" opacity="0.4"/>
+      <circle cx="122" cy="240" r="1.0" opacity="0.35"/>
+      <circle cx="408" cy="252" r="1.2" opacity="0.4"/>
+      <circle cx="688" cy="245" r="1.0" opacity="0.35"/>
+      <circle cx="980" cy="236" r="1.1" opacity="0.35"/>
+    </g>
+  </g>
+
+  <!-- Layer 2: Header Bar -->
+  <g id="header-title-bar">
+    <rect x="24" y="16" width="1152" height="46" rx="10" fill="#151D33" stroke="#2C3B5E" stroke-width="1.5"/>
+    <rect x="36" y="27" width="8" height="24" rx="4" fill="#FF5A26"/>
+    <text x="56" y="45" fill="#F4F1EA" font-family="Space Grotesk, Inter, sans-serif" font-size="18" font-weight="700" letter-spacing="1.2">SOLARIS ASCENT — ROCKET FLIGHT STAGES</text>
+    <rect x="852" y="25" width="310" height="28" rx="14" fill="#1E2942" stroke="#2CE6FF" stroke-opacity="0.45" stroke-width="1"/>
+    <circle cx="868" cy="39" r="4" fill="#2CE6FF"/>
+    <text x="880" y="43" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" letter-spacing="0.8">MK-IV LAUNCH VEHICLE • 4 STAGES</text>
+  </g>
+
+  <!-- Layer 3: Stage 01 — Launch Configuration -->
+  <g id="stage-01-launch-configuration">
+    <g id="stage-01-frame">
+      <rect x="24" y="76" width="272" height="324" rx="14" fill="url(#stageCardGrad)" stroke="#2C3B5E" stroke-width="1.5"/>
+      <!-- Blueprint Horizon & Guide Lines -->
+      <line x1="40" y1="304" x2="280" y2="304" stroke="#2C3B5E" stroke-width="1" stroke-dasharray="4 4"/>
+      <line x1="160" y1="108" x2="160" y2="304" stroke="#2CE6FF" stroke-opacity="0.14" stroke-width="1"/>
+      <!-- Stage Tag -->
+      <rect x="38" y="90" width="82" height="24" rx="12" fill="#FF5A26"/>
+      <text x="79" y="106" text-anchor="middle" fill="#0B1020" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">STAGE 01</text>
+      <text x="282" y="106" text-anchor="end" fill="#FFB020" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">T+00:04</text>
+    </g>
+
+    <!-- Plume & Pad Exhaust Glow -->
+    <g id="stage-01-thruster-plumes">
+      <ellipse cx="160" cy="290" rx="64" ry="30" fill="url(#plumeGlowGrad)"/>
+      <!-- Left Booster Plume -->
+      <path d="M126 266 L136 266 L133 302 Q131 309 129 302 Z" fill="url(#flameOuterGrad)"/>
+      <path d="M129 266 L133 266 L131 290 Z" fill="url(#flameCoreGrad)"/>
+      <!-- Right Booster Plume -->
+      <path d="M184 266 L194 266 L191 302 Q189 309 187 302 Z" fill="url(#flameOuterGrad)"/>
+      <path d="M187 266 L191 266 L189 290 Z" fill="url(#flameCoreGrad)"/>
+      <!-- Core Main Plume -->
+      <path d="M148 269 L172 269 L166 312 Q160 322 154 312 Z" fill="url(#flameOuterGrad)"/>
+      <path d="M153 269 L167 269 L162 298 Q160 304 158 298 Z" fill="url(#flameCoreGrad)"/>
+      <!-- Stylized Pixar Exhaust Cloud Puffs -->
+      <g fill="#F4F1EA" opacity="0.22">
+        <circle cx="116" cy="304" r="14"/>
+        <circle cx="136" cy="308" r="12"/>
+        <circle cx="186" cy="308" r="12"/>
+        <circle cx="204" cy="304" r="14"/>
+      </g>
+    </g>
+
+    <!-- Side Boosters -->
+    <g id="stage-01-side-boosters">
+      <!-- Strut Connectors -->
+      <rect x="136" y="198" width="12" height="5" rx="2" fill="#D8D3C8"/>
+      <rect x="136" y="242" width="12" height="5" rx="2" fill="#D8D3C8"/>
+      <rect x="172" y="198" width="12" height="5" rx="2" fill="#D8D3C8"/>
+      <rect x="172" y="242" width="12" height="5" rx="2" fill="#D8D3C8"/>
+
+      <!-- Left Solid Booster -->
+      <path d="M123 188 Q131 166 139 188 Z" fill="url(#orangeCylGrad)"/>
+      <rect x="123" y="188" width="16" height="70" rx="3" fill="url(#ceramicCylGrad)"/>
+      <rect x="123" y="228" width="16" height="10" fill="url(#orangeCylGrad)"/>
+      <path d="M123 242 L113 260 L123 256 Z" fill="#FF5A26"/>
+      <path d="M126 258 L136 258 L138 267 L124 267 Z" fill="url(#titaniumCylGrad)"/>
+
+      <!-- Right Solid Booster -->
+      <path d="M181 188 Q189 166 197 188 Z" fill="url(#orangeCylGrad)"/>
+      <rect x="181" y="188" width="16" height="70" rx="3" fill="url(#ceramicCylGrad)"/>
+      <rect x="181" y="228" width="16" height="10" fill="url(#orangeCylGrad)"/>
+      <path d="M197 242 L207 260 L197 256 Z" fill="#FF5A26"/>
+      <path d="M184 258 L194 258 L196 267 L182 267 Z" fill="url(#titaniumCylGrad)"/>
+    </g>
+
+    <!-- Main Rocket Core -->
+    <g id="stage-01-rocket-core">
+      <!-- Nose Fairing -->
+      <path d="M144 156 Q160 108 176 156 Z" fill="url(#ceramicCylGrad)"/>
+      <path d="M153 130 Q160 112 167 130 Z" fill="url(#orangeCylGrad)"/>
+      <!-- Fairing Seam -->
+      <line x1="160" y1="126" x2="160" y2="156" stroke="#A6A095" stroke-width="1"/>
+      <!-- Interstage Band -->
+      <rect x="144" y="156" width="32" height="14" fill="url(#orangeCylGrad)"/>
+      <!-- Core Body -->
+      <rect x="144" y="170" width="32" height="86" rx="2" fill="url(#ceramicCylGrad)"/>
+      <!-- Retro Porthole Window -->
+      <circle cx="160" cy="186" r="6" fill="#151D33" stroke="#D8D3C8" stroke-width="2"/>
+      <circle cx="158.5" cy="184.5" r="2.2" fill="#2CE6FF"/>
+      <!-- Vertical Retro Stripe -->
+      <rect x="157" y="202" width="6" height="42" rx="3" fill="#151D33" opacity="0.85"/>
+      <rect x="144" y="244" width="32" height="12" fill="#1E2942"/>
+      <!-- Main Engine Bell -->
+      <path d="M150 256 L170 256 L174 270 L146 270 Z" fill="url(#titaniumCylGrad)"/>
+    </g>
+
+    <!-- Stage 01 Labels -->
+    <g id="stage-01-labels">
+      <text x="160" y="346" text-anchor="middle" fill="#F4F1EA" font-family="Space Grotesk, Inter, sans-serif" font-size="16" font-weight="700">Launch Configuration</text>
+      <text x="160" y="368" text-anchor="middle" fill="#D8D3C8" font-family="Inter, sans-serif" font-size="12">Full stack • Twin SRBs ignited</text>
+      <text x="160" y="386" text-anchor="middle" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">THRUST 100% • 3.4 G</text>
+    </g>
+  </g>
+
+  <!-- Layer 4: Stage 02 — Booster Separation -->
+  <g id="stage-02-booster-separation">
+    <g id="stage-02-frame">
+      <rect x="316" y="76" width="272" height="324" rx="14" fill="url(#stageCardGrad)" stroke="#2C3B5E" stroke-width="1.5"/>
+      <line x1="332" y1="304" x2="572" y2="304" stroke="#2C3B5E" stroke-width="1" stroke-dasharray="4 4"/>
+      <line x1="452" y1="108" x2="452" y2="304" stroke="#2CE6FF" stroke-opacity="0.14" stroke-width="1"/>
+      <rect x="330" y="90" width="82" height="24" rx="12" fill="#FFB020"/>
+      <text x="371" y="106" text-anchor="middle" fill="#0B1020" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">STAGE 02</text>
+      <text x="574" y="106" text-anchor="end" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">ALT 42 KM</text>
+    </g>
+
+    <!-- Separation Vectors & RCS Puffs -->
+    <g id="stage-02-sep-vectors">
+      <path d="M430 186 Q404 196 390 218" fill="none" stroke="#2CE6FF" stroke-width="1.8" stroke-dasharray="4 4"/>
+      <polygon points="388,221 396,214 388,211" fill="#2CE6FF"/>
+      <path d="M474 186 Q500 196 514 218" fill="none" stroke="#2CE6FF" stroke-width="1.8" stroke-dasharray="4 4"/>
+      <polygon points="516,221 508,214 516,211" fill="#2CE6FF"/>
+      <!-- Decoupler Spark Bursts -->
+      <circle cx="426" cy="200" r="7" fill="url(#cyanHaloGrad)"/>
+      <circle cx="426" cy="200" r="2.5" fill="#A6F4FF"/>
+      <circle cx="478" cy="200" r="7" fill="url(#cyanHaloGrad)"/>
+      <circle cx="478" cy="200" r="2.5" fill="#A6F4FF"/>
+    </g>
+
+    <!-- Detached Boosters Peeling Away -->
+    <g id="stage-02-detached-boosters">
+      <!-- Left Detached Booster -->
+      <g transform="translate(382, 240) rotate(-24)">
+        <path d="M-8 -42 Q0 -62 8 -42 Z" fill="url(#orangeCylGrad)"/>
+        <rect x="-8" y="-42" width="16" height="68" rx="3" fill="url(#ceramicCylGrad)"/>
+        <rect x="-8" y="-2" width="16" height="10" fill="url(#orangeCylGrad)"/>
+        <path d="M-8 10 L-18 28 L-8 24 Z" fill="#FF5A26"/>
+        <path d="M-5 26 L5 26 L7 35 L-7 35 Z" fill="url(#titaniumCylGrad)"/>
+        <!-- Small RCS Puff -->
+        <ellipse cx="14" cy="-36" rx="8" ry="4" fill="#2CE6FF" opacity="0.5"/>
+      </g>
+      <!-- Right Detached Booster -->
+      <g transform="translate(522, 240) rotate(24)">
+        <path d="M-8 -42 Q0 -62 8 -42 Z" fill="url(#orangeCylGrad)"/>
+        <rect x="-8" y="-42" width="16" height="68" rx="3" fill="url(#ceramicCylGrad)"/>
+        <rect x="-8" y="-2" width="16" height="10" fill="url(#orangeCylGrad)"/>
+        <path d="M8 10 L18 28 L8 24 Z" fill="#FF5A26"/>
+        <path d="M-5 26 L5 26 L7 35 L-7 35 Z" fill="url(#titaniumCylGrad)"/>
+        <ellipse cx="-14" cy="-36" rx="8" ry="4" fill="#2CE6FF" opacity="0.5"/>
+      </g>
+    </g>
+
+    <!-- Ascending Core Vehicle -->
+    <g id="stage-02-core-vehicle">
+      <!-- Core Thruster Plume -->
+      <ellipse cx="452" cy="274" rx="32" ry="20" fill="url(#plumeGlowGrad)"/>
+      <path d="M441 255 L463 255 L457 298 Q452 308 447 298 Z" fill="url(#flameOuterGrad)"/>
+      <path d="M446 255 L458 255 L454 282 Q452 287 450 282 Z" fill="url(#flameCoreGrad)"/>
+      <!-- Core Hull -->
+      <path d="M436 144 Q452 98 468 144 Z" fill="url(#ceramicCylGrad)"/>
+      <path d="M445 119 Q452 102 459 119 Z" fill="url(#orangeCylGrad)"/>
+      <line x1="452" y1="114" x2="452" y2="144" stroke="#A6A095" stroke-width="1"/>
+      <rect x="436" y="144" width="32" height="14" fill="url(#orangeCylGrad)"/>
+      <rect x="436" y="158" width="32" height="84" rx="2" fill="url(#ceramicCylGrad)"/>
+      <circle cx="452" cy="174" r="6" fill="#151D33" stroke="#D8D3C8" stroke-width="2"/>
+      <circle cx="450.5" cy="172.5" r="2.2" fill="#2CE6FF"/>
+      <rect x="449" y="190" width="6" height="40" rx="3" fill="#151D33" opacity="0.85"/>
+      <rect x="436" y="230" width="32" height="12" fill="#1E2942"/>
+      <path d="M442 242 L462 242 L466 256 L438 256 Z" fill="url(#titaniumCylGrad)"/>
+    </g>
+
+    <!-- Stage 02 Labels -->
+    <g id="stage-02-labels">
+      <text x="452" y="346" text-anchor="middle" fill="#F4F1EA" font-family="Space Grotesk, Inter, sans-serif" font-size="16" font-weight="700">Booster Separation</text>
+      <text x="452" y="368" text-anchor="middle" fill="#D8D3C8" font-family="Inter, sans-serif" font-size="12">SRB jettison • Core stage ascent</text>
+      <text x="452" y="386" text-anchor="middle" fill="#FFB020" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">SEP CONFIRMED • MACH 4.8</text>
+    </g>
+  </g>
+
+  <!-- Layer 5: Stage 03 — Nose Cone Fairing Shed -->
+  <g id="stage-03-fairing-shed">
+    <g id="stage-03-frame">
+      <rect x="608" y="76" width="272" height="324" rx="14" fill="url(#stageCardGrad)" stroke="#2C3B5E" stroke-width="1.5"/>
+      <line x1="624" y1="304" x2="864" y2="304" stroke="#2C3B5E" stroke-width="1" stroke-dasharray="4 4"/>
+      <line x1="744" y1="108" x2="744" y2="304" stroke="#2CE6FF" stroke-opacity="0.14" stroke-width="1"/>
+      <rect x="622" y="90" width="82" height="24" rx="12" fill="#2CE6FF"/>
+      <text x="663" y="106" text-anchor="middle" fill="#0B1020" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">STAGE 03</text>
+      <text x="866" y="106" text-anchor="end" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">ORBITAL</text>
+    </g>
+
+    <!-- Separation Indicator Arcs -->
+    <g id="stage-03-sep-indicators">
+      <path d="M722 146 Q692 140 676 160" fill="none" stroke="#2CE6FF" stroke-width="1.8" stroke-dasharray="4 4"/>
+      <polygon points="673,163 682,158 675,153" fill="#2CE6FF"/>
+      <path d="M766 146 Q796 140 812 160" fill="none" stroke="#2CE6FF" stroke-width="1.8" stroke-dasharray="4 4"/>
+      <polygon points="815,163 806,158 813,153" fill="#2CE6FF"/>
+      <circle cx="744" cy="176" r="34" fill="url(#cyanHaloGrad)"/>
+    </g>
+
+    <!-- Splitting Clam-Shell Fairing Halves -->
+    <g id="stage-03-fairing-halves">
+      <!-- Left Fairing Clam-Shell -->
+      <g transform="translate(672, 186) rotate(-32)">
+        <path d="M12 -36 Q-12 -18 -12 22 L12 22 Z" fill="url(#ceramicCylGrad)" stroke="#D8D3C8" stroke-width="1"/>
+        <path d="M12 -36 Q0 -26 -4 -10 L12 -10 Z" fill="url(#orangeCylGrad)"/>
+        <!-- Inner dark hollow shell edge -->
+        <rect x="8" y="-32" width="5" height="54" rx="2" fill="#1E2942"/>
+      </g>
+      <!-- Right Fairing Clam-Shell -->
+      <g transform="translate(816, 186) rotate(32)">
+        <path d="M-12 -36 Q12 -18 12 22 L-12 22 Z" fill="url(#ceramicCylGrad)" stroke="#D8D3C8" stroke-width="1"/>
+        <path d="M-12 -36 Q0 -26 4 -10 L-12 -10 Z" fill="url(#orangeCylGrad)"/>
+        <rect x="-13" y="-32" width="5" height="54" rx="2" fill="#1E2942"/>
+      </g>
+    </g>
+
+    <!-- Revealed Orbital Capsule & Service Module -->
+    <g id="stage-03-capsule-core">
+      <!-- Vacuum Engine Soft Glow -->
+      <path d="M735 268 L753 268 L748 295 Q744 301 740 295 Z" fill="#2CE6FF" opacity="0.45"/>
+      <path d="M739 268 L749 268 L744 285 Z" fill="#A6F4FF" opacity="0.8"/>
+
+      <!-- Docking Beacon Antenna -->
+      <line x1="744" y1="126" x2="744" y2="144" stroke="#D8D3C8" stroke-width="2.5"/>
+      <circle cx="744" cy="124" r="4" fill="#2CE6FF"/>
+
+      <!-- Command Capsule Cone -->
+      <path d="M733 144 L755 144 L765 180 L723 180 Z" fill="url(#ceramicCylGrad)"/>
+      <path d="M735 144 L753 144 L756 154 L732 154 Z" fill="url(#orangeCylGrad)"/>
+      <!-- Capsule Window -->
+      <rect x="737" y="160" width="14" height="10" rx="4" fill="#0B1020" stroke="#FFB020" stroke-width="1.5"/>
+      <rect x="739" y="162" width="5" height="4" rx="1.5" fill="#2CE6FF"/>
+
+      <!-- Gold Thermal Foil Collar -->
+      <rect x="723" y="180" width="42" height="14" rx="2" fill="url(#goldFoilGrad)"/>
+
+      <!-- Orbital Service Module -->
+      <rect x="726" y="194" width="36" height="58" rx="3" fill="url(#ceramicCylGrad)"/>
+      <rect x="726" y="214" width="36" height="8" fill="#1E2942"/>
+      <!-- Compact Solar Wing Stubs -->
+      <rect x="708" y="204" width="18" height="24" rx="2" fill="#151D33" stroke="#2CE6FF" stroke-width="1.2"/>
+      <line x1="717" y1="204" x2="717" y2="228" stroke="#2CE6FF" stroke-opacity="0.5" stroke-width="1"/>
+      <rect x="762" y="204" width="18" height="24" rx="2" fill="#151D33" stroke="#2CE6FF" stroke-width="1.2"/>
+      <line x1="771" y1="204" x2="771" y2="228" stroke="#2CE6FF" stroke-opacity="0.5" stroke-width="1"/>
+      <!-- Vacuum Bell -->
+      <path d="M734 252 L754 252 L758 269 L730 269 Z" fill="url(#titaniumCylGrad)"/>
+    </g>
+
+    <!-- Stage 03 Labels -->
+    <g id="stage-03-labels">
+      <text x="744" y="346" text-anchor="middle" fill="#F4F1EA" font-family="Space Grotesk, Inter, sans-serif" font-size="16" font-weight="700">Nose Cone Fairing Shed</text>
+      <text x="744" y="368" text-anchor="middle" fill="#D8D3C8" font-family="Inter, sans-serif" font-size="12">Clamshell jettison • Capsule exposed</text>
+      <text x="744" y="386" text-anchor="middle" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">FAIRING CLEAR • VACUUM</text>
+    </g>
+  </g>
+
+  <!-- Layer 6: Stage 04 — Parachute + Landing Rockets Touchdown -->
+  <g id="stage-04-parachute-touchdown">
+    <g id="stage-04-frame">
+      <rect x="900" y="76" width="276" height="324" rx="14" fill="url(#stageCardGrad)" stroke="#2C3B5E" stroke-width="1.5"/>
+      <rect x="914" y="90" width="82" height="24" rx="12" fill="#38E59B"/>
+      <text x="955" y="106" text-anchor="middle" fill="#0B1020" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">STAGE 04</text>
+      <text x="1162" y="106" text-anchor="end" fill="#38E59B" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">2.4 M/S</text>
+    </g>
+
+    <!-- Planetary Surface Horizon -->
+    <g id="stage-04-surface-horizon">
+      <path d="M902 308 Q1038 286 1174 308 L1174 322 L902 322 Z" fill="url(#regolithGrad)"/>
+      <ellipse cx="964" cy="306" rx="14" ry="4" fill="#151D33" opacity="0.65"/>
+      <ellipse cx="1116" cy="309" rx="18" ry="4.5" fill="#151D33" opacity="0.65"/>
+      <!-- Touchdown Dust Clouds -->
+      <g fill="#D8D3C8" opacity="0.28">
+        <circle cx="984" cy="296" r="11"/>
+        <circle cx="1002" cy="299" r="9"/>
+        <circle cx="1074" cy="299" r="9"/>
+        <circle cx="1092" cy="296" r="11"/>
+      </g>
+    </g>
+
+    <!-- Retro Striped Dome Parachute -->
+    <g id="stage-04-parachute-canopy">
+      <!-- Suspension Risers -->
+      <line x1="974" y1="162" x2="1032" y2="210" stroke="#D8D3C8" stroke-width="1.4" opacity="0.85"/>
+      <line x1="1006" y1="164" x2="1036" y2="210" stroke="#D8D3C8" stroke-width="1.4" opacity="0.85"/>
+      <line x1="1070" y1="164" x2="1040" y2="210" stroke="#D8D3C8" stroke-width="1.4" opacity="0.85"/>
+      <line x1="1102" y1="162" x2="1044" y2="210" stroke="#D8D3C8" stroke-width="1.4" opacity="0.85"/>
+
+      <!-- Canopy Segments (Orange / Cream / Orange / Cream / Orange) -->
+      <path d="M968 162 C970 116 1012 108 1038 108 C1064 108 1106 116 1108 162 Q1090 154 1072 162 Q1054 154 1038 162 Q1022 154 1004 162 Q986 154 968 162 Z" fill="url(#chuteOrangeGrad)"/>
+      <path d="M998 160 C1002 122 1020 110 1038 108 C1026 122 1022 140 1020 159 Q1009 154 998 160 Z" fill="url(#chuteCreamGrad)"/>
+      <path d="M1078 160 C1074 122 1056 110 1038 108 C1050 122 1054 140 1056 159 Q1067 154 1078 160 Z" fill="url(#chuteCreamGrad)"/>
+      <!-- Canopy Top Vent Ring -->
+      <ellipse cx="1038" cy="112" rx="14" ry="3.5" fill="#151D33" stroke="#F4F1EA" stroke-width="1.2"/>
+    </g>
+
+    <!-- Twin Retro Landing Rocket Plumes -->
+    <g id="stage-04-landing-rockets">
+      <ellipse cx="1038" cy="285" rx="46" ry="18" fill="url(#plumeGlowGrad)"/>
+      <!-- Left Landing Thruster Plume -->
+      <path d="M1016 266 L1028 266 L1020 296 Q1016 301 1013 295 Z" fill="url(#flameOuterGrad)"/>
+      <path d="M1019 266 L1025 266 L1020 284 Z" fill="url(#flameCoreGrad)"/>
+      <!-- Right Landing Thruster Plume -->
+      <path d="M1048 266 L1060 266 L1063 295 Q1060 301 1056 296 Z" fill="url(#flameOuterGrad)"/>
+      <path d="M1051 266 L1057 266 L1056 284 Z" fill="url(#flameCoreGrad)"/>
+    </g>
+
+    <!-- Descent Lander Module -->
+    <g id="stage-04-lander-module">
+      <!-- Splayed Landing Legs & Footpads -->
+      <line x1="1014" y1="252" x2="994" y2="290" stroke="#D8D3C8" stroke-width="3.5" stroke-linecap="round"/>
+      <line x1="1062" y1="252" x2="1082" y2="290" stroke="#D8D3C8" stroke-width="3.5" stroke-linecap="round"/>
+      <line x1="1024" y1="256" x2="1014" y2="286" stroke="#9CA3B2" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="1052" y1="256" x2="1062" y2="286" stroke="#9CA3B2" stroke-width="2.5" stroke-linecap="round"/>
+      <ellipse cx="992" cy="292" rx="9" ry="3" fill="#FF5A26"/>
+      <ellipse cx="1084" cy="292" rx="9" ry="3" fill="#FF5A26"/>
+
+      <!-- Capsule Top Cone -->
+      <path d="M1026 208 L1050 208 L1062 246 L1014 246 Z" fill="url(#ceramicCylGrad)"/>
+      <path d="M1028 208 L1048 208 L1052 218 L1024 218 Z" fill="url(#orangeCylGrad)"/>
+      <!-- Cockpit Viewport -->
+      <rect x="1030" y="224" width="16" height="11" rx="4" fill="#0B1020" stroke="#38E59B" stroke-width="1.5"/>
+      <rect x="1033" y="226" width="6" height="4" rx="1.5" fill="#2CE6FF"/>
+
+      <!-- Gold Foil Descent Base & Retro Nozzles -->
+      <rect x="1012" y="246" width="52" height="14" rx="4" fill="url(#goldFoilGrad)"/>
+      <path d="M1017 260 L1027 260 L1029 267 L1015 267 Z" fill="url(#titaniumCylGrad)"/>
+      <path d="M1049 260 L1059 260 L1061 267 L1047 267 Z" fill="url(#titaniumCylGrad)"/>
+    </g>
+
+    <!-- Stage 04 Labels -->
+    <g id="stage-04-labels">
+      <text x="1038" y="346" text-anchor="middle" fill="#F4F1EA" font-family="Space Grotesk, Inter, sans-serif" font-size="16" font-weight="700">Parachute + Touchdown</text>
+      <text x="1038" y="368" text-anchor="middle" fill="#D8D3C8" font-family="Inter, sans-serif" font-size="12">Chute drag • Landing retro-burn</text>
+      <text x="1038" y="386" text-anchor="middle" fill="#38E59B" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">TOUCHDOWN SAFE • &lt; 4 M/S</text>
+    </g>
+  </g>
+
+  <!-- Layer 7: Stage Progression Arrows -->
+  <g id="stage-flow-connectors">
+    <g transform="translate(296, 224)">
+      <circle cx="10" cy="0" r="11" fill="#1E2942" stroke="#2CE6FF" stroke-width="1.5"/>
+      <path d="M7 -4 L13 0 L7 4" fill="none" stroke="#2CE6FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(588, 224)">
+      <circle cx="10" cy="0" r="11" fill="#1E2942" stroke="#2CE6FF" stroke-width="1.5"/>
+      <path d="M7 -4 L13 0 L7 4" fill="none" stroke="#2CE6FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(880, 224)">
+      <circle cx="10" cy="0" r="11" fill="#1E2942" stroke="#38E59B" stroke-width="1.5"/>
+      <path d="M7 -4 L13 0 L7 4" fill="none" stroke="#38E59B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

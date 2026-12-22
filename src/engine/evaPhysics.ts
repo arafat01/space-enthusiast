@@ -1,0 +1,346 @@
+import { MathUtils, Vector3 } from 'three';
+import { PLANETS } from '../data/planets';
+import type {
+  ControlInput,
+  CrystalNode,
+  EvaState,
+  PlanetId,
+  ResourceId,
+  ShipPhysicsState,
+  Vec3Tuple,
+} from '../types/game';
+
+const EVA_WALK_SPEED = 6.5;
+const EVA_CRYSTAL_COUNT = 7;
+const EVA_MINING_RADIUS = 4.2;
+const EVA_MINING_TIME_S = 1.0;
+const EVA_SHIP_BOARD_RADIUS = 7.0;
+const EVA_JETPACK_DRAIN_PER_S = 28.0;
+const EVA_JETPACK_REGEN_PER_S = 35.0;
+const EVA_MAX_ALTITUDE = 36.0;
+
+function toTuple(v: Vector3): Vec3Tuple {
+  return { x: v.x, y: v.y, z: v.z };
+}
+
+function buildTangentBasis(up: Vector3): { east: Vector3; north: Vector3 } {
+  const ref = Math.abs(up.z) < 0.92 ? new Vector3(0, 0, -1) : new Vector3(0, 1, 0);
+  const east = new Vector3().crossVectors(ref, up).normalize();
+  const north = new Vector3().crossVectors(up, east).normalize();
+  return { east, north };
+}
+
+function hashSeed(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function seededUnit(seed: number, index: number): number {
+  let x = (seed ^ Math.imul(index + 1, 374761393)) >>> 0;
+  x = Math.imul(x ^ (x >>> 13), 1274126177) >>> 0;
+  x = (x ^ (x >>> 16)) >>> 0;
+  return x / 4294967295;
+}
+
+export function spawnPlanetCrystals(
+  planetId: PlanetId,
+  anchorPos: Vec3Tuple
+): CrystalNode[] {
+  const planet = PLANETS[planetId];
+  if (!planet.resource) {
+    return [];
+  }
+
+  const center = new Vector3(planet.position.x, planet.position.y, planet.position.z);
+  const anchor = new Vector3(anchorPos.x, anchorPos.y, anchorPos.z);
+  const up = anchor.clone().sub(center);
+  if (up.lengthSq() < 1e-6) {
+    up.set(0, 1, 0);
+  } else {
+    up.normalize();
+  }
+
+  const { east, north } = buildTangentBasis(up);
+  const seed = hashSeed(
+    `${planetId}:${Math.round(anchorPos.x)}:${Math.round(anchorPos.y)}:${Math.round(anchorPos.z)}`
+  );
+
+  const nodes: CrystalNode[] = [];
+  for (let i = 0; i < EVA_CRYSTAL_COUNT; i++) {
+    const rAngle = seededUnit(seed, i * 3);
+    const rDist = seededUnit(seed, i * 3 + 1);
+    const rAmt = seededUnit(seed, i * 3 + 2);
+
+    const baseSector = (i / EVA_CRYSTAL_COUNT) * Math.PI * 2;
+    const angle = baseSector + (rAngle - 0.5) * 0.45;
+    const surfaceDist = MathUtils.lerp(15, 46, rDist);
+    const arcRad = surfaceDist / planet.radius;
+
+    const tangentDir = east
+      .clone()
+      .multiplyScalar(Math.cos(angle))
+      .addScaledVector(north, Math.sin(angle))
+      .normalize();
+
+    const normal = up
+      .clone()
+      .multiplyScalar(Math.cos(arcRad))
+      .addScaledVector(tangentDir, Math.sin(arcRad))
+      .normalize();
+
+    const position = center.clone().addScaledVector(normal, planet.radius);
+    const amount = rAmt > 0.42 ? 3 : 2;
+
+    nodes.push({
+      id: `${planetId}_crystal_${i}`,
+      planetId,
+      position: toTuple(position),
+      normal: toTuple(normal),
+      resource: planet.resource,
+      amount,
+      collected: false,
+      harvestProgress: 0,
+    });
+  }
+
+  return nodes;
+}
+
+export function createInitialEvaState(
+  ship: ShipPhysicsState,
+  planetId: PlanetId,
+  alreadyFlagged: boolean
+): EvaState {
+  const planet = PLANETS[planetId];
+  const center = new Vector3(planet.position.x, planet.position.y, planet.position.z);
+  const shipPos = new Vector3(ship.position.x, ship.position.y, ship.position.z);
+
+  const up = shipPos.clone().sub(center);
+  if (up.lengthSq() < 1e-6) {
+    up.set(0, 1, 0);
+  } else {
+    up.normalize();
+  }
+
+  const { east } = buildTangentBasis(up);
+  const offsetDist = 5.5;
+  const arcRad = offsetDist / planet.radius;
+
+  const spawnNormal = up
+    .clone()
+    .multiplyScalar(Math.cos(arcRad))
+    .addScaledVector(east, Math.sin(arcRad))
+    .normalize();
+
+  const spawnPos = center.clone().addScaledVector(spawnNormal, planet.radius);
+  const distanceToShip = spawnPos.distanceTo(shipPos);
+
+  return {
+    active: true,
+    planetId,
+    position: toTuple(spawnPos),
+    velocity: { x: 0, y: 0, z: 0 },
+    headingYaw: 0,
+    jetpackFuel: 100,
+    grounded: true,
+    jetpackFiring: false,
+    walking: false,
+    miningNodeId: null,
+    nearbyNodeId: null,
+    nearShip: distanceToShip <= EVA_SHIP_BOARD_RADIUS,
+    distanceToShip,
+    flagPlanted: alreadyFlagged,
+    flagPosition: null,
+    flagNormal: null,
+  };
+}
+
+export interface StepEvaResult {
+  eva: EvaState;
+  crystals: CrystalNode[];
+  collected: { resource: ResourceId; amount: number } | null;
+  events: string[];
+}
+
+export function stepEvaPhysics(
+  eva: EvaState,
+  shipPos: Vec3Tuple,
+  crystals: CrystalNode[],
+  input: ControlInput,
+  interactHold: boolean,
+  dt: number
+): StepEvaResult {
+  if (!eva.active || !eva.planetId) {
+    return { eva, crystals, collected: null, events: [] };
+  }
+
+  const planet = PLANETS[eva.planetId];
+  const center = new Vector3(planet.position.x, planet.position.y, planet.position.z);
+  const pos = new Vector3(eva.position.x, eva.position.y, eva.position.z);
+  const vel = new Vector3(eva.velocity.x, eva.velocity.y, eva.velocity.z);
+  const shipVec = new Vector3(shipPos.x, shipPos.y, shipPos.z);
+
+  const relPos = pos.clone().sub(center);
+  const currentRadius = relPos.length();
+  const up = currentRadius > 1e-5 ? relPos.clone().divideScalar(currentRadius) : new Vector3(0, 1, 0);
+  const { east, north } = buildTangentBasis(up);
+
+  // Decompose velocity into radial and tangent components
+  let vRad = vel.dot(up);
+  const vTan = vel.clone().addScaledVector(up, -vRad);
+
+  // Tangent movement input (evaMoveX: +right/east, evaMoveZ: +forward/north)
+  let mx = MathUtils.clamp(input.evaMoveX, -1, 1);
+  let mz = MathUtils.clamp(input.evaMoveZ, -1, 1);
+  const moveLen = Math.hypot(mx, mz);
+  if (moveLen > 1) {
+    mx /= moveLen;
+    mz /= moveLen;
+  }
+
+  let headingYaw = eva.headingYaw;
+  let grounded = eva.grounded;
+  let jetpackFuel = eva.jetpackFuel;
+  let jetpackFiring = false;
+  const events: string[] = [];
+
+  const desiredTanVel = new Vector3();
+  if (moveLen > 0.05) {
+    desiredTanVel
+      .addScaledVector(east, mx * EVA_WALK_SPEED)
+      .addScaledVector(north, mz * EVA_WALK_SPEED);
+    headingYaw = Math.atan2(mx, mz);
+  }
+
+  const tanLerp = grounded ? (moveLen > 0.05 ? 14 : 15) : moveLen > 0.05 ? 5.5 : 1.5;
+  vTan.lerp(desiredTanVel, Math.min(1, tanLerp * dt));
+
+  const walking = grounded && moveLen > 0.1;
+
+  // Local gravity & jetpack vertical propulsion: a_jetpack = 1.65 * g + 2.8
+  const g = planet.surfaceGravity;
+  const aJetpack = 1.65 * g + 2.8;
+
+  if (input.evaJumpHold && jetpackFuel > 0.5) {
+    if (grounded) {
+      // Crisp hop impulse on takeoff so low-g and high-g worlds both feel snappy
+      vRad = Math.max(vRad, Math.sqrt(2 * g * 1.1) + 2.0);
+      grounded = false;
+      events.push('EVA_JUMP');
+    }
+    vRad += (aJetpack - g) * dt;
+    jetpackFuel = Math.max(0, jetpackFuel - EVA_JETPACK_DRAIN_PER_S * dt);
+    jetpackFiring = true;
+  } else {
+    if (!grounded) {
+      vRad -= g * dt;
+    } else {
+      vRad = Math.max(0, vRad);
+      jetpackFuel = Math.min(100, jetpackFuel + EVA_JETPACK_REGEN_PER_S * dt);
+    }
+  }
+
+  // Soft vertical velocity cap to prevent escaping into orbit on low-g moons
+  vRad = MathUtils.clamp(vRad, -22, 13.5);
+
+  const nextVel = vTan.clone().addScaledVector(up, vRad);
+  const nextPos = pos.clone().addScaledVector(nextVel, dt);
+
+  // Spherical surface constraint & altitude ceiling
+  const nextRel = nextPos.clone().sub(center);
+  const nextR = nextRel.length();
+  const nextUp = nextR > 1e-5 ? nextRel.clone().divideScalar(nextR) : up;
+
+  if (nextR <= planet.radius) {
+    nextPos.copy(center).addScaledVector(nextUp, planet.radius);
+    const radialVelAfter = nextVel.dot(nextUp);
+    if (radialVelAfter < 0) {
+      nextVel.addScaledVector(nextUp, -radialVelAfter);
+    }
+    grounded = true;
+  } else if (nextR >= planet.radius + EVA_MAX_ALTITUDE) {
+    nextPos.copy(center).addScaledVector(nextUp, planet.radius + EVA_MAX_ALTITUDE);
+    const radialVelAfter = nextVel.dot(nextUp);
+    if (radialVelAfter > 0) {
+      nextVel.addScaledVector(nextUp, -radialVelAfter);
+    }
+    grounded = false;
+  } else if (nextR > planet.radius + 0.08) {
+    grounded = false;
+  }
+
+  // Find nearest uncollected crystal within mining radius
+  let nearbyNodeId: string | null = null;
+  let nearestDist = EVA_MINING_RADIUS;
+  for (const node of crystals) {
+    if (node.collected) continue;
+    const dx = node.position.x - nextPos.x;
+    const dy = node.position.y - nextPos.y;
+    const dz = node.position.z - nextPos.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist <= nearestDist) {
+      nearestDist = dist;
+      nearbyNodeId = node.id;
+    }
+  }
+
+  let miningNodeId: string | null = null;
+  let collected: { resource: ResourceId; amount: number } | null = null;
+  let crystalsChanged = false;
+
+  const updatedCrystals = crystals.map((node) => {
+    if (node.collected) return node;
+
+    if (interactHold && node.id === nearbyNodeId) {
+      miningNodeId = node.id;
+      const nextProgress = Math.min(1, node.harvestProgress + dt / EVA_MINING_TIME_S);
+      crystalsChanged = true;
+      if (nextProgress >= 1) {
+        collected = { resource: node.resource, amount: node.amount };
+        events.push('CRYSTAL_COLLECTED');
+        return { ...node, harvestProgress: 1, collected: true };
+      }
+      return { ...node, harvestProgress: nextProgress };
+    }
+
+    if (node.harvestProgress > 0) {
+      crystalsChanged = true;
+      return { ...node, harvestProgress: Math.max(0, node.harvestProgress - dt * 0.8) };
+    }
+    return node;
+  });
+
+  if (collected) {
+    miningNodeId = null;
+    nearbyNodeId = null;
+  }
+
+  const distanceToShip = nextPos.distanceTo(shipVec);
+  const nearShip = distanceToShip <= EVA_SHIP_BOARD_RADIUS;
+
+  const nextEva: EvaState = {
+    ...eva,
+    position: toTuple(nextPos),
+    velocity: toTuple(nextVel),
+    headingYaw,
+    jetpackFuel,
+    grounded,
+    jetpackFiring,
+    walking,
+    miningNodeId,
+    nearbyNodeId,
+    nearShip,
+    distanceToShip,
+  };
+
+  return {
+    eva: nextEva,
+    crystals: crystalsChanged ? updatedCrystals : crystals,
+    collected,
+    events,
+  };
+}

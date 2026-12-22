@@ -1,0 +1,336 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 420" width="900" height="420" role="img" aria-labelledby="astronaut-eva-title">
+  <title id="astronaut-eva-title">SOLARIS ASCENT — EVA Astronaut &amp; Surface Equipment Sheet</title>
+  <defs>
+    <linearGradient id="evaBgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0B1020"/>
+      <stop offset="100%" stop-color="#0F172E"/>
+    </linearGradient>
+    <linearGradient id="evaCardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#18223C"/>
+      <stop offset="100%" stop-color="#121A2E"/>
+    </linearGradient>
+    <!-- Stylized 3D Suit & Helmet Gradients -->
+    <radialGradient id="helmetSphereGrad" cx="38%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#FAF8F4"/>
+      <stop offset="58%" stop-color="#F4F1EA"/>
+      <stop offset="100%" stop-color="#BDB6A8"/>
+    </radialGradient>
+    <linearGradient id="goldVisorGrad" x1="15%" y1="10%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#FFE68C"/>
+      <stop offset="32%" stop-color="#FFB020"/>
+      <stop offset="72%" stop-color="#D97A00"/>
+      <stop offset="100%" stop-color="#703800"/>
+    </linearGradient>
+    <linearGradient id="suitWhiteGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D8D3C8"/>
+      <stop offset="32%" stop-color="#FAF8F4"/>
+      <stop offset="72%" stop-color="#F4F1EA"/>
+      <stop offset="100%" stop-color="#B8B2A6"/>
+    </linearGradient>
+    <linearGradient id="suitOrangeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#C93A10"/>
+      <stop offset="35%" stop-color="#FF784A"/>
+      <stop offset="72%" stop-color="#FF5A26"/>
+      <stop offset="100%" stop-color="#A82F0B"/>
+    </linearGradient>
+    <linearGradient id="bootTitaniumGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D8D3C8"/>
+      <stop offset="55%" stop-color="#8C94A6"/>
+      <stop offset="100%" stop-color="#4A5266"/>
+    </linearGradient>
+    <linearGradient id="jetpackBodyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#C4BEB2"/>
+      <stop offset="28%" stop-color="#F4F1EA"/>
+      <stop offset="78%" stop-color="#E3DED4"/>
+      <stop offset="100%" stop-color="#A39D91"/>
+    </linearGradient>
+    <linearGradient id="scanConeGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#2CE6FF" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#2CE6FF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="crystalGlowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#A6F4FF" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#2CE6FF" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#2CE6FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="jetFlameGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF5"/>
+      <stop offset="35%" stop-color="#FFB020"/>
+      <stop offset="75%" stop-color="#FF5A26" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#FF5A26" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="flagFabricGrad" x1="0%" y1="0%" x2="100%" y2="25%">
+      <stop offset="0%" stop-color="#FF784A"/>
+      <stop offset="50%" stop-color="#FF5A26"/>
+      <stop offset="100%" stop-color="#C93A10"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Layer 1: Background Canvas -->
+  <g id="background-canvas">
+    <rect x="0" y="0" width="900" height="420" fill="url(#evaBgGrad)"/>
+    <g fill="#F4F1EA" opacity="0.45">
+      <circle cx="72" cy="112" r="1.4"/>
+      <circle cx="256" cy="96" r="1.1"/>
+      <circle cx="384" cy="120" r="1.3"/>
+      <circle cx="568" cy="102" r="1.2"/>
+      <circle cx="712" cy="118" r="1.4"/>
+      <circle cx="842" cy="94" r="1.1"/>
+    </g>
+  </g>
+
+  <!-- Layer 2: Header Bar -->
+  <g id="header-title-bar">
+    <rect x="24" y="16" width="852" height="46" rx="10" fill="#151D33" stroke="#2C3B5E" stroke-width="1.5"/>
+    <rect x="36" y="27" width="8" height="24" rx="4" fill="#FFB020"/>
+    <text x="56" y="45" fill="#F4F1EA" font-family="Space Grotesk, Inter, sans-serif" font-size="18" font-weight="700" letter-spacing="1.1">SOLARIS ASCENT — EVA ASTRONAUT &amp; SURFACE GEAR</text>
+    <rect x="646" y="25" width="218" height="28" rx="14" fill="#1E2942" stroke="#2CE6FF" stroke-opacity="0.45" stroke-width="1"/>
+    <circle cx="662" cy="39" r="4" fill="#38E59B"/>
+    <text x="674" y="43" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">EVA SUIT MK-II • RIG</text>
+  </g>
+
+  <!-- Layer 3: Front View Astronaut -->
+  <g id="astronaut-front-view">
+    <g id="front-panel-frame">
+      <rect x="24" y="76" width="286" height="324" rx="14" fill="url(#evaCardGrad)" stroke="#2C3B5E" stroke-width="1.5"/>
+      <rect x="38" y="90" width="96" height="24" rx="12" fill="#FF5A26"/>
+      <text x="86" y="106" text-anchor="middle" fill="#0B1020" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">FRONT VIEW</text>
+      <!-- Ground Pedestal Shadow -->
+      <ellipse cx="152" cy="332" rx="64" ry="12" fill="#0B1020" opacity="0.72"/>
+      <ellipse cx="152" cy="332" rx="52" ry="8" fill="none" stroke="#2CE6FF" stroke-opacity="0.28" stroke-width="1.2"/>
+    </g>
+
+    <!-- Handheld Scanner Beam (behind hand/in front of suit) -->
+    <g id="front-scanner-beam">
+      <polygon points="224,228 294,200 294,264 224,238" fill="url(#scanConeGrad)"/>
+      <path d="M248 220 A18 18 0 0 1 248 246" fill="none" stroke="#2CE6FF" stroke-width="1.6" opacity="0.8"/>
+      <path d="M266 212 A26 26 0 0 1 266 254" fill="none" stroke="#2CE6FF" stroke-width="1.4" opacity="0.55"/>
+    </g>
+
+    <!-- Astronaut Front Figure -->
+    <g id="front-astronaut-character">
+      <!-- Jetpack peek behind shoulders -->
+      <rect x="114" y="182" width="76" height="72" rx="14" fill="#1E2942" stroke="#D8D3C8" stroke-width="2"/>
+
+      <!-- Legs & Magnetic Boots -->
+      <g id="front-legs">
+        <!-- Left Leg -->
+        <rect x="122" y="254" width="26" height="58" rx="12" fill="url(#suitWhiteGrad)"/>
+        <rect x="122" y="274" width="26" height="10" rx="3" fill="url(#suitOrangeGrad)"/>
+        <path d="M116 308 Q116 300 130 300 L148 300 Q152 300 152 312 L152 324 Q152 330 144 330 L120 330 Q114 330 114 322 Z" fill="url(#bootTitaniumGrad)"/>
+        <rect x="114" y="324" width="38" height="6" rx="3" fill="#FF5A26"/>
+        <!-- Right Leg -->
+        <rect x="156" y="254" width="26" height="58" rx="12" fill="url(#suitWhiteGrad)"/>
+        <rect x="156" y="274" width="26" height="10" rx="3" fill="url(#suitOrangeGrad)"/>
+        <path d="M152 312 Q152 300 156 300 L174 300 Q188 300 188 308 L190 322 Q190 330 184 330 L160 330 Q152 330 152 324 Z" fill="url(#bootTitaniumGrad)"/>
+        <rect x="152" y="324" width="38" height="6" rx="3" fill="#FF5A26"/>
+      </g>
+
+      <!-- Torso & Arms -->
+      <g id="front-torso-arms">
+        <!-- Left Arm (relaxed) -->
+        <path d="M118 202 C98 208 92 232 98 258" fill="none" stroke="url(#suitWhiteGrad)" stroke-width="22" stroke-linecap="round"/>
+        <circle cx="98" cy="259" r="11" fill="url(#suitOrangeGrad)"/>
+        <rect x="91" y="246" width="16" height="7" rx="3" fill="#D8D3C8"/>
+
+        <!-- Right Arm (holding crystal scanner) -->
+        <path d="M186 202 C202 208 206 226 216 232" fill="none" stroke="url(#suitWhiteGrad)" stroke-width="22" stroke-linecap="round"/>
+        <circle cx="217" cy="233" r="10.5" fill="url(#suitOrangeGrad)"/>
+
+        <!-- Torso Core -->
+        <rect x="116" y="192" width="72" height="72" rx="22" fill="url(#suitWhiteGrad)"/>
+        <!-- Orange Shoulder Harness Stripes -->
+        <path d="M122 194 L134 194 L134 256 L122 256 Z" fill="url(#suitOrangeGrad)" opacity="0.92"/>
+        <path d="M170 194 L182 194 L182 256 L170 256 Z" fill="url(#suitOrangeGrad)" opacity="0.92"/>
+        <!-- Waist Belt -->
+        <rect x="115" y="246" width="74" height="14" rx="6" fill="#1E2942" stroke="#D8D3C8" stroke-width="1.5"/>
+        <rect x="142" y="248" width="20" height="10" rx="3" fill="#FFB020"/>
+
+        <!-- Chest Life Support Control Box (LCU) -->
+        <rect x="132" y="206" width="40" height="32" rx="7" fill="#151D33" stroke="#D8D3C8" stroke-width="2"/>
+        <circle cx="142" cy="216" r="3.5" fill="#38E59B"/>
+        <circle cx="152" cy="216" r="3.5" fill="#2CE6FF"/>
+        <circle cx="162" cy="216" r="3.5" fill="#FFB020"/>
+        <rect x="139" y="226" width="26" height="6" rx="3" fill="#2CE6FF" opacity="0.85"/>
+      </g>
+
+      <!-- Handheld Crystal Scanner in Right Hand -->
+      <g id="front-handheld-scanner">
+        <rect x="214" y="223" width="16" height="14" rx="4" fill="#F4F1EA" stroke="#151D33" stroke-width="1.5"/>
+        <polygon points="228,224 238,230 228,236" fill="#2CE6FF"/>
+        <circle cx="231" cy="230" r="8" fill="url(#crystalGlowGrad)"/>
+      </g>
+
+      <!-- Helmet & Glossy Gold Visor -->
+      <g id="front-helmet-visor">
+        <!-- Orange Neck Collar Ring -->
+        <ellipse cx="152" cy="193" rx="32" ry="9" fill="url(#suitOrangeGrad)" stroke="#151D33" stroke-width="1.5"/>
+        <!-- Radio Antenna -->
+        <line x1="196" y1="146" x2="202" y2="112" stroke="#D8D3C8" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="202" cy="110" r="4" fill="#FFB020"/>
+        <!-- Outer Spherical Ceramic Helmet -->
+        <circle cx="152" cy="152" r="46" fill="url(#helmetSphereGrad)" stroke="#D8D3C8" stroke-width="1.5"/>
+        <!-- Ear Comm Pods -->
+        <rect x="102" y="142" width="10" height="22" rx="5" fill="#FF5A26"/>
+        <rect x="192" y="142" width="10" height="22" rx="5" fill="#FF5A26"/>
+        <!-- Large Glossy Gold Visor -->
+        <rect x="116" y="122" width="72" height="58" rx="28" fill="url(#goldVisorGrad)" stroke="#151D33" stroke-width="3"/>
+        <!-- Pixar Glossy Specular Reflection -->
+        <path d="M126 142 C128 128 144 126 158 128 C144 132 135 138 131 150 Z" fill="#FFFDF5" opacity="0.72"/>
+        <ellipse cx="168" cy="134" rx="5" ry="3" transform="rotate(24 168 134)" fill="#FFFDF5" opacity="0.65"/>
+        <!-- Subtle Cyan Visor HUD Reflection -->
+        <path d="M128 164 Q152 172 176 164" fill="none" stroke="#2CE6FF" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="4 3"/>
+      </g>
+    </g>
+
+    <!-- Front Callout Labels -->
+    <g id="front-labels">
+      <text x="167" y="366" text-anchor="middle" fill="#F4F1EA" font-family="Space Grotesk, Inter, sans-serif" font-size="16" font-weight="700">Gold Visor + EVA Suit</text>
+      <text x="167" y="386" text-anchor="middle" fill="#D8D3C8" font-family="Inter, sans-serif" font-size="12">Glossy visor • LCU chest pack</text>
+    </g>
+  </g>
+
+  <!-- Layer 4: Back View Astronaut with Twin-Nozzle Jetpack -->
+  <g id="astronaut-back-view">
+    <g id="back-panel-frame">
+      <rect x="326" y="76" width="286" height="324" rx="14" fill="url(#evaCardGrad)" stroke="#2C3B5E" stroke-width="1.5"/>
+      <rect x="340" y="90" width="90" height="24" rx="12" fill="#2CE6FF"/>
+      <text x="385" y="106" text-anchor="middle" fill="#0B1020" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700">BACK VIEW</text>
+      <ellipse cx="469" cy="332" rx="64" ry="12" fill="#0B1020" opacity="0.72"/>
+      <ellipse cx="469" cy="332" rx="52" ry="8" fill="none" stroke="#FFB020" stroke-opacity="0.28" stroke-width="1.2"/>
+    </g>
+
+    <g id="back-astronaut-character">
+      <!-- Legs & Boots (Back) -->
+      <g id="back-legs">
+        <rect x="439" y="254" width="26" height="58" rx="12" fill="url(#suitWhiteGrad)"/>
+        <rect x="439" y="274" width="26" height="10" rx="3" fill="url(#suitOrangeGrad)"/>
+        <rect x="434" y="302" width="34" height="28" rx="9" fill="url(#bootTitaniumGrad)"/>
+        <rect x="434" y="324" width="34" height="6" rx="3" fill="#FF5A26"/>
+
+        <rect x="473" y="254" width="26" height="58" rx="12" fill="url(#suitWhiteGrad)"/>
+        <rect x="473" y="274" width="26" height="10" rx="3" fill="url(#suitOrangeGrad)"/>
+        <rect x="470" y="302" width="34" height="28" rx="9" fill="url(#bootTitaniumGrad)"/>
+        <rect x="470" y="324" width="34" height="6" rx="3" fill="#FF5A26"/>
+      </g>
+
+      <!-- Arms (Back) -->
+      <g id="back-arms">
+        <path d="M434 202 C414 210 410 236 416 258" fill="none" stroke="url(#suitWhiteGrad)" stroke-width="22" stroke-linecap="round"/>
+        <circle cx="416" cy="259" r="10.5" fill="url(#suitOrangeGrad)"/>
+        <path d="M504 202 C524 210 528 236 522 258" fill="none" stroke="url(#suitWhiteGrad)" stroke-width="22" stroke-linecap="round"/>
+        <circle cx="522" cy="259" r="10.5" fill="url(#suitOrangeGrad)"/>
+      </g>
+
+      <!-- Helmet Rear Shell -->
+      <g id="back-helmet">
+        <ellipse cx="469" cy="193" rx="32" ry="9" fill="url(#suitOrangeGrad)" stroke="#151D33" stroke-width="1.5"/>
+        <line x1="425" y1="146" x2="419" y2="112" stroke="#D8D3C8" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="419" cy="110" r="4" fill="#FFB020"/>
+        <circle cx="469" cy="152" r="46" fill="url(#helmetSphereGrad)" stroke="#D8D3C8" stroke-width="1.5"/>
+        <!-- Center Orange Racing Stripe on Back of Helmet -->
+        <path d="M462 107 Q469 106 476 107 L478 190 L460 190 Z" fill="url(#suitOrangeGrad)"/>
+        <rect x="419" y="142" width="10" height="22" rx="5" fill="#FF5A26"/>
+        <rect x="509" y="142" width="10" height="22" rx="5" fill="#FF5A26"/>
+      </g>
+
+      <!-- Twin-Nozzle Retro-NASA Jetpack -->
+      <g id="twin-nozzle-jetpack">
+        <!-- Twin Thruster Plumes -->
+        <path d="M437 268 L453 268 L448 296 Q445 302 442 296 Z" fill="url(#jetFlameGrad)"/>
+        <path d="M485 268 L501 268 L496 296 Q493 302 490 296 Z" fill="url(#jetFlameGrad)"/>
+
+        <!-- Left & Right Cylindrical Propellant Tanks -->
+        <rect x="430" y="182" width="30" height="74" rx="14" fill="url(#jetpackBodyGrad)" stroke="#151D33" stroke-width="2"/>
+        <rect x="478" y="182" width="30" height="74" rx="14" fill="url(#jetpackBodyGrad)" stroke="#151D33" stroke-width="2"/>
+        <!-- Orange Top Caps -->
+        <path d="M431 196 C431 184 459 184 459 196 Z" fill="url(#suitOrangeGrad)"/>
+        <path d="M479 196 C479 184 507 184 507 196 Z" fill="url(#suitOrangeGrad)"/>
+
+        <!-- Center Telemetry Core Housing -->
+        <rect x="454" y="190" width="30" height="62" rx="8" fill="#151D33" stroke="#D8D3C8" stroke-width="2"/>
+        <!-- Glowing Cyan Fuel Level Bar -->
+        <rect x="465" y="200" width="8" height="34" rx="4" fill="#0B1020"/>
+        <rect x="466" y="210" width="6" height="23" rx="3" fill="#2CE6FF"/>
+        <circle cx="469" cy="242" r="3.5" fill="#38E59B"/>
+
+        <!-- Horizontal Titanium Clamps -->
+        <rect x="428" y="216" width="82" height="7" rx="3" fill="#D8D3C8" stroke="#151D33" stroke-width="1"/>
+        <!-- Twin Angled Nozzles -->
+        <path d="M438 256 L452 256 L456 269 L434 269 Z" fill="url(#bootTitaniumGrad)" stroke="#151D33" stroke-width="1.2"/>
+        <path d="M486 256 L500 256 L504 269 L482 269 Z" fill="url(#bootTitaniumGrad)" stroke="#151D33" stroke-width="1.2"/>
+      </g>
+    </g>
+
+    <g id="back-labels">
+      <text x="469" y="366" text-anchor="middle" fill="#F4F1EA" font-family="Space Grotesk, Inter, sans-serif" font-size="16" font-weight="700">Twin-Nozzle Jetpack</text>
+      <text x="469" y="386" text-anchor="middle" fill="#D8D3C8" font-family="Inter, sans-serif" font-size="12">Dual RCS thrusters • Fuel gauge</text>
+    </g>
+  </g>
+
+  <!-- Layer 5: EVA Surface Props (Crystal Scanner + Mission Flag) -->
+  <g id="eva-props-panel">
+    <!-- Top Subcard: Glowing Cyan Crystal Scanner -->
+    <g id="prop-crystal-scanner">
+      <rect x="628" y="76" width="248" height="154" rx="14" fill="url(#evaCardGrad)" stroke="#2C3B5E" stroke-width="1.5"/>
+      <rect x="642" y="88" width="128" height="22" rx="11" fill="#1E2942" stroke="#2CE6FF" stroke-width="1"/>
+      <text x="706" y="103" text-anchor="middle" fill="#2CE6FF" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">CRYSTAL SCANNER</text>
+
+      <!-- Scanner Device Illustration -->
+      <g transform="translate(658, 126)">
+        <!-- Glow Aura & Scan Waves -->
+        <circle cx="114" cy="30" r="32" fill="url(#crystalGlowGrad)"/>
+        <path d="M138 14 A22 22 0 0 1 138 46" fill="none" stroke="#2CE6FF" stroke-width="2" stroke-linecap="round"/>
+        <path d="M154 6 A32 32 0 0 1 154 54" fill="none" stroke="#2CE6FF" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>
+        <path d="M168 0 A40 40 0 0 1 168 60" fill="none" stroke="#2CE6FF" stroke-width="1.2" stroke-linecap="round" opacity="0.4"/>
+
+        <!-- Handle Grip -->
+        <path d="M22 44 L36 44 L28 74 Q26 80 18 78 L12 75 Q8 73 11 66 Z" fill="#1E2942" stroke="#D8D3C8" stroke-width="1.5"/>
+        <rect x="26" y="45" width="10" height="10" rx="3" fill="#FF5A26"/>
+        <!-- Main Ceramic Scanner Body -->
+        <rect x="14" y="14" width="76" height="32" rx="10" fill="url(#suitWhiteGrad)" stroke="#151D33" stroke-width="1.8"/>
+        <rect x="24" y="21" width="34" height="12" rx="4" fill="#0B1020" stroke="#2CE6FF" stroke-width="1.2"/>
+        <!-- Mini Waveform inside Screen -->
+        <polyline points="27,27 33,27 36,23 40,31 44,25 48,27 55,27" fill="none" stroke="#38E59B" stroke-width="1.5" stroke-linecap="round"/>
+        <rect x="66" y="14" width="14" height="32" fill="url(#suitOrangeGrad)"/>
+        <!-- Emitter Prongs -->
+        <rect x="88" y="17" width="16" height="6" rx="2" fill="#D8D3C8"/>
+        <rect x="88" y="37" width="16" height="6" rx="2" fill="#D8D3C8"/>
+        <!-- Glowing Cyan Crystal Core -->
+        <polygon points="94,30 112,18 128,30 112,42" fill="#2CE6FF" stroke="#A6F4FF" stroke-width="1.5"/>
+        <polygon points="102,30 112,23 120,30 112,37" fill="#FAF8F4" opacity="0.85"/>
+      </g>
+      <text x="644" y="218" fill="#D8D3C8" font-family="JetBrains Mono, monospace" font-size="12">RESONANCE • 428 THz</text>
+    </g>
+
+    <!-- Bottom Subcard: Planted Mission Flag -->
+    <g id="prop-mission-flag">
+      <rect x="628" y="244" width="248" height="156" rx="14" fill="url(#evaCardGrad)" stroke="#2C3B5E" stroke-width="1.5"/>
+      <rect x="642" y="256" width="114" height="22" rx="11" fill="#1E2942" stroke="#FFB020" stroke-width="1"/>
+      <text x="699" y="271" text-anchor="middle" fill="#FFB020" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">MISSION FLAG</text>
+
+      <!-- Surface Mound -->
+      <path d="M642 384 Q752 356 862 384 L862 396 L642 396 Z" fill="#283452"/>
+      <!-- Beacon Base Clamp -->
+      <rect x="688" y="362" width="24" height="10" rx="4" fill="#D8D3C8" stroke="#151D33" stroke-width="1.2"/>
+      <circle cx="700" cy="367" r="3" fill="#38E59B"/>
+
+      <!-- Telescoping Titanium Pole & Top Crossbar -->
+      <rect x="697" y="284" width="6" height="80" rx="3" fill="url(#bootTitaniumGrad)"/>
+      <circle cx="700" cy="282" r="5" fill="#FFB020"/>
+      <rect x="702" y="288" width="112" height="4" rx="2" fill="#D8D3C8"/>
+
+      <!-- Waving Retro-NASA Mission Banner -->
+      <path d="M703 292 Q732 286 760 293 Q788 300 812 292 L812 346 Q788 354 760 347 Q732 340 703 346 Z" fill="url(#flagFabricGrad)" stroke="#FAF8F4" stroke-opacity="0.35" stroke-width="1"/>
+      <!-- Deep Navy Horizon Band -->
+      <path d="M703 326 Q732 320 760 327 Q788 334 812 326 L812 346 Q788 354 760 347 Q732 340 703 346 Z" fill="#0B1020"/>
+      <!-- Solaris Emblem (Rising Gold Sun + White Orbit Arc) -->
+      <circle cx="756" cy="316" r="12" fill="#FFB020"/>
+      <path d="M734 323 Q756 303 780 315" fill="none" stroke="#F4F1EA" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="779" cy="314" r="3" fill="#2CE6FF"/>
+
+      <text x="726" y="391" fill="#38E59B" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600">CLAIMED • +100 XP</text>
+    </g>
+  </g>
+</svg>

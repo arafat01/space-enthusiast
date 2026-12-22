@@ -1,0 +1,563 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SoundEngine } from './audio/SoundEngine';
+import { EvaHUD } from './components/EvaHUD';
+import { FlightHUD } from './components/FlightHUD';
+import { HangarModal } from './components/HangarModal';
+import { DiscoveryBanner, FailureModal, TitleOverlay } from './components/MissionModals';
+import { MobileControls } from './components/MobileControls';
+import { RadarGuideModal } from './components/RadarGuideModal';
+import { PLANETS, RESOURCE_META } from './data/planets';
+import {
+  createEmptyControlInput,
+  GameController,
+  type GameSnapshot,
+  type SoundEventType,
+} from './engine/gameStore';
+import { SolarSystemRenderer, type ScreenMarker } from './scene/SolarSystemRenderer';
+import type { ControlInput, PlanetId, SaveProgress, UpgradeKey } from './types/game';
+
+function detectTouchDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    'ontouchstart' in window ||
+    navigator.maxTouchPoints > 0 ||
+    window.innerWidth < 768
+  );
+}
+
+export default function App() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const controllerRef = useRef<GameController | null>(null);
+  const rendererRef = useRef<SolarSystemRenderer | null>(null);
+  const soundRef = useRef<SoundEngine | null>(null);
+
+  if (!controllerRef.current) {
+    controllerRef.current = new GameController();
+  }
+  if (!soundRef.current) {
+    soundRef.current = new SoundEngine();
+  }
+
+  const [snapshot, setSnapshot] = useState<GameSnapshot>(() =>
+    controllerRef.current!.getSnapshot()
+  );
+  const [screenMarker, setScreenMarker] = useState<ScreenMarker>({
+    x: 0.5,
+    y: 0.5,
+    visible: false,
+    inFront: false,
+  });
+  const [muted, setMuted] = useState(false);
+  const [showTouchControls, setShowTouchControls] = useState<boolean>(() =>
+    detectTouchDevice()
+  );
+
+  // Live zero-allocation input refs
+  const keysRef = useRef<Set<string>>(new Set());
+  const touchStickRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const touchThrottleRef = useRef<number | null>(null);
+  const uiBrakeHoldRef = useRef<boolean>(false);
+  const uiJetpackHoldRef = useRef<boolean>(false);
+  const uiMineHoldRef = useRef<boolean>(false);
+  const syncedFlagsRef = useRef<Set<string>>(new Set());
+
+  // Subscribe to controller snapshots & sound events
+  useEffect(() => {
+    const controller = controllerRef.current!;
+    const sound = soundRef.current!;
+
+    const unsubSnap = controller.subscribe((nextSnap) => {
+      setSnapshot(nextSnap);
+    });
+
+    const unsubSound = controller.onSoundEvent((evt: SoundEventType) => {
+      switch (evt) {
+        case 'IGNITION':
+          sound.playIgnition();
+          break;
+        case 'BOOSTER_SEP':
+          sound.playStageSep();
+          break;
+        case 'FAIRING_SEP':
+          sound.playFairingPop();
+          break;
+        case 'CHUTE_OPEN':
+          sound.playChuteOpen();
+          break;
+        case 'CHUTE_WARN':
+        case 'CHUTE_SHRED':
+          sound.playChuteBlocked();
+          break;
+        case 'LEGS_TOGGLE':
+          sound.playUiClick();
+          break;
+        case 'TOUCHDOWN_SAFE':
+          sound.playTouchdown();
+          break;
+        case 'TOUCHDOWN_BOUNCE':
+          sound.playStageSep();
+          break;
+        case 'CRASH':
+          sound.playCrash();
+          break;
+        case 'HEAT_WARN':
+          sound.playThermalAlarm();
+          break;
+        case 'BRAKE_PREPARE':
+          sound.playRadarChime('PREPARE');
+          break;
+        case 'BRAKE_NOW':
+          sound.playRadarChime('BRAKE_NOW');
+          break;
+        case 'OVERSHOOT':
+          sound.playRadarChime('OVERSHOOT');
+          break;
+        case 'CRYSTAL_COLLECTED':
+          sound.playCrystalCollect();
+          break;
+        case 'FLAG_PLANTED':
+        case 'OUTPOST_BUILT':
+          sound.playFlagPlant();
+          break;
+        case 'UPGRADE_BOUGHT':
+          sound.playUpgrade();
+          break;
+        case 'CHECKPOINT_SAVED':
+        case 'UI_CLICK':
+          sound.playUiClick();
+          break;
+      }
+    });
+
+    return () => {
+      unsubSnap();
+      unsubSound();
+    };
+  }, []);
+
+  // Mount Three.js SolarSystemRenderer and run 60Hz loop
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const renderer = new SolarSystemRenderer(container);
+    rendererRef.current = renderer;
+
+    const handleResize = () => renderer.resize();
+    window.addEventListener('resize', handleResize);
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    let titleElapsed = 0;
+    let lastHudSync = 0;
+
+    const frame = (now: number) => {
+      rafId = window.requestAnimationFrame(frame);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+
+      const controller = controllerRef.current!;
+      const sound = soundRef.current!;
+      const keys = keysRef.current;
+      const stick = touchStickRef.current;
+
+      const input: ControlInput = createEmptyControlInput();
+      const snapBefore = controller.getSnapshot();
+      const inEva = snapBefore.eva.active;
+
+      // Keyboard + Touch stick merging
+      const keyPitch =
+        (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
+        (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+      const keyYaw =
+        (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
+        (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+      const keyRoll =
+        (keys.has('KeyE') && !inEva && !snapBefore.ship.landedPlanet ? 1 : 0) -
+        (keys.has('KeyQ') ? 1 : 0);
+
+      input.pitch = Math.max(-1, Math.min(1, keyPitch - stick.y));
+      input.yaw = Math.max(-1, Math.min(1, keyYaw + stick.x));
+      input.roll = keyRoll;
+
+      input.throttleUp =
+        keys.has('ShiftLeft') ||
+        keys.has('ShiftRight') ||
+        (keys.has('Space') && !inEva && snapBefore.ship.phase !== 'PRELAUNCH');
+      input.throttleDown = keys.has('ControlLeft') || keys.has('ControlRight');
+      input.throttleOverride = touchThrottleRef.current;
+      input.brakeHold = keys.has('KeyB') || uiBrakeHoldRef.current;
+
+      input.evaMoveX = Math.max(-1, Math.min(1, keyYaw + stick.x));
+      input.evaMoveZ = Math.max(-1, Math.min(1, keyPitch - stick.y));
+      input.evaJumpHold = keys.has('Space') || uiJetpackHoldRef.current;
+
+      const interactHold = keys.has('KeyE') || uiMineHoldRef.current;
+
+      if (snapBefore.screen === 'PLAYING') {
+        controller.update(dt, input, interactHold);
+      } else {
+        titleElapsed += dt;
+      }
+
+      const snap = controller.getSnapshot();
+
+      // Sync newly planted flag into 3D world
+      if (
+        snap.eva.flagPlanted &&
+        snap.eva.planetId &&
+        snap.eva.flagPosition &&
+        snap.eva.flagNormal
+      ) {
+        const key = `${snap.eva.planetId}:${Math.round(snap.eva.flagPosition.x)}`;
+        if (!syncedFlagsRef.current.has(key)) {
+          syncedFlagsRef.current.add(key);
+          renderer.syncFlag(
+            snap.eva.planetId,
+            snap.eva.flagPosition,
+            snap.eva.flagNormal
+          );
+        }
+      }
+
+      const marker = renderer.render({
+        ship: snap.ship,
+        eva: snap.eva,
+        radar: snap.radar,
+        cameraMode: snap.cameraMode,
+        outposts: snap.outposts,
+        crystals: snap.crystals,
+        dt,
+        elapsedTime: snap.screen === 'PLAYING' ? snap.elapsedTime : titleElapsed,
+      });
+
+      sound.updateContinuous(snap.ship, snap.eva);
+
+      // Sync high-frequency HUD telemetry & 3D screen marker smoothly (~30Hz)
+      if (now - lastHudSync >= 33) {
+        lastHudSync = now;
+        setSnapshot(snap);
+        setScreenMarker(marker);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(frame);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', handleResize);
+      renderer.dispose();
+      rendererRef.current = null;
+    };
+  }, []);
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      soundRef.current?.unlock();
+      if (e.repeat) {
+        keysRef.current.add(e.code);
+        return;
+      }
+      keysRef.current.add(e.code);
+
+      const controller = controllerRef.current!;
+      const snap = controller.getSnapshot();
+
+      if (e.code === 'Escape') {
+        if (snap.radarGuideOpen) controller.setRadarGuideOpen(false);
+        else if (snap.hangarOpen) controller.setHangarOpen(false);
+        return;
+      }
+
+      if (e.code === 'KeyH') {
+        controller.setRadarGuideOpen(!snap.radarGuideOpen);
+        return;
+      }
+
+      if (snap.screen !== 'PLAYING' || snap.hangarOpen || snap.radarGuideOpen) {
+        return;
+      }
+
+      if (snap.failure) return;
+
+      if (snap.eva.active) {
+        if (e.code === 'KeyF') {
+          controller.plantFlag();
+        } else if (e.code === 'KeyO') {
+          controller.buildOutpost();
+        } else if (e.code === 'KeyE' && snap.eva.nearShip) {
+          controller.boardShip();
+        }
+        return;
+      }
+
+      // Flight shortcuts
+      switch (e.code) {
+        case 'Space':
+          if (snap.ship.phase === 'PRELAUNCH') {
+            e.preventDefault();
+            controller.launchIgnite();
+          }
+          break;
+        case 'KeyX':
+          controller.dropBoosters();
+          break;
+        case 'KeyF':
+          controller.shedFairing();
+          break;
+        case 'KeyP':
+          controller.deployParachute();
+          break;
+        case 'KeyG':
+          controller.toggleLegs();
+          break;
+        case 'KeyC':
+          controller.toggleCamera();
+          break;
+        case 'Tab':
+          e.preventDefault();
+          controller.cycleTarget(e.shiftKey ? -1 : 1);
+          break;
+        case 'KeyE':
+          if (snap.ship.landedPlanet !== null) {
+            controller.enterEva();
+          }
+          break;
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysRef.current.delete(e.code);
+    };
+
+    const onBlur = () => {
+      keysRef.current.clear();
+      uiBrakeHoldRef.current = false;
+      uiJetpackHoldRef.current = false;
+      uiMineHoldRef.current = false;
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
+  // Derive SaveProgress view for modals
+  const saveProgress: SaveProgress = useMemo(
+    () => ({
+      difficulty: snapshot.difficulty,
+      resources: snapshot.resources,
+      tripCargo: snapshot.tripCargo,
+      upgrades: snapshot.upgrades,
+      discoveredPlanets: snapshot.discoveredPlanets,
+      outposts: snapshot.outposts,
+      flagsPlanted: snapshot.flagsPlanted,
+      currentLaunchpad: snapshot.currentLaunchpad,
+      totalLandings: snapshot.totalLandings,
+    }),
+    [snapshot]
+  );
+
+  // Merge live screenMarker into radar prop for FlightHUD
+  const liveRadar = useMemo(
+    () => ({
+      ...snapshot.radar,
+      screenMarker,
+    }),
+    [snapshot.radar, screenMarker]
+  );
+
+  const canOpenHangar =
+    snapshot.ship.landedPlanet !== null &&
+    snapshot.outposts.includes(snapshot.ship.landedPlanet);
+
+  const handleToggleMute = useCallback(() => {
+    const sound = soundRef.current!;
+    sound.unlock();
+    const next = !sound.isMuted();
+    sound.setMuted(next);
+    setMuted(next);
+  }, []);
+
+  const handleStartMission = useCallback(() => {
+    soundRef.current?.unlock();
+    controllerRef.current!.startGame(snapshot.difficulty);
+  }, [snapshot.difficulty]);
+
+  const handleLaunch = useCallback(() => {
+    soundRef.current?.unlock();
+    controllerRef.current!.launchIgnite();
+  }, []);
+
+  const handleBuyUpgrade = useCallback((key: UpgradeKey) => {
+    soundRef.current?.unlock();
+    controllerRef.current!.buyUpgrade(key);
+  }, []);
+
+  const handleLaunchFromOutpost = useCallback((planetId: PlanetId) => {
+    soundRef.current?.unlock();
+    controllerRef.current!.selectLaunchpad(planetId);
+    controllerRef.current!.relaunchFromPad(planetId);
+    controllerRef.current!.setHangarOpen(false);
+  }, []);
+
+  const discoveryBonusText = useMemo(() => {
+    const b = snapshot.discoveryBanner;
+    if (!b) return undefined;
+    if (b.bonusResource && b.bonusAmount > 0) {
+      return `+${b.bonusAmount} ${RESOURCE_META[b.bonusResource].name} First-Landing Bonus`;
+    }
+    return undefined;
+  }, [snapshot.discoveryBanner]);
+
+  const hasSavedExpedition =
+    snapshot.totalLandings > 0 ||
+    snapshot.discoveredPlanets.length > 1 ||
+    snapshot.outposts.length > 1;
+
+  return (
+    <div className="app-root" style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden', background: '#0B1020' }}>
+      {/* Live 3D Three.js WebGL Viewport */}
+      <div
+        ref={containerRef}
+        id="webgl-viewport"
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+      />
+
+      {/* Title Screen Overlay over Live 3D Earth Launchpad */}
+      {snapshot.screen === 'TITLE' && (
+        <TitleOverlay
+          difficulty={snapshot.difficulty}
+          progress={saveProgress}
+          hasSavedExpedition={hasSavedExpedition}
+          onSelectDifficulty={(d) => {
+            soundRef.current?.unlock();
+            controllerRef.current!.setDifficulty(d);
+          }}
+          onStartMission={handleStartMission}
+          onOpenGuide={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.setRadarGuideOpen(true);
+          }}
+          onResetProgress={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.resetSave();
+          }}
+        />
+      )}
+
+      {/* Active Gameplay HUDs */}
+      {snapshot.screen === 'PLAYING' && !snapshot.eva.active && (
+        <FlightHUD
+          ship={snapshot.ship}
+          radar={liveRadar}
+          difficulty={snapshot.difficulty}
+          cameraMode={snapshot.cameraMode}
+          alerts={snapshot.alerts}
+          canOpenHangar={canOpenHangar}
+          muted={muted}
+          showTouchControls={showTouchControls}
+          onLaunch={handleLaunch}
+          onDropBoosters={() => controllerRef.current!.dropBoosters()}
+          onShedFairing={() => controllerRef.current!.shedFairing()}
+          onToggleBrake={(active) => {
+            uiBrakeHoldRef.current = active;
+          }}
+          onDeployParachute={() => controllerRef.current!.deployParachute()}
+          onToggleLegs={() => controllerRef.current!.toggleLegs()}
+          onEnterEva={() => controllerRef.current!.enterEva()}
+          onToggleCamera={() => controllerRef.current!.toggleCamera()}
+          onCycleTarget={(dir) => controllerRef.current!.cycleTarget(dir)}
+          onOpenHangar={() => controllerRef.current!.setHangarOpen(true)}
+          onOpenGuide={() => controllerRef.current!.setRadarGuideOpen(true)}
+          onToggleMute={handleToggleMute}
+          onToggleTouch={() => setShowTouchControls((v) => !v)}
+          onReturnToMenu={() => controllerRef.current!.returnToTitle()}
+        />
+      )}
+
+      {snapshot.screen === 'PLAYING' && snapshot.eva.active && (
+        <EvaHUD
+          eva={snapshot.eva}
+          ship={snapshot.ship}
+          crystals={snapshot.crystals}
+          resources={snapshot.resources}
+          outposts={snapshot.outposts}
+          onMineHold={(active) => {
+            uiMineHoldRef.current = active;
+          }}
+          onBoardShip={() => controllerRef.current!.boardShip()}
+          onPlantFlag={() => controllerRef.current!.plantFlag()}
+          onBuildOutpost={() => controllerRef.current!.buildOutpost()}
+          onOpenHangar={() => controllerRef.current!.setHangarOpen(true)}
+        />
+      )}
+
+      {/* Responsive Mobile / Touch Controls */}
+      {snapshot.screen === 'PLAYING' &&
+        showTouchControls &&
+        !snapshot.hangarOpen &&
+        !snapshot.radarGuideOpen &&
+        !snapshot.failure && (
+          <MobileControls
+            mode={snapshot.eva.active ? 'EVA' : 'FLIGHT'}
+            throttle={snapshot.ship.throttle}
+            onStickChange={(x, y) => {
+              touchStickRef.current = { x, y };
+            }}
+            onThrottleChange={(val) => {
+              touchThrottleRef.current = val;
+            }}
+            onBrakeHold={(active) => {
+              uiBrakeHoldRef.current = active;
+            }}
+            onJetpackHold={(active) => {
+              uiJetpackHoldRef.current = active;
+            }}
+          />
+        )}
+
+      {/* Interactive Hangar & Outpost Launchpad Modal */}
+      <HangarModal
+        open={snapshot.hangarOpen}
+        progress={saveProgress}
+        onBuyUpgrade={handleBuyUpgrade}
+        onLaunchFromOutpost={handleLaunchFromOutpost}
+        onClose={() => controllerRef.current!.setHangarOpen(false)}
+      />
+
+      {/* Interactive "How to Read the 3D Radar" Visual Guide */}
+      <RadarGuideModal
+        open={snapshot.radarGuideOpen}
+        difficulty={snapshot.difficulty}
+        onClose={() => controllerRef.current!.setRadarGuideOpen(false)}
+      />
+
+      {/* Crash / Thermal / Fuel Telemetry Post-Mortem */}
+      <FailureModal
+        report={snapshot.failure}
+        launchpadName={PLANETS[snapshot.currentLaunchpad].outpostName}
+        onRetryCheckpoint={() => controllerRef.current!.retryCheckpoint()}
+        onRelaunchOutpost={() => controllerRef.current!.relaunchFromPad()}
+        onOpenHangar={() => {
+          controllerRef.current!.relaunchFromPad();
+          controllerRef.current!.setHangarOpen(true);
+        }}
+      />
+
+      {/* First-Landing Discovery / Titan Victory Banner */}
+      <DiscoveryBanner
+        planetId={snapshot.discoveryBanner?.planetId ?? null}
+        isVictory={snapshot.discoveryBanner?.planetId === 'titan'}
+        bonusText={discoveryBonusText}
+        onDismiss={() => controllerRef.current!.dismissDiscoveryBanner()}
+      />
+    </div>
+  );
+}
