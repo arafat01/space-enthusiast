@@ -79,11 +79,11 @@ function makeNebulaSkyTexture(): THREE.CanvasTexture {
   const h = 512;
   const [canvas, ctx] = createCanvas(w, h);
 
-  // Deep space navy base (#0B1020)
+  // Deep space navy base (#050914)
   const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#070B18');
-  bg.addColorStop(0.5, '#0B1020');
-  bg.addColorStop(1, '#060A15');
+  bg.addColorStop(0, '#040712');
+  bg.addColorStop(0.5, '#070C1B');
+  bg.addColorStop(1, '#040712');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
@@ -100,17 +100,17 @@ function makeNebulaSkyTexture(): THREE.CanvasTexture {
     const grad = ctx.createRadialGradient(x, y, 4, x, y, rad);
     const palettePick = i % 3;
     if (palettePick === 0) {
-      grad.addColorStop(0, 'rgba(56, 108, 178, 0.085)');
-      grad.addColorStop(0.5, 'rgba(34, 60, 118, 0.035)');
-      grad.addColorStop(1, 'rgba(11, 16, 32, 0)');
+      grad.addColorStop(0, 'rgba(56, 108, 178, 0.095)');
+      grad.addColorStop(0.5, 'rgba(34, 60, 118, 0.04)');
+      grad.addColorStop(1, 'rgba(5, 9, 20, 0)');
     } else if (palettePick === 1) {
-      grad.addColorStop(0, 'rgba(44, 198, 224, 0.055)');
+      grad.addColorStop(0, 'rgba(44, 198, 224, 0.06)');
       grad.addColorStop(0.5, 'rgba(30, 72, 112, 0.025)');
-      grad.addColorStop(1, 'rgba(11, 16, 32, 0)');
+      grad.addColorStop(1, 'rgba(5, 9, 20, 0)');
     } else {
-      grad.addColorStop(0, 'rgba(165, 105, 175, 0.055)');
+      grad.addColorStop(0, 'rgba(165, 105, 175, 0.06)');
       grad.addColorStop(0.5, 'rgba(85, 58, 118, 0.02)');
-      grad.addColorStop(1, 'rgba(11, 16, 32, 0)');
+      grad.addColorStop(1, 'rgba(5, 9, 20, 0)');
     }
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -156,7 +156,6 @@ function makeSunTexture(): THREE.CanvasTexture {
 }
 
 function makeSaturnTextures(): { planetMap: THREE.CanvasTexture; ringMap: THREE.CanvasTexture } {
-  // Banded golden-tan Saturn body
   const [pCanvas, pCtx] = createCanvas(512, 256);
   const fbm = createTileableNoise(888, 12, 12);
   const img = pCtx.createImageData(512, 256);
@@ -190,33 +189,29 @@ function makeSaturnTextures(): { planetMap: THREE.CanvasTexture; ringMap: THREE.
   // Radial multi-band ring texture (horizontal u = 0 inner -> 1 outer)
   const [rCanvas, rCtx] = createCanvas(512, 32);
   for (let x = 0; x < 512; x++) {
-    const t = x / 511; // 0 = inner, 1 = outer
+    const t = x / 511;
     let alpha = 0;
     let r = 236;
     let g = 212;
     let b = 165;
 
     if (t < 0.16) {
-      // Translucent C-ring
       alpha = THREE.MathUtils.smoothstep(t, 0.02, 0.12) * 0.32;
       r = 175;
       g = 152;
       b = 122;
     } else if (t < 0.58) {
-      // Bright dense creamy B-ring with fine ringlets
       const ringlet = 0.85 + 0.15 * Math.sin(t * 210) * Math.cos(t * 78);
       alpha = (0.72 + 0.2 * Math.sin((t - 0.16) * Math.PI * 2.2)) * ringlet;
       r = 245;
       g = 222;
       b = 178;
     } else if (t < 0.65) {
-      // Famous Cassini Division gap
       alpha = 0.05;
       r = 90;
       g = 80;
       b = 70;
     } else if (t < 0.94) {
-      // Dusty golden A-ring + Encke gap near 0.86
       const encke = Math.abs(t - 0.86) < 0.014 ? 0.15 : 1.0;
       const ringlet = 0.88 + 0.12 * Math.sin(t * 175);
       alpha = 0.56 * encke * ringlet;
@@ -224,7 +219,6 @@ function makeSaturnTextures(): { planetMap: THREE.CanvasTexture; ringMap: THREE.
       g = 196;
       b = 150;
     } else {
-      // Soft outer F-ring fade
       alpha = THREE.MathUtils.smoothstep(1.0 - t, 0.0, 0.06) * 0.22;
     }
 
@@ -242,11 +236,12 @@ interface PlanetTextureBundle {
   bumpMap: THREE.CanvasTexture;
   emissiveMap?: THREE.CanvasTexture;
   cloudMap?: THREE.CanvasTexture;
+  highCloudMap?: THREE.CanvasTexture;
 }
 
 function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
-  const w = 512;
-  const h = 256;
+  const w = id === 'earth' ? 1024 : 512;
+  const h = id === 'earth' ? 512 : 256;
   const [albedoC, albedoCtx] = createCanvas(w, h);
   const [bumpC, bumpCtx] = createCanvas(w, h);
 
@@ -270,45 +265,80 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
 
   if (id === 'earth') {
     const fbm = createTileableNoise(101, 14, 7);
-    const detail = createTileableNoise(202, 28, 14);
+    const detail = createTileableNoise(202, 32, 16);
+    const river = createTileableNoise(311, 20, 10);
+
     for (let y = 0; y < h; y++) {
       const v = y / (h - 1);
-      const lat = Math.abs(v - 0.5) * 2; // 0 equator, 1 pole
+      const lat = Math.abs(v - 0.5) * 2;
       for (let x = 0; x < w; x++) {
         const u = x / w;
         const n = fbm(u * 1.4, v * 1.4, 4);
-        const d = detail(u * 3.0, v * 3.0, 3);
-        const elev = n * 0.78 + d * 0.22;
+        const d = detail(u * 3.4, v * 3.4, 3);
+        const rNoise = river(u * 2.2, v * 2.4, 3);
+        const elev = n * 0.76 + d * 0.24;
         const idx = (y * w + x) * 4;
 
-        // Keep a nice lush coastal launch plateau right at the +Y north pole (v < 0.085)
-        if (v < 0.08) {
-          setPixel(idx, 82 + d * 24, 166 + d * 22, 108 + d * 18, 148 + d * 25);
-        } else if (v > 0.90 - n * 0.06) {
+        // Guaranteed lush temperate coastal continent around +Y north pole (~upper 16% of texture)
+        const coastLine = 0.165 + (n - 0.5) * 0.085 + (d - 0.5) * 0.025;
+        if (v < coastLine) {
+          const shoreDist = coastLine - v;
+          const isRiverChannel =
+            v > 0.042 &&
+            shoreDist < 0.105 &&
+            Math.abs(rNoise - 0.5) < 0.014 + (0.105 - shoreDist) * 0.08;
+
+          if (isRiverChannel) {
+            // Turquoise coastal river delta winding out toward sea
+            setPixel(idx, 52, 146, 178, 100);
+          } else if (shoreDist < 0.016) {
+            // Warm sandy coastline beach
+            setPixel(idx, 218 + d * 16, 202 + d * 14, 152 + d * 12, 126 + d * 12);
+          } else if (v < 0.045) {
+            // Spaceport coastal green basin (rich meadow & warm sandy earth paths)
+            const grass = d * 0.7 + n * 0.3;
+            setPixel(
+              idx,
+              THREE.MathUtils.lerp(76, 128, grass),
+              THREE.MathUtils.lerp(154, 182, grass),
+              THREE.MathUtils.lerp(86, 106, grass),
+              142 + grass * 28
+            );
+          } else {
+            // Detailed temperate hills, evergreen forest patches, and warm upland meadows
+            const hill = THREE.MathUtils.smoothstep(elev, 0.54, 0.82);
+            const forest = THREE.MathUtils.smoothstep(d, 0.38, 0.72);
+            const r = THREE.MathUtils.lerp(56, 166, hill * 0.65 + (1 - forest) * 0.35);
+            const g = THREE.MathUtils.lerp(136, 174, 1 - forest * 0.45);
+            const b = THREE.MathUtils.lerp(74, 102, hill * 0.6 + (1 - forest) * 0.2);
+            setPixel(idx, r, g, b, 146 + hill * 68 + d * 24);
+          }
+        } else if (v > 0.90 - n * 0.05) {
           // South polar ice cap
           setPixel(idx, 236, 242, 248, 170);
-        } else if (elev < 0.48) {
-          // Deep ocean -> vibrant turquoise coastal shallows
-          const shallow = THREE.MathUtils.smoothstep(elev, 0.36, 0.48);
+        } else if (elev < 0.475) {
+          // Deep cobalt ocean -> turquoise coastal shelf near continent & islands
+          const nearNorthCoast = THREE.MathUtils.smoothstep(coastLine + 0.055, coastLine, v);
+          const shallow = Math.max(THREE.MathUtils.smoothstep(elev, 0.36, 0.475), nearNorthCoast * 0.85);
           setPixel(
             idx,
-            THREE.MathUtils.lerp(18, 48, shallow),
-            THREE.MathUtils.lerp(72, 164, shallow),
-            THREE.MathUtils.lerp(136, 188, shallow),
-            92
+            THREE.MathUtils.lerp(16, 44, shallow),
+            THREE.MathUtils.lerp(68, 162, shallow),
+            THREE.MathUtils.lerp(134, 192, shallow),
+            90
           );
-        } else if (elev < 0.52) {
+        } else if (elev < 0.515) {
           // Warm coastal beach
-          setPixel(idx, 212, 198, 152, 128);
+          setPixel(idx, 214, 200, 154, 128);
         } else if (elev < 0.68) {
           // Stylized Pixar lush green & warm ochre biomes
           const arid = THREE.MathUtils.smoothstep(d, 0.52, 0.8) * (1 - lat * 0.7);
           setPixel(
             idx,
-            THREE.MathUtils.lerp(66, 186, arid),
-            THREE.MathUtils.lerp(156, 154, arid),
-            THREE.MathUtils.lerp(94, 96, arid),
-            142 + (elev - 0.52) * 260
+            THREE.MathUtils.lerp(62, 190, arid),
+            THREE.MathUtils.lerp(154, 152, arid),
+            THREE.MathUtils.lerp(90, 94, arid),
+            142 + (elev - 0.515) * 260
           );
         } else {
           // Mountain highlands & snow tips
@@ -326,7 +356,7 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     albedoCtx.putImageData(albedoImg, 0, 0);
     bumpCtx.putImageData(bumpImg, 0, 0);
 
-    // Puffy stylized cloud canopy texture
+    // Lower cumulus global cloud texture
     const [cCanvas, cCtx] = createCanvas(512, 256);
     const cNoise = createTileableNoise(303, 18, 9);
     const cImg = cCtx.createImageData(512, 256);
@@ -336,11 +366,11 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
       for (let x = 0; x < 512; x++) {
         const u = x / 512;
         const c = cNoise(u * 2.2, v * 2.2, 4);
-        const alpha = THREE.MathUtils.smoothstep(c, 0.53, 0.76) * 225;
+        const alpha = THREE.MathUtils.smoothstep(c, 0.51, 0.75) * 225;
         const idx = (y * 512 + x) * 4;
-        cd[idx] = 250;
-        cd[idx + 1] = 248;
-        cd[idx + 2] = 244;
+        cd[idx] = 252;
+        cd[idx + 1] = 250;
+        cd[idx + 2] = 248;
         cd[idx + 3] = Math.round(alpha);
       }
     }
@@ -349,12 +379,36 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     cloudMap.colorSpace = THREE.SRGBColorSpace;
     cloudMap.wrapS = THREE.RepeatWrapping;
 
+    // Upper wispy cirrus global cloud texture
+    const [hCanvas, hCtx] = createCanvas(512, 256);
+    const hNoise = createTileableNoise(309, 22, 11);
+    const hImg = hCtx.createImageData(512, 256);
+    const hd = hImg.data;
+    for (let y = 0; y < 256; y++) {
+      const v = y / 255;
+      for (let x = 0; x < 512; x++) {
+        const u = x / 512;
+        const c = hNoise(u * 1.6 + Math.sin(v * 10) * 0.08, v * 3.6, 3);
+        const alpha = THREE.MathUtils.smoothstep(c, 0.58, 0.84) * 145;
+        const idx = (y * 512 + x) * 4;
+        hd[idx] = 225;
+        hd[idx + 1] = 242;
+        hd[idx + 2] = 255;
+        hd[idx + 3] = Math.round(alpha);
+      }
+    }
+    hCtx.putImageData(hImg, 0, 0);
+    const highCloudMap = new THREE.CanvasTexture(hCanvas);
+    highCloudMap.colorSpace = THREE.SRGBColorSpace;
+    highCloudMap.wrapS = THREE.RepeatWrapping;
+
     const map = new THREE.CanvasTexture(albedoC);
     map.colorSpace = THREE.SRGBColorSpace;
     map.wrapS = THREE.RepeatWrapping;
+    map.anisotropy = 4;
     const bumpMap = new THREE.CanvasTexture(bumpC);
     bumpMap.wrapS = THREE.RepeatWrapping;
-    return { map, bumpMap, cloudMap };
+    return { map, bumpMap, cloudMap, highCloudMap };
   }
 
   if (id === 'moon' || id === 'mercury') {
@@ -370,7 +424,6 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
         const maria = THREE.MathUtils.smoothstep(n, 0.35, 0.65);
         const idx = (y * w + x) * 4;
         if (isMercury) {
-          // Sun-scorched dark charcoal-bronze metallic rock
           setPixel(
             idx,
             THREE.MathUtils.lerp(72, 134, maria),
@@ -379,7 +432,6 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
             110 + maria * 55
           );
         } else {
-          // Crisp silvery-slate lunar highlands & maria
           setPixel(
             idx,
             THREE.MathUtils.lerp(96, 174, maria),
@@ -393,18 +445,15 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     albedoCtx.putImageData(albedoImg, 0, 0);
     bumpCtx.putImageData(bumpImg, 0, 0);
 
-    // Chunky stylized Outer-Wilds-style craters painted onto both albedo & bump
     const craterCount = isMercury ? 75 : 68;
     for (let i = 0; i < craterCount; i++) {
       const cx = rand() * w;
       const cy = 22 + rand() * (h - 44);
       const r = 4 + Math.pow(rand(), 1.9) * 26;
 
-      // Wrap across seam if near horizontal edge
       const offsets = cx < r ? [0, w] : cx > w - r ? [0, -w] : [0];
       for (const ox of offsets) {
         const px = cx + ox;
-        // Bright outer rim
         const rimGrad = albedoCtx.createRadialGradient(px, cy, r * 0.65, px, cy, r * 1.18);
         rimGrad.addColorStop(0, isMercury ? 'rgba(182, 176, 168, 0.42)' : 'rgba(220, 228, 240, 0.45)');
         rimGrad.addColorStop(0.6, 'rgba(150, 155, 165, 0.1)');
@@ -414,13 +463,11 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
         albedoCtx.arc(px, cy, r * 1.18, 0, Math.PI * 2);
         albedoCtx.fill();
 
-        // Dark recessed crater floor
         albedoCtx.fillStyle = isMercury ? 'rgba(38, 34, 32, 0.56)' : 'rgba(66, 74, 88, 0.52)';
         albedoCtx.beginPath();
         albedoCtx.arc(px, cy, r * 0.78, 0, Math.PI * 2);
         albedoCtx.fill();
 
-        // Bump rim + dark depression
         bumpCtx.strokeStyle = 'rgba(235, 235, 235, 0.85)';
         bumpCtx.lineWidth = Math.max(1.5, r * 0.16);
         bumpCtx.beginPath();
@@ -457,7 +504,6 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
         const idx = (y * w + x) * 4;
 
         if (v > 0.93) {
-          // Subtle southern CO2 polar cap
           setPixel(idx, 234, 224, 214, 155);
         } else {
           const rust = THREE.MathUtils.clamp(n * 0.8 + canyon * 0.25, 0, 1);
@@ -474,7 +520,6 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     albedoCtx.putImageData(albedoImg, 0, 0);
     bumpCtx.putImageData(bumpImg, 0, 0);
 
-    // Mars impact craters & canyon scars
     for (let i = 0; i < 36; i++) {
       const cx = rand() * w;
       const cy = 24 + rand() * (h - 48);
@@ -491,7 +536,6 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
       bumpCtx.stroke();
     }
 
-    // Swirling dusty terracotta storm veil
     const [dCanvas, dCtx] = createCanvas(512, 256);
     const dNoise = createTileableNoise(609, 16, 8);
     const dImg = dCtx.createImageData(512, 256);
@@ -502,10 +546,10 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
         const u = x / 512;
         const streak = dNoise(u * 1.6 + Math.sin(v * 8) * 0.1, v * 3.5, 3);
         const idx = (y * 512 + x) * 4;
-        dd[idx] = 245;
-        dd[idx + 1] = 148;
-        dd[idx + 2] = 98;
-        dd[idx + 3] = Math.round(THREE.MathUtils.smoothstep(streak, 0.5, 0.82) * 110);
+        dd[idx] = 240;
+        dd[idx + 1] = 154;
+        dd[idx + 2] = 114;
+        dd[idx + 3] = Math.round(THREE.MathUtils.smoothstep(streak, 0.48, 0.82) * 120);
       }
     }
     dCtx.putImageData(dImg, 0, 0);
@@ -518,7 +562,7 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     map.wrapS = THREE.RepeatWrapping;
     const bumpMap = new THREE.CanvasTexture(bumpC);
     bumpMap.wrapS = THREE.RepeatWrapping;
-    return { map, bumpMap, cloudMap };
+    return { map, bumpMap, cloudMap, highCloudMap: cloudMap };
   }
 
   if (id === 'venus') {
@@ -545,7 +589,6 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
           115 + swirl * 80 - vent * 50
         );
 
-        // Glowing volcanic magma vents beneath sulfuric clouds
         ed[idx] = Math.round(vent * 255);
         ed[idx + 1] = Math.round(vent * 112);
         ed[idx + 2] = Math.round(vent * 24);
@@ -556,7 +599,6 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     bumpCtx.putImageData(bumpImg, 0, 0);
     emCtx.putImageData(emImg, 0, 0);
 
-    // Dense swirling sulfuric cream-gold cloud shell
     const [cCanvas, cCtx] = createCanvas(512, 256);
     const cNoise = createTileableNoise(709, 14, 7);
     const cImg = cCtx.createImageData(512, 256);
@@ -567,10 +609,10 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
         const u = x / 512;
         const band = cNoise(u * 2.0 + Math.cos(v * Math.PI * 6) * 0.18, v * 3.2, 4);
         const idx = (y * 512 + x) * 4;
-        cd[idx] = 252;
-        cd[idx + 1] = 216;
-        cd[idx + 2] = 128;
-        cd[idx + 3] = Math.round(THREE.MathUtils.smoothstep(band, 0.34, 0.78) * 175);
+        cd[idx] = 250;
+        cd[idx + 1] = 204;
+        cd[idx + 2] = 112;
+        cd[idx + 3] = Math.round(THREE.MathUtils.smoothstep(band, 0.3, 0.76) * 185);
       }
     }
     cCtx.putImageData(cImg, 0, 0);
@@ -587,7 +629,7 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     cloudMap.colorSpace = THREE.SRGBColorSpace;
     cloudMap.wrapS = THREE.RepeatWrapping;
 
-    return { map, bumpMap, emissiveMap, cloudMap };
+    return { map, bumpMap, emissiveMap, cloudMap, highCloudMap: cloudMap };
   }
 
   // Titan: hazy amber-ochre terrain + dark glossy hydrocarbon methane lakes
@@ -601,8 +643,7 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
       const lake = lakeNoise(u * 2.4, v * 2.4, 3);
       const idx = (y * w + x) * 4;
 
-      if (lake < 0.34 && v > 0.1) {
-        // Dark teal-navy methane lakes
+      if (lake < 0.34 && v > 0.12) {
         const depth = THREE.MathUtils.smoothstep(lake, 0.16, 0.34);
         setPixel(
           idx,
@@ -612,7 +653,6 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
           82
         );
       } else {
-        // Warm hazy amber-ochre dune land
         setPixel(
           idx,
           THREE.MathUtils.lerp(148, 224, n),
@@ -626,7 +666,6 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
   albedoCtx.putImageData(albedoImg, 0, 0);
   bumpCtx.putImageData(bumpImg, 0, 0);
 
-  // Swirling amber methane cloud haze layer
   const [hCanvas, hCtx] = createCanvas(512, 256);
   const hNoise = createTileableNoise(810, 14, 7);
   const hImg = hCtx.createImageData(512, 256);
@@ -637,10 +676,10 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
       const u = x / 512;
       const haz = hNoise(u * 1.8, v * 2.5, 3);
       const idx = (y * 512 + x) * 4;
-      hd[idx] = 246;
-      hd[idx + 1] = 166;
-      hd[idx + 2] = 68;
-      hd[idx + 3] = Math.round(THREE.MathUtils.smoothstep(haz, 0.25, 0.85) * 135);
+      hd[idx] = 242;
+      hd[idx + 1] = 158;
+      hd[idx + 2] = 66;
+      hd[idx + 3] = Math.round(THREE.MathUtils.smoothstep(haz, 0.25, 0.85) * 145);
     }
   }
   hCtx.putImageData(hImg, 0, 0);
@@ -653,7 +692,7 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
   const cloudMap = new THREE.CanvasTexture(hCanvas);
   cloudMap.colorSpace = THREE.SRGBColorSpace;
   cloudMap.wrapS = THREE.RepeatWrapping;
-  return { map, bumpMap, cloudMap };
+  return { map, bumpMap, cloudMap, highCloudMap: cloudMap };
 }
 
 function createFresnelAtmosphereMaterial(
@@ -670,6 +709,7 @@ function createFresnelAtmosphereMaterial(
       uColor: { value: new THREE.Color(colorHex) },
       uPower: { value: power },
       uIntensity: { value: intensity },
+      uFade: { value: 1.0 },
       uSunPos: { value: new THREE.Vector3(SUN_CONFIG.position.x, SUN_CONFIG.position.y, SUN_CONFIG.position.z) },
     },
     vertexShader: /* glsl */ `
@@ -699,15 +739,15 @@ function createFresnelAtmosphereMaterial(
       uniform vec3 uColor;
       uniform float uPower;
       uniform float uIntensity;
+      uniform float uFade;
       uniform vec3 uSunPos;
       void main() {
-        // BackSide normal faces inward; rim occurs where dot approaches 0
         float ndv = clamp(dot(-normalize(vViewNormal), normalize(vViewDir)), 0.0, 1.0);
         float rim = pow(1.0 - ndv, uPower);
         vec3 sunDir = normalize(uSunPos - vWorldPos);
         float dayWrap = smoothstep(-0.35, 0.55, dot(normalize(vWorldNormal), sunDir));
         float lightFactor = mix(0.26, 1.15, dayWrap);
-        float alpha = clamp(rim * uIntensity * lightFactor, 0.0, 0.92);
+        float alpha = clamp(rim * uIntensity * lightFactor * uFade, 0.0, 0.92);
         gl_FragColor = vec4(uColor * (1.1 + rim * 0.45), alpha);
         #include <logdepthbuf_fragment>
       }
@@ -715,83 +755,215 @@ function createFresnelAtmosphereMaterial(
   });
 }
 
-function createEarthSpaceportMesh(): { group: THREE.Group; beaconMat: THREE.MeshBasicMaterial } {
+// Helper: compute position & upright orientation flush on a sphere of `radius` around the +Y pole
+function computeSpherePlacement(
+  radius: number,
+  x: number,
+  z: number,
+  altitudeOffset: number,
+  yaw: number,
+  outPos: THREE.Vector3,
+  outQuat: THREE.Quaternion
+): void {
+  const arc = Math.hypot(x, z);
+  const theta = arc / Math.max(radius, 1);
+  const phi = Math.atan2(z, x);
+  const sinT = Math.sin(theta);
+  const cosT = Math.cos(theta);
+
+  const nx = sinT * Math.cos(phi);
+  const ny = cosT;
+  const nz = sinT * Math.sin(phi);
+
+  const r = radius + altitudeOffset;
+  outPos.set(nx * r, ny * r, nz * r);
+
+  const normal = new THREE.Vector3(nx, ny, nz).normalize();
+  const up = new THREE.Vector3(0, 1, 0);
+  if (normal.y < -0.9999) {
+    outQuat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
+  } else {
+    outQuat.setFromUnitVectors(up, normal);
+  }
+  if (yaw !== 0) {
+    const qYaw = new THREE.Quaternion().setFromAxisAngle(up, yaw);
+    outQuat.multiply(qYaw);
+  }
+}
+
+/**
+ * Compact, realistic Retro-NASA Earth Spaceport seated on solid land around the +Y pole:
+ * - Compact circular launchpad (r ~ 10 u) & gantry tower (h ~ 14 u) proportional to the 8.4 u rocket
+ * - Mission Control geodesic dome, sweeping radar dish, and twin cryo propellant spheres offset at 18–28 u
+ */
+function createEarthSpaceportMesh(
+  earthRadius: number
+): { group: THREE.Group; beaconMat: THREE.MeshBasicMaterial; radarDish: THREE.Object3D } {
   const group = new THREE.Group();
 
-  const concreteMat = new THREE.MeshStandardMaterial({ color: '#394356', roughness: 0.78, metalness: 0.2 });
+  const concreteMat = new THREE.MeshStandardMaterial({ color: '#3B4659', roughness: 0.78, metalness: 0.18 });
   const padDarkMat = new THREE.MeshStandardMaterial({ color: '#1A2234', roughness: 0.65, metalness: 0.35 });
   const orangeMat = new THREE.MeshStandardMaterial({ color: COLOR_ORANGE, roughness: 0.38, metalness: 0.14 });
   const ceramicMat = new THREE.MeshStandardMaterial({ color: COLOR_CERAMIC, roughness: 0.42, metalness: 0.12 });
   const titaniumMat = new THREE.MeshStandardMaterial({ color: '#8A98B0', roughness: 0.35, metalness: 0.78 });
   const cyanMat = new THREE.MeshBasicMaterial({ color: COLOR_CYAN });
+  const windowGlowMat = new THREE.MeshBasicMaterial({ color: '#FFE08A' });
 
-  // Broad circular blast pad seated flush onto planet curvature
-  const basePad = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 13.0, 1.4, 24), concreteMat);
-  basePad.position.y = -0.58;
-  group.add(basePad);
+  // 1. Main Launchpad seated cleanly at (0, earthRadius, 0)
+  const padGroup = new THREE.Group();
+  padGroup.position.set(0, earthRadius, 0);
+  group.add(padGroup);
 
-  // Inner dark flame-trench launch ring
-  const innerPad = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.5, 0.25, 24), padDarkMat);
-  innerPad.position.y = 0.06;
-  group.add(innerPad);
+  const basePad = new THREE.Mesh(new THREE.CylinderGeometry(9.8, 11.0, 1.4, 24), concreteMat);
+  basePad.position.y = -0.60;
+  padGroup.add(basePad);
 
-  // Bold international-orange perimeter safety ring
-  const safetyRing = new THREE.Mesh(new THREE.TorusGeometry(8.6, 0.28, 10, 32), orangeMat);
+  const innerPad = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 5.7, 0.22, 24), padDarkMat);
+  innerPad.position.y = 0.05;
+  padGroup.add(innerPad);
+
+  const safetyRing = new THREE.Mesh(new THREE.TorusGeometry(7.8, 0.24, 10, 32), orangeMat);
   safetyRing.rotation.x = Math.PI / 2;
-  safetyRing.position.y = 0.14;
-  group.add(safetyRing);
+  safetyRing.position.y = 0.12;
+  padGroup.add(safetyRing);
 
-  // 4 glowing cyan guidance bollards around launchpad
   for (let i = 0; i < 4; i++) {
     const ang = (i * Math.PI) / 2 + Math.PI / 4;
-    const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 1.2, 10), ceramicMat);
-    bollard.position.set(Math.cos(ang) * 10.2, 0.65, Math.sin(ang) * 10.2);
-    group.add(bollard);
+    const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, 1.05, 10), ceramicMat);
+    bollard.position.set(Math.cos(ang) * 9.0, 0.56, Math.sin(ang) * 9.0);
+    padGroup.add(bollard);
 
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), cyanMat);
-    lamp.position.set(Math.cos(ang) * 10.2, 1.32, Math.sin(ang) * 10.2);
-    group.add(lamp);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.20, 10, 8), cyanMat);
+    lamp.position.set(Math.cos(ang) * 9.0, 1.16, Math.sin(ang) * 9.0);
+    padGroup.add(lamp);
   }
 
-  // Iconic Retro-NASA Gantry Tower offset cleanly at x = -7.8
+  // Compact Retro-NASA Gantry Tower (height ~ 14 u) offset cleanly at x = -7.5
   const gantry = new THREE.Group();
-  gantry.position.set(-7.8, 0, 0);
-  group.add(gantry);
+  gantry.position.set(-7.5, 0, 0);
+  padGroup.add(gantry);
 
-  // 4 truss vertical columns
-  const colGeo = new THREE.CylinderGeometry(0.14, 0.16, 13.6, 8);
-  for (const cx of [-0.9, 0.9]) {
-    for (const cz of [-0.9, 0.9]) {
+  const colGeo = new THREE.CylinderGeometry(0.13, 0.15, 12.6, 8);
+  for (const cx of [-0.82, 0.82]) {
+    for (const cz of [-0.82, 0.82]) {
       const col = new THREE.Mesh(colGeo, orangeMat);
-      col.position.set(cx, 6.8, cz);
+      col.position.set(cx, 6.3, cz);
       gantry.add(col);
     }
   }
 
-  // Horizontal truss platforms
-  const platGeo = new THREE.BoxGeometry(2.15, 0.22, 2.15);
-  for (const py of [3.2, 6.8, 10.4, 13.5]) {
+  const platGeo = new THREE.BoxGeometry(1.98, 0.20, 1.98);
+  for (const py of [3.0, 6.2, 9.4, 12.5]) {
     const plat = new THREE.Mesh(platGeo, titaniumMat);
     plat.position.y = py;
     gantry.add(plat);
   }
 
-  // Upper umbilical swing arm extending halfway toward rocket capsule (clears rocket radius)
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.34, 0.42), ceramicMat);
-  arm.position.set(2.8, 9.6, 0);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.30, 0.38), ceramicMat);
+  arm.position.set(2.65, 8.9, 0);
   gantry.add(arm);
 
-  // Top lightning mast + pulsing aviation beacon
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 8), ceramicMat);
-  mast.position.y = 14.6;
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.10, 1.5, 8), ceramicMat);
+  mast.position.y = 13.3;
   gantry.add(mast);
 
   const beaconMat = new THREE.MeshBasicMaterial({ color: COLOR_ORANGE });
-  const beaconOrb = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), beaconMat);
-  beaconOrb.position.y = 15.8;
+  const beaconOrb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), beaconMat);
+  beaconOrb.position.y = 14.1;
   gantry.add(beaconOrb);
 
-  return { group, beaconMat };
+  // Helper to mount nearby Spaceport facilities flush onto Earth's curved terrain
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+
+  // 2. Mission Control Geodesic Dome offset cleanly at (+21, -7)
+  const controlDome = new THREE.Group();
+  computeSpherePlacement(earthRadius, 21, -7, -0.35, -0.3, pos, quat);
+  controlDome.position.copy(pos);
+  controlDome.quaternion.copy(quat);
+  group.add(controlDome);
+
+  const domePlinth = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 5.0, 1.4, 20), concreteMat);
+  domePlinth.position.y = 0.5;
+  controlDome.add(domePlinth);
+
+  const domeShell = new THREE.Mesh(
+    new THREE.SphereGeometry(4.1, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.54),
+    ceramicMat
+  );
+  domeShell.position.y = 1.05;
+  controlDome.add(domeShell);
+
+  const domeBand = new THREE.Mesh(new THREE.TorusGeometry(3.85, 0.16, 8, 24), orangeMat);
+  domeBand.rotation.x = Math.PI / 2;
+  domeBand.position.y = 2.15;
+  controlDome.add(domeBand);
+
+  const obsWin = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.98, 4.08, 0.65, 20, 1, true, -0.8, 1.6),
+    windowGlowMat
+  );
+  obsWin.position.y = 1.68;
+  obsWin.rotation.y = Math.PI;
+  controlDome.add(obsWin);
+
+  // 3. Deep-Space Tracking Radar Dish at (+24, +11)
+  const radarTower = new THREE.Group();
+  computeSpherePlacement(earthRadius, 24, 11, -0.35, 0, pos, quat);
+  radarTower.position.copy(pos);
+  radarTower.quaternion.copy(quat);
+  group.add(radarTower);
+
+  const radarBase = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.2, 3.2, 12), concreteMat);
+  radarBase.position.y = 1.5;
+  radarTower.add(radarBase);
+
+  const radarDish = new THREE.Group();
+  radarDish.position.y = 3.4;
+  radarTower.add(radarDish);
+
+  const dishBowl = new THREE.Mesh(
+    new THREE.SphereGeometry(2.35, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.38),
+    ceramicMat
+  );
+  dishBowl.rotation.x = Math.PI * 0.66;
+  dishBowl.position.set(0, 0.85, 0.45);
+  radarDish.add(dishBowl);
+
+  const dishFeed = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 1.6, 8), orangeMat);
+  dishFeed.rotation.x = Math.PI * 0.25;
+  dishFeed.position.set(0, 1.35, 1.15);
+  radarDish.add(dishFeed);
+
+  // 4. Twin Cryogenic Propellant Sphere Tanks at (-19, +11) & (-24.5, +8)
+  for (const [tx, tz] of [
+    [-19, 11],
+    [-24.5, 8],
+  ]) {
+    const tankGrp = new THREE.Group();
+    computeSpherePlacement(earthRadius, tx, tz, -0.3, 0, pos, quat);
+    tankGrp.position.copy(pos);
+    tankGrp.quaternion.copy(quat);
+    group.add(tankGrp);
+
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(2.25, 18, 14), ceramicMat);
+    sphere.position.y = 2.85;
+    tankGrp.add(sphere);
+
+    const eqStripe = new THREE.Mesh(new THREE.TorusGeometry(2.26, 0.12, 8, 22), orangeMat);
+    eqStripe.rotation.x = Math.PI / 2;
+    eqStripe.position.y = 2.85;
+    tankGrp.add(eqStripe);
+
+    for (let l = 0; l < 4; l++) {
+      const a = (l * Math.PI) / 2 + Math.PI / 4;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 2.3, 8), titaniumMat);
+      leg.position.set(Math.cos(a) * 1.45, 1.15, Math.sin(a) * 1.45);
+      tankGrp.add(leg);
+    }
+  }
+
+  return { group, beaconMat, radarDish };
 }
 
 function createOutpostMesh(planetId: PlanetId): { group: THREE.Group; dish: THREE.Object3D } {
@@ -811,20 +983,17 @@ function createOutpostMesh(planetId: PlanetId): { group: THREE.Group; dish: THRE
     metalness: 0.72,
   });
 
-  // Circular landing pad
   const pad = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 10.5, 1.2, 24), padMat);
   pad.position.y = -0.5;
   group.add(pad);
 
-  // Glowing cyan landing beacon ring
   const ring = new THREE.Mesh(new THREE.TorusGeometry(7.2, 0.22, 10, 32), cyanMat);
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.15;
   group.add(ring);
 
-  // Retro-NASA Habitat Dome offset at x = 10.5 (clear of landing pad center)
   const hab = new THREE.Group();
-  hab.position.set(10.5, 0, -2.5);
+  hab.position.set(11.5, 0, -2.5);
   group.add(hab);
 
   const domeBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 1.1, 20), titaniumMat);
@@ -843,7 +1012,6 @@ function createOutpostMesh(planetId: PlanetId): { group: THREE.Group; dish: THRE
   domeStripe.position.y = 1.65;
   hab.add(domeStripe);
 
-  // Lit habitat portholes
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + 0.4;
     const win = new THREE.Mesh(new THREE.CircleGeometry(0.42, 12), windowMat);
@@ -852,7 +1020,6 @@ function createOutpostMesh(planetId: PlanetId): { group: THREE.Group; dish: THRE
     hab.add(win);
   }
 
-  // Solar wing panels (or glowing thermal radiator wings on distant Titan)
   const wingMat = planetId === 'titan' ? orangeMat : solarMat;
   for (const side of [-1, 1]) {
     const wing = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 4.2), wingMat);
@@ -866,7 +1033,6 @@ function createOutpostMesh(planetId: PlanetId): { group: THREE.Group; dish: THRE
     hab.add(mast);
   }
 
-  // Rotating communications dish on roof
   const dishPivot = new THREE.Group();
   dishPivot.position.set(0, 4.05, 0);
   hab.add(dishPivot);
@@ -888,6 +1054,541 @@ function createOutpostMesh(planetId: PlanetId): { group: THREE.Group; dish: THRE
 
   group.visible = false;
   return { group, dish: dishPivot };
+}
+
+/**
+ * Generates stylized 3D surface landscape props (hills, conifers, crater rims, mesas,
+ * basalt spires, sulfur vents, hydrocarbon pools) projected flush onto each planet's
+ * +Y launch/landing hemisphere between 22 u and 155 u from the pad.
+ */
+function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
+  const group = new THREE.Group();
+  const radius = cfg.radius;
+  const maxSpread = Math.min(155, radius * 0.44);
+  const seedMap: Record<PlanetId, number> = {
+    earth: 1101,
+    moon: 2202,
+    mars: 3303,
+    venus: 4404,
+    mercury: 5505,
+    titan: 6606,
+  };
+  const rand = mulberry32(seedMap[cfg.id]);
+
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  const mat4 = new THREE.Matrix4();
+  const col = new THREE.Color();
+
+  const pickRingCoords = (minR: number, maxR: number, avoidSpaceport = false): [number, number] => {
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = minR + Math.sqrt(rand()) * Math.max(4, maxR - minR);
+      const x = Math.cos(ang) * dist;
+      const z = Math.sin(ang) * dist;
+      // Keep clear of Earth's auxiliary buildings (dome at 21,-7; dish at 24,11; tanks at -22,9.5)
+      if (avoidSpaceport) {
+        if (Math.hypot(x - 21, z + 7) < 11) continue;
+        if (Math.hypot(x - 24, z - 11) < 9) continue;
+        if (Math.hypot(x + 22, z - 9.5) < 10) continue;
+      }
+      return [x, z];
+    }
+    return [minR, 0];
+  };
+
+  if (cfg.id === 'earth') {
+    // 1. Rolling stylized low-poly green hills & distant coastal ridges (26 mounds)
+    const hillCount = 26;
+    const hillGeo = new THREE.DodecahedronGeometry(1.0, 1);
+    const hillMat = new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      roughness: 0.84,
+      metalness: 0.02,
+      flatShading: true,
+    });
+    const hillInst = new THREE.InstancedMesh(hillGeo, hillMat, hillCount);
+    const hillPalette = ['#4E9E60', '#3F8E58', '#5EAD68', '#6B9C58', '#448354'];
+
+    for (let i = 0; i < hillCount; i++) {
+      const [x, z] = pickRingCoords(36, maxSpread, true);
+      const distRatio = Math.hypot(x, z) / Math.max(maxSpread, 1);
+      const w = 11 + rand() * 19 + distRatio * 8;
+      const h = 3.2 + rand() * 6.8 + distRatio * 4.5;
+      computeSpherePlacement(radius, x, z, -h * 0.35, rand() * Math.PI * 2, pos, quat);
+      scale.set(w, h, w * (0.72 + rand() * 0.5));
+      mat4.compose(pos, quat, scale);
+      hillInst.setMatrixAt(i, mat4);
+      col.set(hillPalette[Math.floor(rand() * hillPalette.length)]);
+      hillInst.setColorAt(i, col);
+    }
+    hillInst.instanceMatrix.needsUpdate = true;
+    if (hillInst.instanceColor) hillInst.instanceColor.needsUpdate = true;
+    group.add(hillInst);
+
+    // 2. Stylized Pixar conifer trees (54 trees: trunks + 2-tier low-poly canopies)
+    const treeCount = 54;
+    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 1.5, 6);
+    trunkGeo.translate(0, 0.75, 0);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#6E4A32', roughness: 0.9, flatShading: true });
+    const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+
+    const crownLowerGeo = new THREE.ConeGeometry(1.15, 2.5, 7);
+    crownLowerGeo.translate(0, 2.35, 0);
+    const crownUpperGeo = new THREE.ConeGeometry(0.78, 2.0, 7);
+    crownUpperGeo.translate(0, 3.65, 0);
+    const crownMat = new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      roughness: 0.78,
+      metalness: 0.02,
+      flatShading: true,
+    });
+    const crownLowInst = new THREE.InstancedMesh(crownLowerGeo, crownMat, treeCount);
+    const crownTopInst = new THREE.InstancedMesh(crownUpperGeo, crownMat, treeCount);
+    const treeColors = ['#2C7847', '#358951', '#23663D', '#3E9656'];
+
+    for (let i = 0; i < treeCount; i++) {
+      const [x, z] = pickRingCoords(26, Math.min(125, maxSpread * 0.85), true);
+      const s = 0.85 + rand() * 0.95;
+      computeSpherePlacement(radius, x, z, -0.25, rand() * Math.PI * 2, pos, quat);
+      scale.set(s, s * (0.9 + rand() * 0.35), s);
+      mat4.compose(pos, quat, scale);
+      trunkInst.setMatrixAt(i, mat4);
+      crownLowInst.setMatrixAt(i, mat4);
+      crownTopInst.setMatrixAt(i, mat4);
+      col.set(treeColors[Math.floor(rand() * treeColors.length)]);
+      crownLowInst.setColorAt(i, col);
+      col.offsetHSL(0.01, 0.04, 0.06);
+      crownTopInst.setColorAt(i, col);
+    }
+    trunkInst.instanceMatrix.needsUpdate = true;
+    crownLowInst.instanceMatrix.needsUpdate = true;
+    crownTopInst.instanceMatrix.needsUpdate = true;
+    if (crownLowInst.instanceColor) crownLowInst.instanceColor.needsUpdate = true;
+    if (crownTopInst.instanceColor) crownTopInst.instanceColor.needsUpdate = true;
+    group.add(trunkInst, crownLowInst, crownTopInst);
+
+    // 3. Coastal rocky outcrops (26 rocks)
+    const rockCount = 26;
+    const rockGeo = new THREE.DodecahedronGeometry(1.0, 0);
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: '#828C96',
+      roughness: 0.86,
+      metalness: 0.08,
+      flatShading: true,
+    });
+    const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+    for (let i = 0; i < rockCount; i++) {
+      const [x, z] = pickRingCoords(24, Math.min(130, maxSpread), true);
+      const s = 1.1 + rand() * 2.8;
+      computeSpherePlacement(radius, x, z, -s * 0.25, rand() * Math.PI * 2, pos, quat);
+      scale.set(s * 1.2, s * 0.72, s);
+      mat4.compose(pos, quat, scale);
+      rockInst.setMatrixAt(i, mat4);
+    }
+    rockInst.instanceMatrix.needsUpdate = true;
+    group.add(rockInst);
+    return group;
+  }
+
+  if (cfg.id === 'moon') {
+    // Chunky crater rims (14 raised rings) + scattered lunar regolith boulders (44)
+    const rimCount = 14;
+    const rimGeo = new THREE.TorusGeometry(1.0, 0.26, 7, 16);
+    rimGeo.rotateX(Math.PI / 2);
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: '#8B95A4',
+      roughness: 0.9,
+      metalness: 0.06,
+      flatShading: true,
+    });
+    const rimInst = new THREE.InstancedMesh(rimGeo, rimMat, rimCount);
+    for (let i = 0; i < rimCount; i++) {
+      const [x, z] = pickRingCoords(32, maxSpread);
+      const r = 5.5 + rand() * 12.5;
+      computeSpherePlacement(radius, x, z, -r * 0.05, rand() * Math.PI * 2, pos, quat);
+      scale.set(r, r * 0.45, r * (0.85 + rand() * 0.3));
+      mat4.compose(pos, quat, scale);
+      rimInst.setMatrixAt(i, mat4);
+    }
+    rimInst.instanceMatrix.needsUpdate = true;
+    group.add(rimInst);
+
+    const boulderCount = 44;
+    const boulderGeo = new THREE.DodecahedronGeometry(1.0, 0);
+    const boulderMat = new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      roughness: 0.88,
+      metalness: 0.08,
+      flatShading: true,
+    });
+    const boulderInst = new THREE.InstancedMesh(boulderGeo, boulderMat, boulderCount);
+    for (let i = 0; i < boulderCount; i++) {
+      const [x, z] = pickRingCoords(22, maxSpread * 0.92);
+      const s = 0.8 + Math.pow(rand(), 1.5) * 3.8;
+      computeSpherePlacement(radius, x, z, -s * 0.22, rand() * Math.PI * 2, pos, quat);
+      scale.set(s * 1.15, s * (0.6 + rand() * 0.5), s);
+      mat4.compose(pos, quat, scale);
+      boulderInst.setMatrixAt(i, mat4);
+      const g = 0.48 + rand() * 0.26;
+      col.setRGB(g * 0.96, g, g * 1.07);
+      boulderInst.setColorAt(i, col);
+    }
+    boulderInst.instanceMatrix.needsUpdate = true;
+    if (boulderInst.instanceColor) boulderInst.instanceColor.needsUpdate = true;
+    group.add(boulderInst);
+    return group;
+  }
+
+  if (cfg.id === 'mars') {
+    // Rusty terracotta flat-topped mesas & canyon ridges (18) + red boulders (42)
+    const mesaCount = 18;
+    const mesaGeo = new THREE.CylinderGeometry(0.68, 1.08, 1.0, 7);
+    mesaGeo.translate(0, 0.42, 0);
+    const mesaMat = new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      roughness: 0.86,
+      metalness: 0.05,
+      flatShading: true,
+    });
+    const mesaInst = new THREE.InstancedMesh(mesaGeo, mesaMat, mesaCount);
+    const mesaPalette = ['#BC5232', '#A64227', '#CA623D', '#933B22'];
+
+    for (let i = 0; i < mesaCount; i++) {
+      const [x, z] = pickRingCoords(34, maxSpread);
+      const w = 6.5 + rand() * 14.0;
+      const h = 4.5 + rand() * 12.5;
+      computeSpherePlacement(radius, x, z, -1.2, rand() * Math.PI * 2, pos, quat);
+      scale.set(w, h, w * (0.68 + rand() * 0.55));
+      mat4.compose(pos, quat, scale);
+      mesaInst.setMatrixAt(i, mat4);
+      col.set(mesaPalette[Math.floor(rand() * mesaPalette.length)]);
+      mesaInst.setColorAt(i, col);
+    }
+    mesaInst.instanceMatrix.needsUpdate = true;
+    if (mesaInst.instanceColor) mesaInst.instanceColor.needsUpdate = true;
+    group.add(mesaInst);
+
+    const rockCount = 42;
+    const rockGeo = new THREE.DodecahedronGeometry(1.0, 0);
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: '#B54B2E',
+      roughness: 0.88,
+      metalness: 0.05,
+      flatShading: true,
+    });
+    const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+    for (let i = 0; i < rockCount; i++) {
+      const [x, z] = pickRingCoords(22, maxSpread * 0.92);
+      const s = 0.85 + Math.pow(rand(), 1.5) * 3.4;
+      computeSpherePlacement(radius, x, z, -s * 0.25, rand() * Math.PI * 2, pos, quat);
+      scale.set(s * 1.25, s * 0.65, s);
+      mat4.compose(pos, quat, scale);
+      rockInst.setMatrixAt(i, mat4);
+    }
+    rockInst.instanceMatrix.needsUpdate = true;
+    group.add(rockInst);
+    return group;
+  }
+
+  if (cfg.id === 'venus') {
+    // Dark volcanic basalt spires (22) + glowing amber sulfur vents (16)
+    const spireCount = 22;
+    const spireGeo = new THREE.ConeGeometry(1.0, 2.4, 6);
+    spireGeo.translate(0, 1.0, 0);
+    const spireMat = new THREE.MeshStandardMaterial({
+      color: '#3B2F2A',
+      roughness: 0.78,
+      metalness: 0.22,
+      flatShading: true,
+    });
+    const spireInst = new THREE.InstancedMesh(spireGeo, spireMat, spireCount);
+    for (let i = 0; i < spireCount; i++) {
+      const [x, z] = pickRingCoords(30, maxSpread);
+      const w = 2.6 + rand() * 5.2;
+      const h = 4.2 + rand() * 9.5;
+      computeSpherePlacement(radius, x, z, -1.0, rand() * Math.PI * 2, pos, quat);
+      scale.set(w, h, w * (0.75 + rand() * 0.45));
+      mat4.compose(pos, quat, scale);
+      spireInst.setMatrixAt(i, mat4);
+    }
+    spireInst.instanceMatrix.needsUpdate = true;
+    group.add(spireInst);
+
+    const ventCount = 16;
+    const ventConeGeo = new THREE.CylinderGeometry(0.55, 1.45, 1.2, 8);
+    ventConeGeo.translate(0, 0.5, 0);
+    const ventBaseMat = new THREE.MeshStandardMaterial({
+      color: '#573B23',
+      roughness: 0.82,
+      flatShading: true,
+    });
+    const ventBaseInst = new THREE.InstancedMesh(ventConeGeo, ventBaseMat, ventCount);
+
+    const ventGlowGeo = new THREE.SphereGeometry(0.52, 8, 6);
+    ventGlowGeo.translate(0, 1.05, 0);
+    const ventGlowMat = new THREE.MeshBasicMaterial({ color: '#FF9D2E' });
+    const ventGlowInst = new THREE.InstancedMesh(ventGlowGeo, ventGlowMat, ventCount);
+
+    for (let i = 0; i < ventCount; i++) {
+      const [x, z] = pickRingCoords(26, maxSpread * 0.88);
+      const s = 1.4 + rand() * 2.4;
+      computeSpherePlacement(radius, x, z, -0.45, rand() * Math.PI * 2, pos, quat);
+      scale.set(s, s * 0.85, s);
+      mat4.compose(pos, quat, scale);
+      ventBaseInst.setMatrixAt(i, mat4);
+      ventGlowInst.setMatrixAt(i, mat4);
+    }
+    ventBaseInst.instanceMatrix.needsUpdate = true;
+    ventGlowInst.instanceMatrix.needsUpdate = true;
+    group.add(ventBaseInst, ventGlowInst);
+    return group;
+  }
+
+  if (cfg.id === 'mercury') {
+    // Sharp sun-scorched dark crater ridges (18) + metallic boulders (40)
+    const ridgeCount = 18;
+    const ridgeGeo = new THREE.ConeGeometry(1.1, 1.8, 5);
+    ridgeGeo.translate(0, 0.72, 0);
+    const ridgeMat = new THREE.MeshStandardMaterial({
+      color: '#544E4A',
+      roughness: 0.65,
+      metalness: 0.42,
+      flatShading: true,
+    });
+    const ridgeInst = new THREE.InstancedMesh(ridgeGeo, ridgeMat, ridgeCount);
+    for (let i = 0; i < ridgeCount; i++) {
+      const [x, z] = pickRingCoords(30, maxSpread);
+      const w = 4.2 + rand() * 9.0;
+      const h = 3.2 + rand() * 7.8;
+      computeSpherePlacement(radius, x, z, -0.8, rand() * Math.PI * 2, pos, quat);
+      scale.set(w * 1.4, h, w * 0.62);
+      mat4.compose(pos, quat, scale);
+      ridgeInst.setMatrixAt(i, mat4);
+    }
+    ridgeInst.instanceMatrix.needsUpdate = true;
+    group.add(ridgeInst);
+
+    const boulderCount = 40;
+    const boulderGeo = new THREE.OctahedronGeometry(1.0, 0);
+    const boulderMat = new THREE.MeshStandardMaterial({
+      color: '#8D8781',
+      roughness: 0.45,
+      metalness: 0.62,
+      flatShading: true,
+    });
+    const boulderInst = new THREE.InstancedMesh(boulderGeo, boulderMat, boulderCount);
+    for (let i = 0; i < boulderCount; i++) {
+      const [x, z] = pickRingCoords(22, maxSpread * 0.9);
+      const s = 0.8 + Math.pow(rand(), 1.5) * 3.2;
+      computeSpherePlacement(radius, x, z, -s * 0.22, rand() * Math.PI * 2, pos, quat);
+      scale.set(s * 1.15, s * 0.8, s);
+      mat4.compose(pos, quat, scale);
+      boulderInst.setMatrixAt(i, mat4);
+    }
+    boulderInst.instanceMatrix.needsUpdate = true;
+    group.add(boulderInst);
+    return group;
+  }
+
+  // Titan: Dark amber cryo-rock ridges (22) + glistening hydrocarbon shore pools (10)
+  const ridgeCount = 22;
+  const ridgeGeo = new THREE.DodecahedronGeometry(1.0, 0);
+  const ridgeMat = new THREE.MeshStandardMaterial({
+    color: '#FFFFFF',
+    roughness: 0.82,
+    metalness: 0.1,
+    flatShading: true,
+  });
+  const ridgeInst = new THREE.InstancedMesh(ridgeGeo, ridgeMat, ridgeCount);
+  const titanPalette = ['#7D4A22', '#9C5C2A', '#623819', '#B36B30'];
+  for (let i = 0; i < ridgeCount; i++) {
+    const [x, z] = pickRingCoords(30, maxSpread);
+    const w = 5.0 + rand() * 11.5;
+    const h = 3.2 + rand() * 8.5;
+    computeSpherePlacement(radius, x, z, -h * 0.3, rand() * Math.PI * 2, pos, quat);
+    scale.set(w * 1.25, h, w * 0.72);
+    mat4.compose(pos, quat, scale);
+    ridgeInst.setMatrixAt(i, mat4);
+    col.set(titanPalette[Math.floor(rand() * titanPalette.length)]);
+    ridgeInst.setColorAt(i, col);
+  }
+  ridgeInst.instanceMatrix.needsUpdate = true;
+  if (ridgeInst.instanceColor) ridgeInst.instanceColor.needsUpdate = true;
+  group.add(ridgeInst);
+
+  const poolCount = 10;
+  const poolGeo = new THREE.CylinderGeometry(1.0, 1.05, 0.25, 18);
+  const poolMat = new THREE.MeshStandardMaterial({
+    color: '#193542',
+    emissive: '#0B1E28',
+    emissiveIntensity: 0.35,
+    roughness: 0.08,
+    metalness: 0.75,
+  });
+  const poolInst = new THREE.InstancedMesh(poolGeo, poolMat, poolCount);
+  for (let i = 0; i < poolCount; i++) {
+    const [x, z] = pickRingCoords(28, maxSpread * 0.85);
+    const r = 6.5 + rand() * 13.0;
+    computeSpherePlacement(radius, x, z, 0.02, rand() * Math.PI * 2, pos, quat);
+    scale.set(r, 1.0, r * (0.65 + rand() * 0.55));
+    mat4.compose(pos, quat, scale);
+    poolInst.setMatrixAt(i, mat4);
+  }
+  poolInst.instanceMatrix.needsUpdate = true;
+  group.add(poolInst);
+  return group;
+}
+
+interface CloudDeck3D {
+  group: THREE.Group;
+  lowerMat: THREE.MeshStandardMaterial;
+  upperMat: THREE.MeshStandardMaterial;
+  baseLowerOpacity: number;
+  baseUpperOpacity: number;
+  driftSpeed: number;
+}
+
+/**
+ * Builds two altitude bands of fluffy 3D volumetric-look cloud clusters hovering high
+ * above the +Y launch/landing hemisphere of atmospheric planets so the player looks up
+ * at real drifting clouds on the pad and physically punches through them on liftoff!
+ */
+function createAtmospheric3DCloudDecks(cfg: PlanetConfig): CloudDeck3D {
+  const group = new THREE.Group();
+  const radius = cfg.radius;
+  const atmo = cfg.atmoHeight;
+  const maxSpread = Math.min(260, radius * 0.72);
+
+  const paletteMap: Record<
+    PlanetId,
+    { lowColor: string; lowEmissive: string; highColor: string; highEmissive: string; lowOp: number; highOp: number }
+  > = {
+    earth: {
+      lowColor: '#FFFFFF',
+      lowEmissive: '#789EC8',
+      highColor: '#DCEEFF',
+      highEmissive: '#7CA8D6',
+      lowOp: 0.84,
+      highOp: 0.56,
+    },
+    mars: {
+      lowColor: '#E89A72',
+      lowEmissive: '#8A482D',
+      highColor: '#F0B28F',
+      highEmissive: '#945538',
+      lowOp: 0.55,
+      highOp: 0.36,
+    },
+    venus: {
+      lowColor: '#F2B857',
+      lowEmissive: '#A86E22',
+      highColor: '#F9D384',
+      highEmissive: '#B8802E',
+      lowOp: 0.86,
+      highOp: 0.68,
+    },
+    titan: {
+      lowColor: '#E08C3E',
+      lowEmissive: '#854618',
+      highColor: '#EDA962',
+      highEmissive: '#945422',
+      lowOp: 0.78,
+      highOp: 0.58,
+    },
+    moon: { lowColor: '#FFF', lowEmissive: '#000', highColor: '#FFF', highEmissive: '#000', lowOp: 0, highOp: 0 },
+    mercury: { lowColor: '#FFF', lowEmissive: '#000', highColor: '#FFF', highEmissive: '#000', lowOp: 0, highOp: 0 },
+  };
+
+  const pal = paletteMap[cfg.id];
+  const rand = mulberry32(cfg.id.charCodeAt(0) * 1337 + 77);
+  const puffGeo = new THREE.IcosahedronGeometry(1.0, 1);
+
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  const mat4 = new THREE.Matrix4();
+  const localOff = new THREE.Vector3();
+
+  // Helper to populate a band of multi-puff cloud clusters into one InstancedMesh
+  const buildBand = (
+    clusterCount: number,
+    puffsPerCluster: number,
+    altMinFrac: number,
+    altMaxFrac: number,
+    baseRadiusMin: number,
+    baseRadiusMax: number,
+    flatness: number,
+    colorHex: string,
+    emissiveHex: string,
+    opacity: number
+  ): { mesh: THREE.InstancedMesh; mat: THREE.MeshStandardMaterial } => {
+    const totalPuffs = clusterCount * puffsPerCluster;
+    const mat = new THREE.MeshStandardMaterial({
+      color: colorHex,
+      emissive: emissiveHex,
+      emissiveIntensity: 0.34,
+      roughness: 0.94,
+      metalness: 0.0,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      flatShading: true,
+    });
+    const inst = new THREE.InstancedMesh(puffGeo, mat, totalPuffs);
+    let idx = 0;
+
+    for (let c = 0; c < clusterCount; c++) {
+      // Ensure several prominent cloud formations drift right overhead near launch corridor,
+      // while the rest blanket the sky out to 260 u!
+      const dist = c < 6 ? 12 + rand() * 72 : 35 + Math.sqrt(rand()) * (maxSpread - 35);
+      const ang = (c / clusterCount) * Math.PI * 2 + (rand() - 0.5) * 0.45;
+      const cx = Math.cos(ang) * dist;
+      const cz = Math.sin(ang) * dist;
+      const alt = atmo * (altMinFrac + rand() * (altMaxFrac - altMinFrac));
+      const yaw = rand() * Math.PI * 2;
+      const clusterSize = baseRadiusMin + rand() * (baseRadiusMax - baseRadiusMin);
+
+      computeSpherePlacement(radius, cx, cz, alt, yaw, pos, quat);
+
+      for (let p = 0; p < puffsPerCluster; p++) {
+        const isCenter = p === 0;
+        const pRad = isCenter ? clusterSize : clusterSize * (0.58 + rand() * 0.42);
+        const pAng = (p / Math.max(1, puffsPerCluster - 1)) * Math.PI * 2 + rand() * 0.5;
+        const spread = isCenter ? 0 : clusterSize * (0.62 + rand() * 0.55);
+
+        localOff
+          .set(Math.cos(pAng) * spread, (rand() - 0.45) * clusterSize * flatness * 0.45, Math.sin(pAng) * spread)
+          .applyQuaternion(quat);
+
+        const puffPos = pos.clone().add(localOff);
+        scale.set(pRad * (1.0 + rand() * 0.38), pRad * flatness, pRad * (0.85 + rand() * 0.35));
+        mat4.compose(puffPos, quat, scale);
+        inst.setMatrixAt(idx++, mat4);
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    return { mesh: inst, mat };
+  };
+
+  // Band 1: Lower puffy cumulus deck (0.26 .. 0.42 * atmoHeight)
+  const lower = buildBand(28, 4, 0.26, 0.42, 7.5, 16.5, 0.46, pal.lowColor, pal.lowEmissive, pal.lowOp);
+  group.add(lower.mesh);
+
+  // Band 2: Upper wispy cirrus/stratus deck (0.50 .. 0.68 * atmoHeight)
+  const upper = buildBand(22, 3, 0.50, 0.68, 12.0, 24.0, 0.22, pal.highColor, pal.highEmissive, pal.highOp);
+  group.add(upper.mesh);
+
+  const driftSpeed = cfg.id === 'venus' ? 0.024 : cfg.id === 'mars' ? 0.015 : cfg.id === 'titan' ? 0.011 : 0.0075;
+  return {
+    group,
+    lowerMat: lower.mat,
+    upperMat: upper.mat,
+    baseLowerOpacity: pal.lowOp,
+    baseUpperOpacity: pal.highOp,
+    driftSpeed,
+  };
 }
 
 interface CrystalVisual {
@@ -912,7 +1613,6 @@ function createCrystalClusterVisual(node: CrystalNode): CrystalVisual {
     group.quaternion.setFromUnitVectors(up, norm);
   }
 
-  // Dark mineral rock pedestal
   const baseMat = new THREE.MeshStandardMaterial({
     color: '#283044',
     roughness: 0.85,
@@ -936,7 +1636,6 @@ function createCrystalClusterVisual(node: CrystalNode): CrystalVisual {
     opacity: 0.92,
   });
 
-  // 5 dramatic faceted hexagonal crystal prisms radiating upward
   const shardSpecs: Array<[number, number, number, number, number, number]> = [
     [0, 1.15, 0, 0.28, 2.35, 0.04],
     [0.42, 0.78, 0.25, 0.2, 1.65, 0.34],
@@ -954,7 +1653,6 @@ function createCrystalClusterVisual(node: CrystalNode): CrystalVisual {
     shardsGroup.add(shard);
   }
 
-  // Rotating holographic beacon ring hovering around crystal cluster
   const ringMat = new THREE.MeshBasicMaterial({
     color,
     transparent: true,
@@ -973,17 +1671,14 @@ function createCrystalClusterVisual(node: CrystalNode): CrystalVisual {
 
 function makeFlagTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = createCanvas(256, 160);
-  // Deep space navy background
   ctx.fillStyle = '#0B1020';
   ctx.fillRect(0, 0, 256, 160);
 
-  // Retro-NASA bold diagonal international-orange & ceramic-white stripes
   ctx.fillStyle = COLOR_ORANGE;
   ctx.fillRect(0, 108, 256, 28);
   ctx.fillStyle = COLOR_CERAMIC;
   ctx.fillRect(0, 136, 256, 24);
 
-  // Golden sun emblem & cyan orbital arc
   ctx.beginPath();
   ctx.arc(82, 58, 28, 0, Math.PI * 2);
   ctx.fillStyle = COLOR_GOLD;
@@ -995,7 +1690,6 @@ function makeFlagTexture(): THREE.CanvasTexture {
   ctx.lineWidth = 5;
   ctx.stroke();
 
-  // Crisp stars
   ctx.fillStyle = COLOR_CERAMIC;
   for (const [sx, sy] of [
     [186, 34],
@@ -1023,23 +1717,19 @@ function createFlagVisual(flagTex: THREE.CanvasTexture): FlagVisual {
   const titaniumMat = new THREE.MeshStandardMaterial({ color: '#A5B4C8', roughness: 0.3, metalness: 0.85 });
   const orangeMat = new THREE.MeshStandardMaterial({ color: COLOR_ORANGE, roughness: 0.38, metalness: 0.14 });
 
-  // Ground anchor collar
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 0.22, 12), orangeMat);
   collar.position.y = 0.08;
   group.add(collar);
 
-  // Vertical titanium pole
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 3.2, 10), titaniumMat);
   pole.position.y = 1.6;
   group.add(pole);
 
-  // Apollo-style horizontal top spreader bar
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.75, 8), titaniumMat);
   bar.rotation.z = Math.PI / 2;
   bar.position.set(0.86, 3.12, 0);
   group.add(bar);
 
-  // Golden finial orb on top of pole
   const finial = new THREE.Mesh(
     new THREE.SphereGeometry(0.09, 10, 8),
     new THREE.MeshStandardMaterial({ color: COLOR_GOLD, metalness: 0.88, roughness: 0.18 })
@@ -1047,7 +1737,6 @@ function createFlagVisual(flagTex: THREE.CanvasTexture): FlagVisual {
   finial.position.y = 3.24;
   group.add(finial);
 
-  // Flag cloth anchored along pole edge
   const clothGeo = new THREE.PlaneGeometry(1.68, 1.04, 12, 4);
   clothGeo.translate(0.84, -0.52, 0);
   const clothMat = new THREE.MeshStandardMaterial({
@@ -1063,11 +1752,20 @@ function createFlagVisual(flagTex: THREE.CanvasTexture): FlagVisual {
   return { group, cloth };
 }
 
+interface GlobalCloudShell {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshStandardMaterial;
+  altAboveSurface: number;
+  baseOpacity: number;
+  speed: number;
+}
+
 interface PlanetEntry {
   config: PlanetConfig;
   group: THREE.Group;
-  cloudLayer?: THREE.Mesh;
-  cloudSpeed: number;
+  cloudShells: GlobalCloudShell[];
+  cloudDeck3D?: CloudDeck3D;
+  atmoMat?: THREE.ShaderMaterial;
   textures: PlanetTextureBundle;
 }
 
@@ -1082,12 +1780,15 @@ export class SolarSystemWorld {
   private readonly sunCoronaMat: THREE.ShaderMaterial;
   private readonly sunLight: THREE.PointLight;
 
+  private readonly skyDome: THREE.Mesh;
+  private readonly skyDomeMat: THREE.MeshBasicMaterial;
   private readonly skyTexture: THREE.CanvasTexture;
   private readonly starMat: THREE.ShaderMaterial;
   private readonly saturnTextures: { planetMap: THREE.CanvasTexture; ringMap: THREE.CanvasTexture };
 
   private readonly planetEntries = new Map<PlanetId, PlanetEntry>();
   private readonly earthBeaconMat: THREE.MeshBasicMaterial;
+  private readonly earthRadarDish: THREE.Object3D;
   private readonly outposts = new Map<PlanetId, { group: THREE.Group; dish: THREE.Object3D }>();
 
   private readonly crystalMap = new Map<string, CrystalVisual>();
@@ -1098,6 +1799,7 @@ export class SolarSystemWorld {
   private readonly weatherPoints: THREE.Points;
   private readonly weatherGeo: THREE.BufferGeometry;
   private readonly weatherMat: THREE.PointsMaterial;
+  private readonly weatherSprite: THREE.CanvasTexture;
   private readonly weatherOffsets: Float32Array;
   private readonly weatherPositions: Float32Array;
   private weatherActivePlanet: PlanetId | null = null;
@@ -1119,16 +1821,17 @@ export class SolarSystemWorld {
     // 1. MILKY-WAY NEBULA SKY DOME + 4,500-STAR MULTI-TINTED STARFIELD
     // =========================================================================
     this.skyTexture = makeNebulaSkyTexture();
-    const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(58000, 32, 20),
-      new THREE.MeshBasicMaterial({
-        map: this.skyTexture,
-        side: THREE.BackSide,
-        depthWrite: false,
-      })
-    );
-    skyDome.renderOrder = -2;
-    this.group.add(skyDome);
+    this.skyDomeMat = new THREE.MeshBasicMaterial({
+      map: this.skyTexture,
+      side: THREE.BackSide,
+      transparent: true,
+      opacity: 1.0,
+      depthWrite: false,
+      fog: false,
+    });
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(58000, 32, 20), this.skyDomeMat);
+    this.skyDome.renderOrder = -2;
+    this.group.add(this.skyDome);
 
     const starCount = 4500;
     const starPositions = new Float32Array(starCount * 3);
@@ -1179,6 +1882,7 @@ export class SolarSystemWorld {
       vertexColors: true,
       uniforms: {
         uTime: { value: 0 },
+        uOpacity: { value: 1.0 },
       },
       vertexShader: /* glsl */ `
         #include <common>
@@ -1201,12 +1905,13 @@ export class SolarSystemWorld {
         #include <logdepthbuf_pars_fragment>
         varying vec3 vColor;
         varying float vTwinkle;
+        uniform float uOpacity;
         void main() {
           vec2 c = gl_PointCoord - vec2(0.5);
           float d = length(c) * 2.0;
           if (d > 1.0) discard;
           float glow = pow(1.0 - d, 2.2);
-          gl_FragColor = vec4(vColor * (1.2 + glow * 0.4), glow * vTwinkle);
+          gl_FragColor = vec4(vColor * (1.2 + glow * 0.4), glow * vTwinkle * uOpacity);
           #include <logdepthbuf_fragment>
         }
       `,
@@ -1224,6 +1929,7 @@ export class SolarSystemWorld {
     const sunMat = new THREE.MeshBasicMaterial({
       map: this.sunTexture,
       color: '#FFF4D8',
+      fog: false,
     });
     this.sunMesh = new THREE.Mesh(new THREE.SphereGeometry(SUN_CONFIG.radius, 48, 36), sunMat);
     this.sunMesh.position.set(SUN_CONFIG.position.x, SUN_CONFIG.position.y, SUN_CONFIG.position.z);
@@ -1298,11 +2004,11 @@ export class SolarSystemWorld {
         map: this.saturnTextures.planetMap,
         roughness: 0.72,
         metalness: 0.04,
+        fog: false,
       })
     );
     saturnGroup.add(saturnBody);
 
-    // Custom radial UVs for Saturn rings so our 1D multi-band ring texture maps radially inner->outer
     const ringGeo = new THREE.RingGeometry(SATURN_BACKDROP.ringInner, SATURN_BACKDROP.ringOuter, 96, 2);
     const rPos = ringGeo.attributes.position;
     const rUv = ringGeo.attributes.uv;
@@ -1327,15 +2033,17 @@ export class SolarSystemWorld {
         roughness: 0.65,
         metalness: 0.05,
         depthWrite: false,
+        fog: false,
       })
     );
     ringMesh.rotation.x = Math.PI / 2;
     saturnGroup.add(ringMesh);
 
     // =========================================================================
-    // 4. ALL 6 SPHERICAL PLANETS + FRESNEL ATMOSPHERES + LAUNCHPADS / OUTPOSTS
+    // 4. ALL 6 SPHERICAL PLANETS + 3D SURFACE TERRAIN + MULTI-LAYERED CLOUDS
     // =========================================================================
     let earthBeaconMatRef: THREE.MeshBasicMaterial | null = null;
+    let earthRadarDishRef: THREE.Object3D | null = null;
 
     for (const id of PLANET_ORDER) {
       const cfg = PLANETS[id];
@@ -1348,9 +2056,9 @@ export class SolarSystemWorld {
       const surfaceMat = new THREE.MeshStandardMaterial({
         map: textures.map,
         bumpMap: textures.bumpMap,
-        bumpScale: id === 'moon' || id === 'mercury' ? 1.8 : 0.9,
-        roughness: id === 'earth' ? 0.58 : id === 'titan' ? 0.52 : 0.82,
-        metalness: id === 'mercury' ? 0.25 : 0.05,
+        bumpScale: id === 'moon' || id === 'mercury' ? 2.2 : 1.15,
+        roughness: id === 'earth' ? 0.62 : id === 'titan' ? 0.54 : 0.82,
+        metalness: id === 'mercury' ? 0.25 : 0.04,
       });
 
       if (textures.emissiveMap) {
@@ -1359,54 +2067,97 @@ export class SolarSystemWorld {
         surfaceMat.emissiveIntensity = 1.15;
       }
 
-      const sphere = new THREE.Mesh(new THREE.SphereGeometry(cfg.radius, 72, 54), surfaceMat);
+      // High-subdivision smooth horizon sphere (silky curved horizon even at radius 420 u!)
+      const sphere = new THREE.Mesh(new THREE.SphereGeometry(cfg.radius, 80, 56), surfaceMat);
       pGroup.add(sphere);
 
-      // Rotating cloud / dust / haze layer for atmospheric worlds
-      let cloudLayer: THREE.Mesh | undefined;
-      let cloudSpeed = 0;
-      if (textures.cloudMap) {
-        const cloudRadius = cfg.radius * (id === 'titan' ? 1.024 : id === 'venus' ? 1.02 : 1.016);
-        cloudLayer = new THREE.Mesh(
-          new THREE.SphereGeometry(cloudRadius, 48, 36),
-          new THREE.MeshStandardMaterial({
-            map: textures.cloudMap,
-            transparent: true,
-            opacity: id === 'venus' ? 0.82 : id === 'titan' ? 0.72 : 0.86,
-            depthWrite: false,
-            roughness: 0.9,
-            metalness: 0.0,
-          })
-        );
-        pGroup.add(cloudLayer);
-        cloudSpeed = id === 'venus' ? 0.055 : id === 'mars' ? 0.032 : id === 'titan' ? 0.022 : 0.015;
+      // Stylized 3D surface landscape props around the +Y launch/landing basin
+      const surfaceProps = createPlanetSurfaceProps(cfg);
+      pGroup.add(surfaceProps);
+
+      // Multi-layered planetary cloud decks & global shells for atmospheric worlds
+      const cloudShells: GlobalCloudShell[] = [];
+      let cloudDeck3D: CloudDeck3D | undefined;
+
+      if (cfg.atmoHeight > 0 && textures.cloudMap) {
+        // A. 3D Fluffy Stylized Cloud Clusters hovering over +Y hemisphere across 2 altitude bands
+        cloudDeck3D = createAtmospheric3DCloudDecks(cfg);
+        pGroup.add(cloudDeck3D.group);
+
+        // B. Two Concentric Global Planetary Cloud / Haze Shells (R + 0.38*atmo & R + 0.65*atmo)
+        const lowAlt = cfg.atmoHeight * 0.38;
+        const highAlt = cfg.atmoHeight * 0.65;
+        const lowBaseOp = id === 'venus' ? 0.78 : id === 'titan' ? 0.68 : id === 'mars' ? 0.45 : 0.78;
+        const highBaseOp = id === 'venus' ? 0.58 : id === 'titan' ? 0.52 : id === 'mars' ? 0.32 : 0.48;
+        const baseSpeed = id === 'venus' ? 0.042 : id === 'mars' ? 0.026 : id === 'titan' ? 0.018 : 0.011;
+
+        const lowMat = new THREE.MeshStandardMaterial({
+          map: textures.cloudMap,
+          transparent: true,
+          opacity: lowBaseOp,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          roughness: 0.92,
+          metalness: 0.0,
+        });
+        const lowShell = new THREE.Mesh(new THREE.SphereGeometry(cfg.radius + lowAlt, 56, 40), lowMat);
+        pGroup.add(lowShell);
+        cloudShells.push({
+          mesh: lowShell,
+          mat: lowMat,
+          altAboveSurface: lowAlt,
+          baseOpacity: lowBaseOp,
+          speed: baseSpeed,
+        });
+
+        const highMat = new THREE.MeshStandardMaterial({
+          map: textures.highCloudMap ?? textures.cloudMap,
+          transparent: true,
+          opacity: highBaseOp,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          roughness: 0.9,
+          metalness: 0.0,
+        });
+        const highShell = new THREE.Mesh(new THREE.SphereGeometry(cfg.radius + highAlt, 52, 36), highMat);
+        highShell.rotation.y = 1.4;
+        pGroup.add(highShell);
+        cloudShells.push({
+          mesh: highShell,
+          mat: highMat,
+          altAboveSurface: highAlt,
+          baseOpacity: highBaseOp,
+          speed: baseSpeed * 1.45,
+        });
       }
 
-      // Custom Fresnel Atmospheric Glow Shell (Earth, Mars, Venus, Titan + Golden Solar Rim on Mercury)
+      // Outer Fresnel Atmospheric Glow Shell (R + 0.92 * atmoHeight for atmo planets, golden rim on Mercury)
+      let atmoMat: THREE.ShaderMaterial | undefined;
       if (id !== 'moon') {
-        const atmoScale =
-          id === 'venus' ? 1.24 : id === 'titan' ? 1.26 : id === 'earth' ? 1.18 : id === 'mars' ? 1.16 : 1.11;
-        const atmoPower = id === 'mercury' ? 4.4 : id === 'venus' || id === 'titan' ? 2.5 : 3.0;
-        const atmoIntensity = id === 'mercury' ? 0.65 : id === 'venus' || id === 'titan' ? 1.15 : 1.05;
-        const atmoMat = createFresnelAtmosphereMaterial(cfg.atmosphereColor, atmoPower, atmoIntensity);
-        const atmoShell = new THREE.Mesh(new THREE.SphereGeometry(cfg.radius * atmoScale, 48, 36), atmoMat);
+        const atmoRadius =
+          cfg.atmoHeight > 0 ? cfg.radius + cfg.atmoHeight * 0.92 : cfg.radius * 1.12;
+        const atmoPower = id === 'mercury' ? 4.4 : id === 'venus' || id === 'titan' ? 2.4 : 2.9;
+        const atmoIntensity = id === 'mercury' ? 0.65 : id === 'venus' || id === 'titan' ? 1.18 : 1.08;
+        atmoMat = createFresnelAtmosphereMaterial(cfg.atmosphereColor, atmoPower, atmoIntensity);
+        const atmoShell = new THREE.Mesh(new THREE.SphereGeometry(atmoRadius, 52, 38), atmoMat);
         pGroup.add(atmoShell);
       }
 
       this.planetEntries.set(id, {
         config: cfg,
         group: pGroup,
-        cloudLayer,
-        cloudSpeed,
+        cloudShells,
+        cloudDeck3D,
+        atmoMat,
         textures,
       });
 
       // Launchpad / Outpost at planet's +Y pole
       if (id === 'earth') {
-        const spaceport = createEarthSpaceportMesh();
-        spaceport.group.position.set(0, cfg.radius, 0);
+        const spaceport = createEarthSpaceportMesh(cfg.radius);
         pGroup.add(spaceport.group);
         earthBeaconMatRef = spaceport.beaconMat;
+        earthRadarDishRef = spaceport.radarDish;
       } else {
         const outpost = createOutpostMesh(id);
         outpost.group.position.set(0, cfg.radius, 0);
@@ -1415,10 +2166,11 @@ export class SolarSystemWorld {
       }
     }
 
-    if (!earthBeaconMatRef) {
-      throw new Error('Earth spaceport beacon failed to initialize');
+    if (!earthBeaconMatRef || !earthRadarDishRef) {
+      throw new Error('Earth spaceport failed to initialize');
     }
     this.earthBeaconMat = earthBeaconMatRef;
+    this.earthRadarDish = earthRadarDishRef;
 
     // =========================================================================
     // 5. ACTIVE LOCAL WEATHER PARTICLE SYSTEM (360 GPU-FRIENDLY POINTS)
@@ -1447,12 +2199,12 @@ export class SolarSystemWorld {
       sCtx.fillStyle = grad;
       sCtx.fillRect(0, 0, 64, 64);
     }
-    const weatherSprite = new THREE.CanvasTexture(spriteCanvas);
+    this.weatherSprite = new THREE.CanvasTexture(spriteCanvas);
 
     this.weatherMat = new THREE.PointsMaterial({
       color: '#FF9A5C',
       size: 0.75,
-      map: weatherSprite,
+      map: this.weatherSprite,
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -1463,6 +2215,73 @@ export class SolarSystemWorld {
     this.weatherPoints.frustumCulled = false;
     this.weatherPoints.visible = false;
     this.group.add(this.weatherPoints);
+  }
+
+  /**
+   * Smoothly fades starfield & Milky-Way nebula dome opacity for daytime atmospheric skies
+   * (1.0 in vacuum/space -> ~0.06 in bright Earth daylight).
+   */
+  public setStarfieldOpacity(alpha: number): void {
+    const clamped = THREE.MathUtils.clamp(alpha, 0, 1);
+    this.starMat.uniforms.uOpacity.value = clamped;
+    // Fade the dark navy Milky Way sky dome faster than stars so daytime scene.background shines purely
+    const domeOp = THREE.MathUtils.smoothstep(clamped, 0.14, 0.95);
+    this.skyDomeMat.opacity = domeOp;
+    this.skyDome.visible = domeOp > 0.01;
+  }
+
+  /**
+   * Adjusts planetary global cloud shells, 3D cloud decks, and outer Fresnel limb fade
+   * based on live camera altitude so flying from ground -> through clouds -> orbit is seamless!
+   */
+  public updateAtmosphereCamera(cameraPos: THREE.Vector3): void {
+    for (const entry of this.planetEntries.values()) {
+      const cfg = entry.config;
+      if (cfg.atmoHeight <= 0) continue;
+
+      this.tmpPlanetPos.set(cfg.position.x, cfg.position.y, cfg.position.z);
+      const camDist = cameraPos.distanceTo(this.tmpPlanetPos);
+      const camAlt = camDist - cfg.radius;
+      const atmo = cfg.atmoHeight;
+
+      // 1. Global concentric cloud shells:
+      //    - Softly attenuated when camera is below them (so 3D fluffy clouds dominate ground view)
+      //    - Smoothly fade near zero right as camera pierces a shell (no harsh polygon clip!)
+      //    - Full orbital richness when viewed from high altitude / space!
+      for (const shell of entry.cloudShells) {
+        const distToShell = Math.abs(camAlt - shell.altAboveSurface);
+        const clipFade = THREE.MathUtils.smoothstep(distToShell, atmo * 0.04, atmo * 0.22);
+        const groundAtten = THREE.MathUtils.lerp(
+          0.22,
+          1.0,
+          THREE.MathUtils.smoothstep(camAlt, atmo * 0.15, atmo * 0.95)
+        );
+        const finalOp = shell.baseOpacity * clipFade * groundAtten;
+        shell.mat.opacity = finalOp;
+        shell.mesh.visible = finalOp > 0.015;
+      }
+
+      // 2. Local 3D fluffy cloud decks:
+      //    - Crisp & rich from ground through low orbit; gently fade out far in deep space
+      if (entry.cloudDeck3D) {
+        const orbitFade = 1.0 - THREE.MathUtils.smoothstep(camAlt, atmo * 1.45, atmo * 3.1);
+        entry.cloudDeck3D.lowerMat.opacity = entry.cloudDeck3D.baseLowerOpacity * orbitFade;
+        entry.cloudDeck3D.upperMat.opacity = entry.cloudDeck3D.baseUpperOpacity * orbitFade;
+        entry.cloudDeck3D.group.visible = orbitFade > 0.02;
+      }
+
+      // 3. Outer Fresnel BackSide atmospheric halo:
+      //    - Softened deep inside daytime sky (where scene.background + fog provide sky dome)
+      //    - Blazes crisply as camera climbs toward edge of space and views the curved sphere!
+      if (entry.atmoMat) {
+        const limbFade = THREE.MathUtils.lerp(
+          0.32,
+          1.0,
+          THREE.MathUtils.smoothstep(camAlt, atmo * 0.22, atmo * 1.05)
+        );
+        entry.atmoMat.uniforms.uFade.value = limbFade;
+      }
+    }
   }
 
   public syncOutposts(outposts: PlanetId[]): void {
@@ -1504,7 +2323,6 @@ export class SolarSystemWorld {
       vis.beaconRing.scale.set(ringScale, ringScale, 1);
     }
 
-    // Remove crystals that no longer exist in state
     for (const [id, vis] of this.crystalMap.entries()) {
       if (!liveIds.has(id)) {
         this.group.remove(vis.group);
@@ -1570,7 +2388,6 @@ export class SolarSystemWorld {
     const atmoDensity = THREE.MathUtils.clamp(1.0 - alt / (cfg.atmoHeight * 1.1), 0, 1);
     this.weatherPoints.visible = true;
 
-    // Configure weather particle appearance when switching planets
     if (this.weatherActivePlanet !== activePlanetId) {
       this.weatherActivePlanet = activePlanetId;
       switch (cfg.weatherType) {
@@ -1600,13 +2417,11 @@ export class SolarSystemWorld {
           ? 0.62
           : cfg.weatherType === 'rain'
             ? 0.68
-            : 0.28;
+            : 0.24;
     this.weatherMat.opacity = baseOpacity * Math.pow(atmoDensity, 0.75);
 
-    // Compute local weather particle drift velocity
     const gustWave = 1.0 + 0.35 * Math.sin(elapsedTime * 1.4);
     if (cfg.weatherType === 'rain') {
-      // Titan methane rain falls radially downward toward planet center + mild crosswind
       this.tmpWind.set(cfg.windBase.x, cfg.windBase.y, cfg.windBase.z);
       this.tmpVel
         .copy(this.tmpNormal)
@@ -1632,7 +2447,6 @@ export class SolarSystemWorld {
       let oy = this.weatherOffsets[i3 + 1] + vy;
       let oz = this.weatherOffsets[i3 + 2] + vz;
 
-      // Wrap smoothly inside local moving volume around player
       if (ox > WEATHER_BOX_HALF) ox -= span;
       else if (ox < -WEATHER_BOX_HALF) ox += span;
       if (oy > WEATHER_BOX_HALF) oy -= span;
@@ -1669,14 +2483,18 @@ export class SolarSystemWorld {
     this.sunTexture.offset.x = (elapsedTime * 0.008) % 1;
     this.sunMesh.rotation.y = elapsedTime * 0.02;
 
-    // Pulse Earth gantry beacon
+    // Pulse Earth gantry beacon & sweep tracking radar dish
     const beaconPulse = 0.55 + 0.45 * Math.sin(elapsedTime * 4.5);
     this.earthBeaconMat.color.setRGB(1.0 * beaconPulse, 0.36 * beaconPulse, 0.14 * beaconPulse);
+    this.earthRadarDish.rotation.y = Math.sin(elapsedTime * 0.45) * 0.85;
 
-    // Rotate atmospheric cloud/dust layers smoothly (keep solid terrain static for surface anchors!)
+    // Rotate concentric global cloud shells & drift 3D volumetric cloud decks smoothly
     for (const entry of this.planetEntries.values()) {
-      if (entry.cloudLayer) {
-        entry.cloudLayer.rotation.y += entry.cloudSpeed * safeDt;
+      for (const shell of entry.cloudShells) {
+        shell.mesh.rotation.y += shell.speed * safeDt;
+      }
+      if (entry.cloudDeck3D && entry.cloudDeck3D.group.visible) {
+        entry.cloudDeck3D.group.rotation.y += entry.cloudDeck3D.driftSpeed * safeDt;
       }
     }
 
@@ -1687,7 +2505,6 @@ export class SolarSystemWorld {
       }
     }
 
-    // Sync outposts, EVA crystals, and any active EVA planted flag
     this.syncOutposts(outposts);
     this.syncCrystals(crystals, elapsedTime);
 
@@ -1695,12 +2512,10 @@ export class SolarSystemWorld {
       this.syncFlags(eva.planetId, eva.flagPosition, eva.flagNormal);
     }
 
-    // Gentle wave ripple on planted explorer flags
     for (const flag of this.flagMap.values()) {
       flag.cloth.rotation.y = Math.sin(elapsedTime * 3.1) * 0.12;
     }
 
-    // Update GPU local weather particles around player/ship
     this.updateWeather(ship, eva, safeDt, elapsedTime);
   }
 
@@ -1731,12 +2546,16 @@ export class SolarSystemWorld {
     this.saturnTextures.planetMap.dispose();
     this.saturnTextures.ringMap.dispose();
     this.flagTexture.dispose();
+    this.weatherSprite.dispose();
 
     for (const entry of this.planetEntries.values()) {
       entry.textures.map.dispose();
       entry.textures.bumpMap.dispose();
       entry.textures.emissiveMap?.dispose();
       entry.textures.cloudMap?.dispose();
+      if (entry.textures.highCloudMap && entry.textures.highCloudMap !== entry.textures.cloudMap) {
+        entry.textures.highCloudMap.dispose();
+      }
     }
     this.planetEntries.clear();
     this.crystalMap.clear();

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLANETS } from '../data/planets';
+import { PLANETS, PLANET_ORDER } from '../data/planets';
 import type {
   CameraMode,
   CrystalNode,
@@ -33,6 +33,39 @@ export interface RenderFrameParams {
   elapsedTime: number;
 }
 
+interface AtmoSkyProfile {
+  surfaceColor: THREE.Color;
+  midColor: THREE.Color;
+  fogDensity: number;
+}
+
+const SPACE_BG_COLOR = new THREE.Color('#050914');
+const SPACE_HEMI_SKY = new THREE.Color('#90BCFF');
+const SPACE_HEMI_GROUND = new THREE.Color('#141B30');
+
+const ATMO_SKY_PROFILES: Partial<Record<PlanetId, AtmoSkyProfile>> = {
+  earth: {
+    surfaceColor: new THREE.Color('#4DA6E8'),
+    midColor: new THREE.Color('#184685'),
+    fogDensity: 0.0016,
+  },
+  mars: {
+    surfaceColor: new THREE.Color('#C6764E'),
+    midColor: new THREE.Color('#6E3422'),
+    fogDensity: 0.0022,
+  },
+  venus: {
+    surfaceColor: new THREE.Color('#D49336'),
+    midColor: new THREE.Color('#8C561B'),
+    fogDensity: 0.0038,
+  },
+  titan: {
+    surfaceColor: new THREE.Color('#A66026'),
+    midColor: new THREE.Color('#592F14'),
+    fogDensity: 0.0042,
+  },
+};
+
 // Rotates standard Three.js camera/cockpit frame (-Z forward, +Y up, +X right)
 // into ship-local frame (+Y nose forward, +Z dorsal up, +X right)
 const SHIP_TO_COCKPIT_QUAT = new THREE.Quaternion().setFromAxisAngle(
@@ -45,6 +78,9 @@ export class SolarSystemRenderer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
+  private readonly hemiLight: THREE.HemisphereLight;
+  private readonly sceneBgColor = new THREE.Color('#050914');
+  private readonly atmoFog = new THREE.FogExp2('#4DA6E8', 0);
 
   private readonly world: SolarSystemWorld;
   private readonly rocket: RocketModel;
@@ -121,7 +157,7 @@ export class SolarSystemRenderer {
     this.container.appendChild(dom);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#0B1020');
+    this.scene.background = this.sceneBgColor;
 
     const width = Math.max(1, container.clientWidth || window.innerWidth);
     const height = Math.max(1, container.clientHeight || window.innerHeight);
@@ -129,8 +165,8 @@ export class SolarSystemRenderer {
     this.renderer.setSize(width, height, false);
 
     // Rich Pixar-meets-Outer-Wilds ambient & rim fill complementing SolarSystemWorld's radial Sun PointLight
-    const hemiLight = new THREE.HemisphereLight('#90BCFF', '#141B30', 0.62);
-    this.scene.add(hemiLight);
+    this.hemiLight = new THREE.HemisphereLight('#90BCFF', '#141B30', 0.62);
+    this.scene.add(this.hemiLight);
 
     const rimLight = new THREE.DirectionalLight('#66D4FF', 0.34);
     rimLight.position.set(-1, 0.6, -0.8).normalize();
@@ -418,12 +454,23 @@ export class SolarSystemRenderer {
     }
 
     const dominantCfg = ship.dominantPlanet ? PLANETS[ship.dominantPlanet] : null;
-    const padTransitionTop = dominantCfg ? Math.max(dominantCfg.atmoHeight * 1.5, 130) : 0;
+    // Stay horizon-framed while lifting off land & climbing through lower cloud decks,
+    // then smoothly transition to full orbital chase framing as the planet curves into a sphere!
+    const padTransitionStart = dominantCfg
+      ? dominantCfg.atmoHeight > 0
+        ? dominantCfg.atmoHeight * 0.36
+        : Math.max(45, dominantCfg.radius * 0.22)
+      : 0;
+    const padTransitionTop = dominantCfg
+      ? dominantCfg.atmoHeight > 0
+        ? dominantCfg.atmoHeight * 1.12
+        : Math.max(120, dominantCfg.radius * 0.55)
+      : 0;
     const nearSurface = dominantCfg !== null && ship.altitude < padTransitionTop;
 
     // Compute orbital space chase framing (behind tail -Y, dorsal +Z, looking ahead of nose)
     const spaceBlend = dominantCfg
-      ? THREE.MathUtils.smoothstep(ship.altitude, 38, Math.max(95, padTransitionTop))
+      ? THREE.MathUtils.smoothstep(ship.altitude, padTransitionStart, padTransitionTop)
       : 1.0;
 
     // 1. Space-relative desired offset
@@ -547,6 +594,72 @@ export class SolarSystemRenderer {
     return { x, y, visible, inFront };
   }
 
+  /**
+   * Computes seamless sky-to-space atmospheric transitions (daytime sky background,
+   * exponential horizon fog, starfield fading, atmospheric lighting bounce, and
+   * camera-altitude cloud shell fading) from the live camera position.
+   */
+  private updateAtmosphericSky(): void {
+    let bestPlanetId: PlanetId | null = null;
+    let bestSkyBlend = 0;
+
+    for (const id of PLANET_ORDER) {
+      const cfg = PLANETS[id];
+      if (cfg.atmoHeight <= 0) continue;
+
+      this.tmpPlanetPos.set(cfg.position.x, cfg.position.y, cfg.position.z);
+      const camDist = this.camera.position.distanceTo(this.tmpPlanetPos);
+      const camAlt = Math.max(0, camDist - cfg.radius);
+      const maxAtmoAlt = cfg.atmoHeight * 1.15;
+
+      if (camAlt < maxAtmoAlt) {
+        const atmoRatio = THREE.MathUtils.clamp(1 - camAlt / maxAtmoAlt, 0, 1);
+        const skyBlend = Math.pow(atmoRatio, 1.35);
+        if (skyBlend > bestSkyBlend) {
+          bestSkyBlend = skyBlend;
+          bestPlanetId = id;
+        }
+      }
+    }
+
+    const profile = bestPlanetId ? ATMO_SKY_PROFILES[bestPlanetId] : undefined;
+
+    if (profile && bestSkyBlend > 0.001) {
+      // Smooth 2-stage atmospheric sky gradient: deep space -> stratosphere -> daytime surface sky
+      if (bestSkyBlend < 0.45) {
+        const t = bestSkyBlend / 0.45;
+        this.sceneBgColor.copy(SPACE_BG_COLOR).lerp(profile.midColor, t);
+      } else {
+        const t = (bestSkyBlend - 0.45) / 0.55;
+        this.sceneBgColor.copy(profile.midColor).lerp(profile.surfaceColor, t);
+      }
+
+      // Soft horizon haze fog scaled cleanly by skyBlend (vanishes completely into orbit)
+      this.atmoFog.color.copy(this.sceneBgColor);
+      this.atmoFog.density = profile.fogDensity * bestSkyBlend;
+      this.scene.fog = this.atmoFog;
+
+      // Fade stars & Milky-Way sky dome naturally out in bright daytime atmosphere
+      this.world.setStarfieldOpacity(1 - bestSkyBlend * 0.94);
+
+      // Gentle atmospheric daylight sky-bounce on HemisphereLight for lush daytime terrain & clouds
+      this.hemiLight.color.copy(SPACE_HEMI_SKY).lerp(profile.surfaceColor, bestSkyBlend * 0.45);
+      this.hemiLight.groundColor.copy(SPACE_HEMI_GROUND).lerp(profile.midColor, bestSkyBlend * 0.35);
+      this.hemiLight.intensity = THREE.MathUtils.lerp(0.62, 1.15, bestSkyBlend);
+    } else {
+      // Deep space or vacuum world (The Moon / Mercury): stark starry black sky right to the ground!
+      this.sceneBgColor.copy(SPACE_BG_COLOR);
+      this.scene.fog = null;
+      this.world.setStarfieldOpacity(1.0);
+      this.hemiLight.color.copy(SPACE_HEMI_SKY);
+      this.hemiLight.groundColor.copy(SPACE_HEMI_GROUND);
+      this.hemiLight.intensity = 0.62;
+    }
+
+    // Update altitude-dependent global cloud shell clipping fade & 3D cloud deck LOD
+    this.world.updateAtmosphereCamera(this.camera.position);
+  }
+
   public render(params: RenderFrameParams): ScreenMarker {
     const { ship, eva, radar, cameraMode, outposts, crystals, flagsPlanted, dt, elapsedTime } = params;
 
@@ -591,7 +704,10 @@ export class SolarSystemRenderer {
       this.cockpit.update(ship, radar, elapsedTime);
     }
 
-    // 6. Render frame & project locked target planet center to normalized screen space (0..1)
+    // 6. Apply seamless sky-to-space atmospheric background, fog, star fade, and cloud shell LOD
+    this.updateAtmosphericSky();
+
+    // 7. Render frame & project locked target planet center to normalized screen space (0..1)
     this.renderer.render(this.scene, this.camera);
 
     const targetId = ship.lockedTarget ?? radar.targetId;

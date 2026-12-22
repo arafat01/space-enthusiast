@@ -554,17 +554,17 @@ function updateFlightPhase(
 
   // Entering target proximity / final descent takes priority
   if (dominant && dominant.id !== ship.launchOrigin) {
-    if (dominant.surfaceDensity === 0 && ship.altitude < 120) {
+    if (dominant.surfaceDensity === 0 && ship.altitude < 160) {
       return 'LANDING_ROCKETS';
     }
-    if (dominant.surfaceDensity > 0 && ship.altitude < 55) {
+    if (dominant.surfaceDensity > 0 && ship.altitude < 90) {
       return 'LANDING_ROCKETS';
     }
     if (
       ship.chuteState === 'DEPLOYING' ||
       ship.chuteState === 'OPEN' ||
       (dominant.surfaceDensity > 0 &&
-        ship.altitude < 0.75 * dominant.atmoHeight &&
+        ship.altitude < 0.78 * dominant.atmoHeight &&
         ship.speed < 95)
     ) {
       return 'PARACHUTE_DEPLOY';
@@ -581,9 +581,15 @@ function updateFlightPhase(
       current === 'PARACHUTE_DEPLOY' ||
       current === 'LANDING_ROCKETS')
   ) {
-    if (dominant.surfaceDensity === 0 && ship.altitude < 120) return 'LANDING_ROCKETS';
-    if (dominant.surfaceDensity > 0 && ship.altitude < 55) return 'LANDING_ROCKETS';
-    if (ship.chuteState === 'DEPLOYING' || ship.chuteState === 'OPEN') {
+    if (dominant.surfaceDensity === 0 && ship.altitude < 160) return 'LANDING_ROCKETS';
+    if (dominant.surfaceDensity > 0 && ship.altitude < 90) return 'LANDING_ROCKETS';
+    if (
+      ship.chuteState === 'DEPLOYING' ||
+      ship.chuteState === 'OPEN' ||
+      (dominant.surfaceDensity > 0 &&
+        ship.altitude < 0.78 * dominant.atmoHeight &&
+        ship.verticalSpeed < -2)
+    ) {
       return 'PARACHUTE_DEPLOY';
     }
     if (ship.verticalSpeed < -2) return 'RETRO_BRAKING';
@@ -591,7 +597,7 @@ function updateFlightPhase(
 
   // Ascent & deep-space cruise transitions
   if (current === 'LAUNCH') {
-    if (ship.altitude >= 18) return 'GRAVITY_TURN';
+    if (ship.altitude >= 28) return 'GRAVITY_TURN';
     return 'LAUNCH';
   }
 
@@ -789,13 +795,13 @@ export function stepShipPhysics(
     currentWindSpeed = windVel.length();
   }
 
-  // Auto-deploy legs on Easy/Normal when descending below 40 u
+  // Auto-deploy legs on Easy/Normal when descending below 70 u
   let legsDeployed = ship.legsDeployed;
   if (
     diff.autoDeployLegs &&
     !legsDeployed &&
     domPlanet !== null &&
-    altitude < 40 &&
+    altitude < 70 &&
     verticalSpeed < 0
   ) {
     legsDeployed = true;
@@ -922,7 +928,7 @@ export function stepShipPhysics(
     const earlyLaunchGuard =
       altitude < launchGuardAlt && (phase === 'LAUNCH' || phase === 'GRAVITY_TURN');
     const landingContext =
-      altitude < 120 &&
+      altitude < 180 &&
       (verticalSpeed < 5 || phase === 'LANDING_ROCKETS' || phase === 'PARACHUTE_DEPLOY');
 
     if (earlyLaunchGuard) {
@@ -1022,7 +1028,7 @@ export function stepShipPhysics(
       ? 95 + (upgrades.engines - 1) * 18
       : 175 + (upgrades.engines - 1) * 24;
   const maxAscentSpeed =
-    difficulty === 'easy' ? 22 : difficulty === 'normal' ? 34 : 68;
+    difficulty === 'easy' ? 28 : difficulty === 'normal' ? 42 : 76;
   const boostersActiveNow = ship.boostersAttached && boostersIgnited && boosterFuel > 0;
   const activeSpeedCap = boostersActiveNow ? maxAscentSpeed : maxCruiseSpeed;
   const forwardSpeedAlongNose = vel.dot(noseAfter);

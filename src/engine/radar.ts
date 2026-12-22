@@ -103,7 +103,7 @@ export function computeRadarTelemetry(
     Math.acos(MathUtils.clamp(uLocal.y, -1, 1))
   );
 
-  const hMargin = Math.max(60, 0.5 * target.atmoHeight);
+  const hMargin = Math.max(80, 0.5 * target.atmoHeight);
   const surfaceDistance = Math.max(0, centerDistance - target.radius - hMargin);
   const inRadarRange = centerDistance <= maxRadarRange;
 
