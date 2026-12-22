@@ -765,14 +765,12 @@ export class GameController {
     this.elapsedTime += clampedDt;
     this.pruneAlerts();
 
-    this.accumulator += clampedDt;
-    const maxSteps = 6;
-    let steps = 0;
+    // Evenly sub-step exact frame dt (subDt <= FIXED_DT) so every rendered frame advances
+    // rocket & astronaut positions smoothly with zero 0-step/2-step beat jitter!
+    const subSteps = Math.max(1, Math.min(4, Math.ceil(clampedDt / FIXED_DT)));
+    const subDt = clampedDt / subSteps;
 
-    while (this.accumulator >= FIXED_DT && steps < maxSteps) {
-      this.accumulator -= FIXED_DT;
-      steps++;
-
+    for (let s = 0; s < subSteps; s++) {
       if (this.eva.active) {
         const res = stepEvaPhysics(
           this.eva,
@@ -780,7 +778,7 @@ export class GameController {
           this.crystals,
           input,
           interactHold,
-          FIXED_DT
+          subDt
         );
         this.eva = res.eva;
         this.crystals = res.crystals;
@@ -816,7 +814,7 @@ export class GameController {
           this.upgrades,
           this.difficulty,
           this.elapsedTime,
-          FIXED_DT
+          subDt
         );
         this.ship = result.ship;
         this.radar = result.radar;

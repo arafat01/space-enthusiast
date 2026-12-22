@@ -458,67 +458,81 @@ export class AstronautModel {
     this.tmpBasisMat.makeBasis(this.tmpBasisX, this.tmpNormal, this.tmpForward);
     this.group.quaternion.setFromRotationMatrix(this.tmpBasisMat);
 
-    // 2. Walk / Low-G Hop / Mining Pose Animation
+    // 2. Smooth Walk / Low-G Hop / Mining Pose Animation (zero frame-snap on jump transitions)
     const isMining = eva.miningNodeId !== null;
     const isWalking = eva.walking && eva.grounded;
+    const poseLerp = 1 - Math.exp(-safeDt * 11);
 
     if (isWalking) {
       this.walkPhase += safeDt * 8.6;
       const swing = Math.sin(this.walkPhase);
-      const bounce = Math.abs(Math.cos(this.walkPhase)) * 0.085;
+      const bounce = Math.abs(Math.cos(this.walkPhase)) * 0.075;
 
-      this.leftLegPivot.rotation.x = swing * 0.68;
-      this.rightLegPivot.rotation.x = -swing * 0.68;
-      this.leftArmPivot.rotation.x = -swing * 0.56;
-      this.rightArmPivot.rotation.x = isMining ? -1.35 : swing * 0.42;
-      this.bodyRig.position.y = bounce;
-      this.bodyRig.rotation.z = swing * 0.045;
-      this.bodyRig.rotation.x = 0.06;
+      this.leftLegPivot.rotation.x = THREE.MathUtils.lerp(this.leftLegPivot.rotation.x, swing * 0.68, poseLerp);
+      this.rightLegPivot.rotation.x = THREE.MathUtils.lerp(this.rightLegPivot.rotation.x, -swing * 0.68, poseLerp);
+      this.leftArmPivot.rotation.x = THREE.MathUtils.lerp(this.leftArmPivot.rotation.x, -swing * 0.56, poseLerp);
+      this.leftArmPivot.rotation.z = THREE.MathUtils.lerp(this.leftArmPivot.rotation.z, -0.08, poseLerp);
+      this.rightArmPivot.rotation.x = THREE.MathUtils.lerp(
+        this.rightArmPivot.rotation.x,
+        isMining ? -1.35 : swing * 0.42,
+        poseLerp
+      );
+      this.rightArmPivot.rotation.z = THREE.MathUtils.lerp(this.rightArmPivot.rotation.z, 0.08, poseLerp);
+      this.bodyRig.position.y = THREE.MathUtils.lerp(this.bodyRig.position.y, bounce, poseLerp);
+      this.bodyRig.rotation.z = THREE.MathUtils.lerp(this.bodyRig.rotation.z, swing * 0.04, poseLerp);
+      this.bodyRig.rotation.x = THREE.MathUtils.lerp(this.bodyRig.rotation.x, 0.06, poseLerp);
     } else if (!eva.grounded) {
-      // Buoyant low-gravity jump / jetpack hover pose
-      const hover = Math.sin(elapsedTime * 5.2) * 0.08;
-      this.leftLegPivot.rotation.x = 0.28 + hover;
-      this.rightLegPivot.rotation.x = -0.18 - hover;
-      this.leftArmPivot.rotation.x = -0.35;
-      this.leftArmPivot.rotation.z = -0.28;
-      this.rightArmPivot.rotation.x = isMining ? -1.35 : -0.25;
-      this.rightArmPivot.rotation.z = 0.22;
-      this.bodyRig.position.y = 0.04;
-      this.bodyRig.rotation.x = eva.jetpackFiring ? 0.14 : 0.04;
-      this.bodyRig.rotation.z = 0;
+      // Smooth buoyant low-gravity jump / jetpack hover pose
+      const hover = Math.sin(elapsedTime * 3.4) * 0.06;
+      this.leftLegPivot.rotation.x = THREE.MathUtils.lerp(this.leftLegPivot.rotation.x, 0.26 + hover, poseLerp);
+      this.rightLegPivot.rotation.x = THREE.MathUtils.lerp(this.rightLegPivot.rotation.x, -0.18 - hover, poseLerp);
+      this.leftArmPivot.rotation.x = THREE.MathUtils.lerp(this.leftArmPivot.rotation.x, -0.32, poseLerp);
+      this.leftArmPivot.rotation.z = THREE.MathUtils.lerp(this.leftArmPivot.rotation.z, -0.24, poseLerp);
+      this.rightArmPivot.rotation.x = THREE.MathUtils.lerp(
+        this.rightArmPivot.rotation.x,
+        isMining ? -1.35 : -0.24,
+        poseLerp
+      );
+      this.rightArmPivot.rotation.z = THREE.MathUtils.lerp(this.rightArmPivot.rotation.z, 0.20, poseLerp);
+      this.bodyRig.position.y = THREE.MathUtils.lerp(this.bodyRig.position.y, 0.03, poseLerp);
+      this.bodyRig.rotation.x = THREE.MathUtils.lerp(
+        this.bodyRig.rotation.x,
+        eva.jetpackFiring ? 0.12 : 0.04,
+        poseLerp
+      );
+      this.bodyRig.rotation.z = THREE.MathUtils.lerp(this.bodyRig.rotation.z, 0, poseLerp);
     } else {
       // Relaxed heroic idle breathing stance
       const breath = Math.sin(elapsedTime * 2.4);
-      const relaxLerp = 1 - Math.exp(-safeDt * 10);
-      this.leftLegPivot.rotation.x = THREE.MathUtils.lerp(this.leftLegPivot.rotation.x, 0, relaxLerp);
-      this.rightLegPivot.rotation.x = THREE.MathUtils.lerp(this.rightLegPivot.rotation.x, 0, relaxLerp);
-      this.leftArmPivot.rotation.x = THREE.MathUtils.lerp(this.leftArmPivot.rotation.x, breath * 0.04, relaxLerp);
-      this.leftArmPivot.rotation.z = THREE.MathUtils.lerp(this.leftArmPivot.rotation.z, -0.08, relaxLerp);
+      this.leftLegPivot.rotation.x = THREE.MathUtils.lerp(this.leftLegPivot.rotation.x, 0, poseLerp);
+      this.rightLegPivot.rotation.x = THREE.MathUtils.lerp(this.rightLegPivot.rotation.x, 0, poseLerp);
+      this.leftArmPivot.rotation.x = THREE.MathUtils.lerp(this.leftArmPivot.rotation.x, breath * 0.04, poseLerp);
+      this.leftArmPivot.rotation.z = THREE.MathUtils.lerp(this.leftArmPivot.rotation.z, -0.08, poseLerp);
       this.rightArmPivot.rotation.x = THREE.MathUtils.lerp(
         this.rightArmPivot.rotation.x,
         isMining ? -1.42 : -0.12 + breath * 0.04,
-        relaxLerp
+        poseLerp
       );
-      this.rightArmPivot.rotation.z = THREE.MathUtils.lerp(this.rightArmPivot.rotation.z, 0.08, relaxLerp);
-      this.bodyRig.position.y = THREE.MathUtils.lerp(this.bodyRig.position.y, Math.max(0, breath * 0.015), relaxLerp);
-      this.bodyRig.rotation.x = THREE.MathUtils.lerp(this.bodyRig.rotation.x, 0, relaxLerp);
-      this.bodyRig.rotation.z = THREE.MathUtils.lerp(this.bodyRig.rotation.z, 0, relaxLerp);
+      this.rightArmPivot.rotation.z = THREE.MathUtils.lerp(this.rightArmPivot.rotation.z, 0.08, poseLerp);
+      this.bodyRig.position.y = THREE.MathUtils.lerp(this.bodyRig.position.y, Math.max(0, breath * 0.015), poseLerp);
+      this.bodyRig.rotation.x = THREE.MathUtils.lerp(this.bodyRig.rotation.x, 0, poseLerp);
+      this.bodyRig.rotation.z = THREE.MathUtils.lerp(this.bodyRig.rotation.z, 0, poseLerp);
     }
 
     // Subtle curious Pixar head tilt
     this.headGroup.rotation.y = isMining ? 0.12 : Math.sin(elapsedTime * 0.9) * 0.08;
     this.headGroup.rotation.x = isMining ? 0.10 : 0;
 
-    // 3. Jetpack Cyan-Gold Twin Plumes
+    // 3. Jetpack Cyan-Gold Twin Plumes (smooth steady glow, zero jitter flicker)
     const jetOn = eva.jetpackFiring;
     this.jetPlumeLeft.visible = jetOn;
     this.jetPlumeRight.visible = jetOn;
     if (jetOn) {
-      const fL = 0.84 + 0.32 * Math.sin(elapsedTime * 54.0);
-      const fR = 0.84 + 0.32 * Math.cos(elapsedTime * 58.0 + 1.1);
+      const fL = 0.92 + 0.12 * Math.sin(elapsedTime * 18.0);
+      const fR = 0.92 + 0.12 * Math.cos(elapsedTime * 19.0 + 1.1);
       this.jetPlumeLeft.scale.set(1.0, fL, 1.0);
       this.jetPlumeRight.scale.set(1.0, fR, 1.0);
-      this.jetLight.intensity = 2.6 + 0.6 * Math.sin(elapsedTime * 42.0);
+      this.jetLight.intensity = 2.6;
     } else {
       this.jetLight.intensity = 0;
     }

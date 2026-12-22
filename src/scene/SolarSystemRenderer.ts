@@ -127,6 +127,7 @@ export class SolarSystemRenderer {
   private readonly smoothCamPos = new THREE.Vector3();
   private readonly smoothCamLook = new THREE.Vector3();
   private readonly smoothCamUp = new THREE.Vector3(0, 1, 0);
+  private readonly smoothAstroFocus = new THREE.Vector3();
   private lastWasEva = false;
   private lastCameraMode: CameraMode = 'CHASE';
   private impactShake = 0;
@@ -432,49 +433,32 @@ export class SolarSystemRenderer {
   }
 
   private computeShakeOffset(ship: ShipPhysicsState, eva: EvaState, dt: number, elapsedTime: number): void {
+    // Brief, soft damped impact thud ONLY on crash/failure — ZERO continuous shake during flight or EVA!
     if (ship.phase === 'FAILURE' && this.lastPhase !== 'FAILURE') {
       this.impactShake = 1.0;
     }
     this.lastPhase = ship.phase;
-    this.impactShake = Math.max(0, this.impactShake - dt * 1.6);
 
-    if (eva.active) {
-      const jetShake = eva.jetpackFiring ? 0.028 : 0;
-      this.tmpShake.set(
-        Math.sin(elapsedTime * 47.0) * jetShake,
-        Math.cos(elapsedTime * 53.0) * jetShake,
-        Math.sin(elapsedTime * 39.0) * jetShake
-      );
+    if (this.impactShake > 0) {
+      this.impactShake *= Math.exp(-dt * 6.5);
+      if (this.impactShake < 0.002) {
+        this.impactShake = 0;
+      }
+    }
+
+    if (eva.active || this.impactShake <= 0) {
+      this.tmpShake.set(0, 0, 0);
       return;
     }
 
-    let mag = 0;
-    if (ship.boostersAttached && ship.boostersIgnited && ship.boosterFuel > 0) {
-      mag += 0.14;
-    }
-    if (ship.throttle > 0.02 && ship.coreFuel > 0) {
-      const atmoBoost = ship.dominantPlanet && ship.altitude < 90 ? 1.0 : 0.35;
-      mag += ship.throttle * 0.075 * atmoBoost;
-    }
-    if (ship.retroThrustersActive || ship.brakingActive) {
-      mag += 0.055;
-    }
-    if (ship.currentWindSpeed > 4 && ship.dominantPlanet && ship.altitude < 120) {
-      mag += Math.min(0.06, (ship.currentWindSpeed - 4) * 0.0032);
-    }
-    if (ship.temperature > 650) {
-      mag += Math.min(0.12, ((ship.temperature - 650) / 500) * 0.12);
-    }
-    mag += this.impactShake * 0.42;
-
-    // Scale down shake subtly inside cockpit so HUD & holo-globe remain readable
-    const modeScale = this.lastCameraMode === 'COCKPIT' ? 0.18 : 1.0;
-    const m = mag * modeScale;
+    // Soft, low-frequency damped impact thud (scales gently inside cockpit)
+    const modeScale = this.lastCameraMode === 'COCKPIT' ? 0.16 : 1.0;
+    const m = this.impactShake * this.impactShake * 0.28 * modeScale;
 
     this.tmpShake.set(
-      (Math.sin(elapsedTime * 61.3) + 0.5 * Math.cos(elapsedTime * 113.7)) * m,
-      (Math.cos(elapsedTime * 57.9) + 0.5 * Math.sin(elapsedTime * 97.1)) * m,
-      (Math.sin(elapsedTime * 49.1) + 0.5 * Math.cos(elapsedTime * 83.3)) * m
+      Math.sin(elapsedTime * 19.0) * m,
+      Math.cos(elapsedTime * 16.0) * m,
+      Math.sin(elapsedTime * 14.0) * m * 0.6
     );
   }
 
@@ -515,8 +499,17 @@ export class SolarSystemRenderer {
       this.tmpPlanetPos.set(planet.position.x, planet.position.y, planet.position.z);
       this.tmpAstroPos.set(eva.position.x, eva.position.y, eva.position.z);
 
+      // Single unified smooth focus point prevents any competing camera/target damping jitter during Space jumps
+      const snapEva = !this.cameraInitialized || modeChanged;
+      if (snapEva) {
+        this.smoothAstroFocus.copy(this.tmpAstroPos);
+      } else {
+        const focusLerp = 1 - Math.exp(-safeDt * 18.0);
+        this.smoothAstroFocus.lerp(this.tmpAstroPos, focusLerp);
+      }
+
       // Canonical spherical tangent basis (identical to AstronautModel & EVA physics)
-      this.tmpSurfaceNormal.copy(this.tmpAstroPos).sub(this.tmpPlanetPos).normalize();
+      this.tmpSurfaceNormal.copy(this.smoothAstroFocus).sub(this.tmpPlanetPos).normalize();
       if (Math.abs(this.tmpSurfaceNormal.z) < 0.92) {
         this.tmpRef.set(0, 0, -1);
       } else {
@@ -537,7 +530,7 @@ export class SolarSystemRenderer {
       const camHeight = 2.1 + 5.2 * Math.sin(this.evaCameraPitch);
 
       this.tmpDesiredPos
-        .copy(this.tmpAstroPos)
+        .copy(this.smoothAstroFocus)
         .addScaledVector(this.tmpTangentFwd, -camBack)
         .addScaledVector(this.tmpSurfaceNormal, camHeight)
         .addScaledVector(this.tmpTangentRight, 0.65);
@@ -554,17 +547,17 @@ export class SolarSystemRenderer {
       }
 
       this.tmpDesiredLook
-        .copy(this.tmpAstroPos)
+        .copy(this.smoothAstroFocus)
         .addScaledVector(this.tmpSurfaceNormal, 1.65)
         .addScaledVector(this.tmpTangentFwd, 4.0);
 
-      const lerpAlpha = !this.cameraInitialized || modeChanged ? 1.0 : 1 - Math.exp(-safeDt * 12.0);
-      this.smoothCamPos.lerp(this.tmpDesiredPos, lerpAlpha);
-      this.smoothCamLook.lerp(this.tmpDesiredLook, lerpAlpha);
-      this.smoothCamUp.lerp(this.tmpSurfaceNormal, lerpAlpha).normalize();
+      const upLerp = snapEva ? 1.0 : 1 - Math.exp(-safeDt * 12.0);
+      this.smoothCamPos.copy(this.tmpDesiredPos);
+      this.smoothCamLook.copy(this.tmpDesiredLook);
+      this.smoothCamUp.lerp(this.tmpSurfaceNormal, upLerp).normalize();
       this.cameraInitialized = true;
 
-      this.camera.position.copy(this.smoothCamPos).add(this.tmpShake);
+      this.camera.position.copy(this.smoothCamPos);
       this.camera.up.copy(this.smoothCamUp);
       this.camera.lookAt(this.smoothCamLook);
       return;

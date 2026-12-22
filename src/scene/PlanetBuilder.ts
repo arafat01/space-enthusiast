@@ -731,12 +731,13 @@ const PLANET_TYPE_INDEX: Record<PlanetId, number> = {
 };
 
 /**
- * Injects a lightweight 3D object-space procedural detail shader into every planet's
- * MeshStandardMaterial via `onBeforeCompile`:
- * - Completely eliminates polar UV radial pinching by replacing polar samples
- *   (`smoothstep(0.72, 0.94, abs(nObj.y))`) with crisp 3D procedural terrain + circular 3D craters.
- * - Adds subtle high-frequency 3D micro-grain & roughness variation across the entire sphere
- *   so ground surfaces look razor-sharp right under the astronaut's boots at any latitude!
+ * Injects a multi-scale, distance-driven 3D object-space procedural detail & relief shader
+ * into every planet's MeshStandardMaterial via `onBeforeCompile`:
+ * - Eliminates polar UV pinching completely (`poleMask`) across every planet.
+ * - Progressively sharpens surface detail from ANY approach angle (equator, mid-latitudes,
+ *   or poles!) across 3 distance-driven LOD tiers (`1300 u -> 260 u`, `380 u -> 45 u`, `75 u -> 8 u`).
+ * - Perturbs view-space surface normals via UV-free Mikkelsen screen-space derivatives (`dFdx`/`dFdy`)
+ *   so sunlit crater lips, shadowed bowls, canyon ridges, and rocky pits emerge in crisp 3D relief!
  * - Preserves Three.js PBR lighting, fog, and `#include <logdepthbuf_*>` intact.
  */
 function applyPlanetTriplanarDetail(
@@ -745,7 +746,7 @@ function applyPlanetTriplanarDetail(
   radius: number
 ): void {
   const planetType = PLANET_TYPE_INDEX[id];
-  mat.customProgramCacheKey = () => 'planet-triplanar-detail-v1';
+  mat.customProgramCacheKey = () => 'planet-triplanar-lod-v2';
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uPlanetType = { value: planetType };
@@ -756,13 +757,15 @@ function applyPlanetTriplanarDetail(
         '#include <common>',
         `#include <common>
         varying vec3 vObjPos;
-        varying vec3 vObjNormal;`
+        varying vec3 vObjNormal;
+        varying vec3 vWorldPos;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vObjPos = position;
-        vObjNormal = normalize(normal);`
+        vObjNormal = normalize(normal);
+        vWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -773,6 +776,7 @@ function applyPlanetTriplanarDetail(
         uniform float uPlanetRadius;
         varying vec3 vObjPos;
         varying vec3 vObjNormal;
+        varying vec3 vWorldPos;
 
         float hash31(vec3 p) {
           p = fract(p * 0.1031);
@@ -830,8 +834,8 @@ function applyPlanetTriplanarDetail(
             }
           }
           float d = sqrt(minD);
-          float bowl = smoothstep(0.42, 0.10, d);
-          float rim = exp(-pow((d - 0.44) * 7.5, 2.0));
+          float bowl = smoothstep(0.43, 0.08, d);
+          float rim = exp(-pow((d - 0.44) * 7.2, 2.0));
           return vec2(bowl, rim);
         }`
       )
@@ -840,15 +844,26 @@ function applyPlanetTriplanarDetail(
         `#include <map_fragment>
         vec3 triNorm = normalize(vObjNormal);
         float poleMask = smoothstep(0.72, 0.94, abs(triNorm.y));
+        float camDist = length(cameraPosition - vWorldPos);
+
+        // 3 progressive approach detail tiers active across EVERY latitude of EVERY planet:
+        float lodMid = smoothstep(1300.0, 260.0, camDist);
+        float lodClose = smoothstep(380.0, 45.0, camDist);
+        float lodMicro = smoothstep(75.0, 8.0, camDist);
+
         float rScale = 14.0 / max(uPlanetRadius, 1.0);
         float fMacro = fbm3(vObjPos * rScale);
-        float fMid = fbm3(vObjPos * 0.075);
-        float triGrain = noise3(vObjPos * 0.48) * 0.65 + noise3(vObjPos * 1.35) * 0.35;
+        float fMid = fbm3(vObjPos * 0.068);
+        float fBoulder = fbm3(vObjPos * 0.19);
+        float triGrain = noise3(vObjPos * 0.62) * 0.62 + noise3(vObjPos * 1.95) * 0.38;
 
+        float triReliefHeight = 0.0;
+        float triReliefStrength = 0.0;
+
+        // 1. Seamless Polar UV-Pinching Replacement
         if (poleMask > 0.001) {
           vec3 poleCol = diffuseColor.rgb;
           if (uPlanetType < 0.5) {
-            // Earth: lush green coastal continent at +Y spaceport pole; snowy ice at -Y pole
             if (triNorm.y < 0.0) {
               poleCol = mix(vec3(0.72, 0.80, 0.88), vec3(0.90, 0.94, 0.98), fMid);
             } else {
@@ -859,58 +874,120 @@ function applyPlanetTriplanarDetail(
               poleCol = mix(poleCol, warmSoil, smoothstep(0.68, 0.88, fMid) * 0.36);
             }
           } else if (uPlanetType < 1.5) {
-            // The Moon: crisp dark/light lunar regolith, multi-scale circular 3D craters & ejecta
-            vec2 cLarge = craterField3(vObjPos * 0.022);
-            vec2 cSmall = craterField3(vObjPos * 0.085);
-            float regolith = clamp(fMacro * 0.6 + fMid * 0.4, 0.0, 1.0);
-            vec3 mare = vec3(0.15, 0.17, 0.21);
-            vec3 highland = vec3(0.42, 0.46, 0.52);
-            poleCol = mix(mare, highland, smoothstep(0.24, 0.78, regolith));
-            poleCol *= (1.0 - cLarge.x * 0.36 - cSmall.x * 0.28);
-            poleCol += vec3(0.17, 0.18, 0.20) * (cLarge.y * 0.72 + cSmall.y * 0.48);
+            float regolith = clamp(fMacro * 0.55 + fMid * 0.45, 0.0, 1.0);
+            poleCol = mix(vec3(0.14, 0.16, 0.20), vec3(0.45, 0.49, 0.55), smoothstep(0.22, 0.78, regolith));
           } else if (uPlanetType < 2.5) {
-            // Mars: dusty terracotta rocks, wind sand ripples & shallow craters
-            vec2 cMars = craterField3(vObjPos * 0.032);
-            float ripple = 0.5 + 0.5 * sin(vObjPos.x * 0.38 + vObjPos.z * 0.26 + fMid * 5.0);
-            vec3 deepRust = vec3(0.24, 0.06, 0.025);
-            vec3 ochre = vec3(0.64, 0.22, 0.09);
-            poleCol = mix(deepRust, ochre, clamp(fMacro * 0.65 + ripple * 0.25 + fMid * 0.2, 0.0, 1.0));
-            poleCol *= (1.0 - cMars.x * 0.30);
-            poleCol += vec3(0.14, 0.06, 0.03) * cMars.y;
+            poleCol = mix(vec3(0.24, 0.06, 0.025), vec3(0.64, 0.22, 0.09), clamp(fMacro * 0.65 + fMid * 0.35, 0.0, 1.0));
           } else if (uPlanetType < 3.5) {
-            // Venus: cracked dark volcanic basalt & glowing amber sulfur veins
-            float crack = abs(fMid - 0.5) * 2.0;
-            float vein = 1.0 - smoothstep(0.0, 0.14, crack);
-            vec3 basalt = vec3(0.16, 0.09, 0.045);
-            vec3 sulfur = vec3(0.66, 0.34, 0.07);
-            poleCol = mix(basalt, vec3(0.36, 0.20, 0.08), fMacro);
-            poleCol = mix(poleCol, sulfur, vein * 0.8);
+            poleCol = mix(vec3(0.16, 0.09, 0.045), vec3(0.38, 0.21, 0.08), fMacro);
           } else if (uPlanetType < 4.5) {
-            // Mercury: dark sun-scorched metallic pitted rock & titanium crater rims
-            vec2 cMerc = craterField3(vObjPos * 0.042);
-            vec3 darkRock = vec3(0.08, 0.075, 0.07);
-            vec3 tiRock = vec3(0.26, 0.24, 0.22);
-            poleCol = mix(darkRock, tiRock, smoothstep(0.25, 0.78, fMacro * 0.6 + fMid * 0.4));
-            poleCol *= (1.0 - cMerc.x * 0.38);
-            poleCol += vec3(0.14, 0.13, 0.12) * cMerc.y;
+            poleCol = mix(vec3(0.08, 0.075, 0.07), vec3(0.26, 0.24, 0.22), smoothstep(0.25, 0.78, fMacro * 0.6 + fMid * 0.4));
           } else {
-            // Titan: moody burnt-amber cryo-gravel & damp hydrocarbon shoreline grain
-            vec3 darkShore = vec3(0.10, 0.12, 0.13);
-            vec3 amberDune = vec3(0.50, 0.21, 0.06);
-            poleCol = mix(vec3(0.24, 0.10, 0.035), amberDune, fMacro * 0.65 + fMid * 0.35);
-            poleCol = mix(poleCol, darkShore, smoothstep(0.72, 0.90, fMid) * 0.42);
+            poleCol = mix(vec3(0.24, 0.10, 0.035), vec3(0.50, 0.21, 0.06), fMacro * 0.65 + fMid * 0.35);
           }
           diffuseColor.rgb = mix(diffuseColor.rgb, poleCol, poleMask);
         }
 
-        // Subtle high-frequency 3D micro-grain across the entire sphere for boots-level crispness
-        float grainStrength = mix(0.12, 0.24, poleMask);
+        // 2. Multi-Scale Distance-Driven Progressive Approach Detail (works from ANY angle!)
+        float detailWeight = max(lodMid, poleMask);
+        if (detailWeight > 0.002) {
+          if (uPlanetType < 0.5) {
+            // Earth: landmass hills, forest canopy & soil grain (preserve smooth ocean water!)
+            float isLand = smoothstep(0.14, 0.22, diffuseColor.g - diffuseColor.b * 0.65 + poleMask * 0.3);
+            vec3 foliageVar = mix(vec3(0.76, 0.86, 0.76), vec3(1.16, 1.14, 1.02), fMid);
+            diffuseColor.rgb *= mix(vec3(1.0), foliageVar, isLand * lodMid * 0.55);
+            triReliefHeight = (fMid * 0.55 + fBoulder * 0.35 + triGrain * 0.22) * isLand;
+            triReliefStrength = isLand * (lodMid * 0.25 + lodClose * 0.75 + lodMicro * 0.45);
+          } else if (uPlanetType < 1.5) {
+            // The Moon: unmistakable high-contrast craters, dark mare bowls, bright sunlit rims & regolith!
+            vec2 cMed = craterField3(vObjPos * 0.015);
+            vec2 cSub = craterField3(vObjPos * 0.042);
+            vec2 cSmall = lodClose > 0.01 ? craterField3(vObjPos * 0.115) : vec2(0.0);
+
+            vec3 darkFloor = vec3(0.052, 0.064, 0.090); // #3E4654 shadowed crater bowl
+            vec3 brightRim = vec3(0.64, 0.70, 0.79);    // #D4DCE8 sunlit crater rim & ejecta
+
+            float bowlMask = clamp(cMed.x * 0.72 + cSub.x * 0.55, 0.0, 1.0) * detailWeight;
+            float rimMask = clamp(cMed.y * 0.85 + cSub.y * 0.62, 0.0, 1.0) * detailWeight;
+
+            // High-contrast mare/highland rock patch variation
+            diffuseColor.rgb *= mix(0.84, 1.18, fMid) * mix(1.0, 0.82 + 0.36 * fBoulder, lodClose);
+            // Apply shadowed crater bowls & bright sunlit rims
+            diffuseColor.rgb = mix(diffuseColor.rgb, darkFloor, bowlMask * 0.74);
+            diffuseColor.rgb = mix(diffuseColor.rgb, brightRim, rimMask * 0.68);
+            // Close descent dense micro-craters & boulder shadows
+            diffuseColor.rgb *= (1.0 - cSmall.x * 0.44 * lodClose);
+            diffuseColor.rgb += brightRim * (cSmall.y * 0.34 * lodClose);
+
+            triReliefHeight =
+              (-cMed.x * 0.95 + cMed.y * 0.62) * detailWeight +
+              (-cSub.x * 0.72 + cSub.y * 0.52) * detailWeight +
+              (-cSmall.x * 0.58 + cSmall.y * 0.45 + (fBoulder - 0.5) * 0.45) * lodClose +
+              (triGrain - 0.5) * 0.25 * lodMicro;
+            triReliefStrength = lodMid * 0.55 + lodClose * 1.15 + lodMicro * 0.55;
+          } else if (uPlanetType < 2.5) {
+            // Mars: canyon strata, rusty craters & wind-carved sand ripples
+            vec2 cMars = craterField3(vObjPos * 0.024);
+            vec2 cSmall = lodClose > 0.01 ? craterField3(vObjPos * 0.095) : vec2(0.0);
+            float ripple = 0.5 + 0.5 * sin(vObjPos.x * 0.35 + vObjPos.z * 0.24 + fMid * 4.5);
+            float strata = 0.5 + 0.5 * sin(fMacro * 18.0 + fMid * 5.0);
+            diffuseColor.rgb *= mix(0.82, 1.22, mix(strata, ripple, lodClose)) * (1.0 - cMars.x * 0.38 * detailWeight - cSmall.x * 0.32 * lodClose);
+            diffuseColor.rgb += vec3(0.22, 0.09, 0.04) * (cMars.y * 0.58 * detailWeight + cSmall.y * 0.32 * lodClose);
+            triReliefHeight = (-cMars.x * 0.7 + cMars.y * 0.45 + strata * 0.35) * detailWeight + (-cSmall.x * 0.5 + ripple * 0.35) * lodClose + triGrain * 0.2 * lodMicro;
+            triReliefStrength = lodMid * 0.48 + lodClose * 1.05 + lodMicro * 0.5;
+          } else if (uPlanetType < 3.5) {
+            // Venus: cracked dark basalt slabs & bright golden-amber volcanic sulfur fissures
+            float crack = abs(fMid - 0.5) * 2.0;
+            float vein = (1.0 - smoothstep(0.0, 0.14, crack)) * detailWeight;
+            float fineCrack = (1.0 - smoothstep(0.0, 0.12, abs(fBoulder - 0.5) * 2.0)) * lodClose;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.08, 0.04), (1.0 - vein) * lodMid * 0.25);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.38, 0.08), clamp(vein * 0.72 + fineCrack * 0.5, 0.0, 1.0));
+            triReliefHeight = (fMid * 0.5 - vein * 0.75) * detailWeight + (fBoulder * 0.45 - fineCrack * 0.5) * lodClose + triGrain * 0.2 * lodMicro;
+            triReliefStrength = lodMid * 0.45 + lodClose * 0.95 + lodMicro * 0.45;
+          } else if (uPlanetType < 4.5) {
+            // Mercury: high-contrast dark metallic craters & bright titanium impact rims
+            vec2 cMerc = craterField3(vObjPos * 0.022);
+            vec2 cSmall = lodClose > 0.01 ? craterField3(vObjPos * 0.098) : vec2(0.0);
+            diffuseColor.rgb *= (1.0 - cMerc.x * 0.48 * detailWeight - cSmall.x * 0.36 * lodClose);
+            diffuseColor.rgb += vec3(0.32, 0.30, 0.28) * (cMerc.y * 0.65 * detailWeight + cSmall.y * 0.38 * lodClose);
+            triReliefHeight = (-cMerc.x * 0.9 + cMerc.y * 0.58) * detailWeight + (-cSmall.x * 0.55 + fBoulder * 0.4) * lodClose + triGrain * 0.22 * lodMicro;
+            triReliefStrength = lodMid * 0.55 + lodClose * 1.15 + lodMicro * 0.5;
+          } else {
+            // Titan: icy amber ridges, dark hydrocarbon flats & cryo-gravel
+            float ridge = abs(fMid - 0.5) * 2.0;
+            vec3 darkShore = vec3(0.08, 0.11, 0.12);
+            diffuseColor.rgb = mix(diffuseColor.rgb, darkShore, smoothstep(0.68, 0.90, fMid) * detailWeight * 0.35);
+            diffuseColor.rgb *= mix(0.86, 1.18, ridge * lodMid + fBoulder * lodClose * 0.5);
+            triReliefHeight = (ridge * 0.55) * detailWeight + (fBoulder * 0.45) * lodClose + triGrain * 0.22 * lodMicro;
+            triReliefStrength = lodMid * 0.42 + lodClose * 0.9 + lodMicro * 0.45;
+          }
+        }
+
+        // 3. Ground-Level Boots-Scale Micro-Grain & Pebble Stipple
+        float grainStrength = 0.08 + lodClose * 0.16 + lodMicro * 0.24;
         diffuseColor.rgb *= (1.0 - grainStrength * 0.5 + grainStrength * triGrain);`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor + (triGrain - 0.5) * 0.18, 0.08, 0.98);`
+        roughnessFactor = clamp(roughnessFactor + (triGrain - 0.5) * (0.14 + lodMicro * 0.18), 0.08, 0.98);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        if (triReliefStrength > 0.005) {
+          vec3 dPosX = dFdx(vViewPosition);
+          vec3 dPosY = dFdy(vViewPosition);
+          float dHx = dFdx(triReliefHeight);
+          float dHy = dFdy(triReliefHeight);
+          vec3 r1 = cross(dPosY, normal);
+          vec3 r2 = cross(normal, dPosX);
+          float det = dot(dPosX, r1);
+          if (abs(det) > 1e-6) {
+            vec3 surfGrad = sign(det) * (dHx * r1 + dHy * r2);
+            normal = normalize(abs(det) * normal - surfGrad * triReliefStrength);
+          }
+        }`
       );
   };
 }
@@ -1418,40 +1495,59 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
   }
 
   if (cfg.id === 'moon') {
-    // 1. 36 sculpted 3D multi-scale raised lunar crater rings/rims (3 u to 26 u wide)
+    // 1. 36 high-contrast 3D multi-scale raised lunar crater rims + dark shadowed crater bowls (3 u to 26 u wide)
     const rimCount = 36;
     const rimGeo = new THREE.TorusGeometry(1.0, 0.22, 7, 18);
     rimGeo.rotateX(Math.PI / 2);
     const rimMat = new THREE.MeshStandardMaterial({
       color: '#FFFFFF',
-      roughness: 0.91,
+      roughness: 0.88,
       metalness: 0.05,
       flatShading: true,
     });
     const rimInst = new THREE.InstancedMesh(rimGeo, rimMat, rimCount);
+
+    const bowlGeo = new THREE.CylinderGeometry(0.88, 0.92, 0.32, 16);
+    const bowlMat = new THREE.MeshStandardMaterial({
+      color: '#3E4656',
+      roughness: 0.96,
+      metalness: 0.03,
+      flatShading: true,
+    });
+    const bowlInst = new THREE.InstancedMesh(bowlGeo, bowlMat, rimCount);
+
     for (let i = 0; i < rimCount; i++) {
       const isNear = i < 12;
       const [x, z] = pickRingCoords(isNear ? 18 : 42, isNear ? 110 : maxSpread);
       const r = isNear ? 3.0 + rand() * 6.5 : 7.5 + rand() * 18.5;
-      computeSpherePlacement(radius, x, z, -r * 0.03, rand() * Math.PI * 2, pos, quat);
-      // Low-profile authentic lunar crater rims
-      scale.set(r, Math.min(2.6, 0.35 + r * 0.14), r * (0.88 + rand() * 0.24));
+      const squashZ = 0.88 + rand() * 0.24;
+      const yaw = rand() * Math.PI * 2;
+      computeSpherePlacement(radius, x, z, -r * 0.02, yaw, pos, quat);
+      scale.set(r, Math.min(2.8, 0.42 + r * 0.15), r * squashZ);
       mat4.compose(pos, quat, scale);
       rimInst.setMatrixAt(i, mat4);
-      const g = 0.52 + rand() * 0.22;
+      // Bright sunlit regolith rim (#C4CCD8 range)
+      const g = 0.72 + rand() * 0.14;
       col.setRGB(g * 0.96, g, g * 1.05);
       rimInst.setColorAt(i, col);
+
+      // Contrasting dark crater floor disc seated slightly proud inside rim
+      computeSpherePlacement(radius, x, z, 0.04, yaw, pos, quat);
+      scale.set(r * 0.92, 1.0, r * squashZ * 0.92);
+      mat4.compose(pos, quat, scale);
+      bowlInst.setMatrixAt(i, mat4);
     }
     rimInst.instanceMatrix.needsUpdate = true;
     if (rimInst.instanceColor) rimInst.instanceColor.needsUpdate = true;
-    group.add(rimInst);
+    bowlInst.instanceMatrix.needsUpdate = true;
+    group.add(rimInst, bowlInst);
 
-    // 2. 90 medium angular lunar rocks & regolith boulders
+    // 2. 90 crisp high-contrast angular lunar rocks & regolith boulders
     const boulderCount = 90;
     const boulderGeo = new THREE.DodecahedronGeometry(1.0, 0);
     const boulderMat = new THREE.MeshStandardMaterial({
       color: '#FFFFFF',
-      roughness: 0.88,
+      roughness: 0.86,
       metalness: 0.08,
       flatShading: true,
     });
@@ -1463,7 +1559,7 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
       scale.set(s * (0.9 + rand() * 0.5), s * (0.5 + rand() * 0.45), s * (0.85 + rand() * 0.35));
       mat4.compose(pos, quat, scale);
       boulderInst.setMatrixAt(i, mat4);
-      const g = 0.44 + rand() * 0.3;
+      const g = 0.58 + rand() * 0.28;
       col.setRGB(g * 0.96, g, g * 1.06);
       boulderInst.setColorAt(i, col);
     }
@@ -2095,6 +2191,112 @@ interface PlanetEntry {
 const WEATHER_PARTICLE_COUNT = 360;
 const WEATHER_BOX_HALF = 44;
 
+/**
+ * Distributes 85 dramatic, high-contrast 3D lunar crater rims & dark shadowed crater bowls
+ * across the ENTIRE Moon sphere (Fibonacci lattice, skipping the +Y outpost clearing)
+ * so players see crisp 3D topography emerging from 800+ m out from ANY approach vector!
+ */
+function createGlobalMoonCraters(radius: number): THREE.Group {
+  const group = new THREE.Group();
+  const count = 85;
+  const rand = mulberry32(4499);
+
+  const rimGeo = new THREE.TorusGeometry(1.0, 0.20, 7, 18);
+  rimGeo.rotateX(Math.PI / 2);
+  const rimMat = new THREE.MeshStandardMaterial({
+    color: '#FFFFFF',
+    roughness: 0.87,
+    metalness: 0.05,
+    flatShading: true,
+  });
+  const rimInst = new THREE.InstancedMesh(rimGeo, rimMat, count);
+
+  const bowlGeo = new THREE.CylinderGeometry(0.88, 0.92, 0.45, 16);
+  const bowlMat = new THREE.MeshStandardMaterial({
+    color: '#3E4656',
+    roughness: 0.96,
+    metalness: 0.03,
+    flatShading: true,
+  });
+  const bowlInst = new THREE.InstancedMesh(bowlGeo, bowlMat, count);
+
+  const up = new THREE.Vector3(0, 1, 0);
+  const axisX = new THREE.Vector3(1, 0, 0);
+  const normal = new THREE.Vector3();
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const qYaw = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  const mat4 = new THREE.Matrix4();
+  const col = new THREE.Color();
+
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  let placed = 0;
+
+  for (let i = 0; i < count + 12 && placed < count; i++) {
+    const y = 1 - ((i + 0.5) / (count + 12)) * 2;
+    const rXZ = Math.sqrt(Math.max(0, 1 - y * y));
+    const theta = goldenAngle * i + (rand() - 0.5) * 0.25;
+    normal.set(Math.cos(theta) * rXZ, y, Math.sin(theta) * rXZ).normalize();
+
+    // Keep the +Y Lunar Outpost landing clearing unobstructed
+    if (normal.y > 0.996) continue;
+
+    const craterR = 9.0 + Math.pow(rand(), 1.25) * 26.0;
+    const squash = 0.88 + rand() * 0.22;
+    const rimH = Math.min(3.8, 0.9 + craterR * 0.12);
+    // Account for sphere sagitta so crater floor & rim sit flush on sphere curvature
+    const sagitta = (craterR * craterR) / (2 * Math.max(radius, 1));
+
+    if (normal.y < -0.9999) {
+      quat.setFromAxisAngle(axisX, Math.PI);
+    } else {
+      quat.setFromUnitVectors(up, normal);
+    }
+    qYaw.setFromAxisAngle(up, rand() * Math.PI * 2);
+    quat.multiply(qYaw);
+
+    pos.copy(normal).multiplyScalar(radius - sagitta * 0.45 + rimH * 0.28);
+    scale.set(craterR, rimH, craterR * squash);
+    mat4.compose(pos, quat, scale);
+    rimInst.setMatrixAt(placed, mat4);
+    const bright = 0.74 + rand() * 0.14;
+    col.setRGB(bright * 0.96, bright, bright * 1.05);
+    rimInst.setColorAt(placed, col);
+
+    pos.copy(normal).multiplyScalar(radius - sagitta * 0.2 + 0.12);
+    scale.set(craterR * 0.92, 1.0, craterR * squash * 0.92);
+    mat4.compose(pos, quat, scale);
+    bowlInst.setMatrixAt(placed, mat4);
+
+    placed++;
+  }
+
+  rimInst.count = placed;
+  bowlInst.count = placed;
+  rimInst.frustumCulled = false;
+  bowlInst.frustumCulled = false;
+  rimInst.instanceMatrix.needsUpdate = true;
+  if (rimInst.instanceColor) rimInst.instanceColor.needsUpdate = true;
+  bowlInst.instanceMatrix.needsUpdate = true;
+
+  group.add(rimInst, bowlInst);
+  return group;
+}
+
+const LOCAL_PATCH_RIM_COUNT = 18;
+const LOCAL_PATCH_ROCK_COUNT = 120;
+const LOCAL_PATCH_PEBBLE_COUNT = 180;
+
+const LOCAL_PATCH_PALETTE: Record<PlanetId, { rim: string; bowl: string; rock: string; pebble: string }> = {
+  earth: { rim: '#6C846E', bowl: '#4D6B50', rock: '#7A868E', pebble: '#687478' },
+  moon: { rim: '#C5CDD9', bowl: '#3E4656', rock: '#98A2B2', pebble: '#6F7A8A' },
+  mars: { rim: '#C9623E', bowl: '#7A301C', rock: '#B24B2D', pebble: '#9A3F25' },
+  venus: { rim: '#6B492C', bowl: '#3D2716', rock: '#4B392E', pebble: '#3A2B22' },
+  mercury: { rim: '#8C8680', bowl: '#3B3734', rock: '#736D68', pebble: '#5B5652' },
+  titan: { rim: '#B46C34', bowl: '#5B3418', rock: '#96582A', pebble: '#794620' },
+};
+
 export class SolarSystemWorld {
   public readonly group: THREE.Group;
 
@@ -2119,6 +2321,20 @@ export class SolarSystemWorld {
   private readonly flagTexture: THREE.CanvasTexture;
   private readonly flagMap = new Map<PlanetId, FlagVisual>();
 
+  // Dynamic reusable local approach detail patch (re-anchors beneath ship on ANY side of ANY planet)
+  private readonly localPatchGroup: THREE.Group;
+  private readonly localPatchRims: THREE.InstancedMesh;
+  private readonly localPatchBowls: THREE.InstancedMesh;
+  private readonly localPatchRocks: THREE.InstancedMesh;
+  private readonly localPatchPebbles: THREE.InstancedMesh;
+  private readonly localPatchRimMat: THREE.MeshStandardMaterial;
+  private readonly localPatchBowlMat: THREE.MeshStandardMaterial;
+  private readonly localPatchRockMat: THREE.MeshStandardMaterial;
+  private readonly localPatchPebbleMat: THREE.MeshStandardMaterial;
+  private localPatchPlanet: PlanetId | null = null;
+  private localPatchAnchored = false;
+  private readonly localPatchNormal = new THREE.Vector3(0, 1, 0);
+
   // GPU-friendly local weather particle system
   private readonly weatherPoints: THREE.Points;
   private readonly weatherGeo: THREE.BufferGeometry;
@@ -2136,6 +2352,10 @@ export class SolarSystemWorld {
   private readonly tmpVel = new THREE.Vector3();
   private readonly tmpWind = new THREE.Vector3();
   private readonly tmpPlanetPos = new THREE.Vector3();
+  private readonly tmpPatchPos = new THREE.Vector3();
+  private readonly tmpPatchQuat = new THREE.Quaternion();
+  private readonly tmpPatchScale = new THREE.Vector3();
+  private readonly tmpPatchMat = new THREE.Matrix4();
 
   constructor() {
     this.group = new THREE.Group();
@@ -2402,6 +2622,11 @@ export class SolarSystemWorld {
       const surfaceProps = createPlanetSurfaceProps(cfg);
       pGroup.add(surfaceProps);
 
+      // Global 85-crater high-contrast 3D lunar topography across the ENTIRE Moon sphere
+      if (id === 'moon') {
+        pGroup.add(createGlobalMoonCraters(cfg.radius));
+      }
+
       // Multi-layered planetary cloud decks & global shells for atmospheric worlds
       const cloudShells: GlobalCloudShell[] = [];
       let cloudDeck3D: CloudDeck3D | undefined;
@@ -2542,6 +2767,204 @@ export class SolarSystemWorld {
     this.weatherPoints.frustumCulled = false;
     this.weatherPoints.visible = false;
     this.group.add(this.weatherPoints);
+
+    // =========================================================================
+    // 6. DYNAMIC LOCAL APPROACH DETAIL PATCH (3 GPU-INSTANCED LAYERS)
+    // =========================================================================
+    this.localPatchGroup = new THREE.Group();
+    this.localPatchGroup.visible = false;
+    this.group.add(this.localPatchGroup);
+
+    const lpRimGeo = new THREE.TorusGeometry(1.0, 0.22, 6, 16);
+    lpRimGeo.rotateX(Math.PI / 2);
+    this.localPatchRimMat = new THREE.MeshStandardMaterial({
+      color: '#C5CDD9',
+      roughness: 0.88,
+      metalness: 0.05,
+      flatShading: true,
+    });
+    this.localPatchRims = new THREE.InstancedMesh(lpRimGeo, this.localPatchRimMat, LOCAL_PATCH_RIM_COUNT);
+
+    const lpBowlGeo = new THREE.CylinderGeometry(0.86, 0.9, 0.22, 14);
+    this.localPatchBowlMat = new THREE.MeshStandardMaterial({
+      color: '#3E4656',
+      roughness: 0.96,
+      metalness: 0.03,
+      flatShading: true,
+    });
+    this.localPatchBowls = new THREE.InstancedMesh(lpBowlGeo, this.localPatchBowlMat, LOCAL_PATCH_RIM_COUNT);
+
+    const lpRockGeo = new THREE.DodecahedronGeometry(1.0, 0);
+    this.localPatchRockMat = new THREE.MeshStandardMaterial({
+      color: '#98A2B2',
+      roughness: 0.86,
+      metalness: 0.08,
+      flatShading: true,
+    });
+    this.localPatchRocks = new THREE.InstancedMesh(lpRockGeo, this.localPatchRockMat, LOCAL_PATCH_ROCK_COUNT);
+
+    const lpPebbleGeo = new THREE.IcosahedronGeometry(1.0, 0);
+    this.localPatchPebbleMat = new THREE.MeshStandardMaterial({
+      color: '#6F7A8A',
+      roughness: 0.92,
+      metalness: 0.05,
+      flatShading: true,
+    });
+    this.localPatchPebbles = new THREE.InstancedMesh(lpPebbleGeo, this.localPatchPebbleMat, LOCAL_PATCH_PEBBLE_COUNT);
+
+    this.localPatchRims.frustumCulled = false;
+    this.localPatchBowls.frustumCulled = false;
+    this.localPatchRocks.frustumCulled = false;
+    this.localPatchPebbles.frustumCulled = false;
+
+    this.localPatchGroup.add(
+      this.localPatchRims,
+      this.localPatchBowls,
+      this.localPatchRocks,
+      this.localPatchPebbles
+    );
+  }
+
+  /**
+   * Rebuilds the spherical-cap instance matrices for `localPatchGroup` once per planet visit.
+   * Rotating `localPatchGroup` by `setFromUnitVectors(+Y, lockedNormal)` seats all 318
+   * craters, rocks, and pebbles flush on ANY side of the planet in O(1) time!
+   */
+  private rebuildLocalDetailPatchForPlanet(planetId: PlanetId): void {
+    const cfg = PLANETS[planetId];
+    const radius = cfg.radius;
+    const pal = LOCAL_PATCH_PALETTE[planetId];
+    this.localPatchRimMat.color.set(pal.rim);
+    this.localPatchBowlMat.color.set(pal.bowl);
+    this.localPatchRockMat.color.set(pal.rock);
+    this.localPatchPebbleMat.color.set(pal.pebble);
+
+    const rand = mulberry32(planetId.charCodeAt(0) * 971 + 31337);
+    const pos = this.tmpPatchPos;
+    const quat = this.tmpPatchQuat;
+    const scale = this.tmpPatchScale;
+    const mat4 = this.tmpPatchMat;
+
+    // 1. 18 small-to-medium sculpted crater rims + dark bowls (14–138 u around anchor)
+    for (let i = 0; i < LOCAL_PATCH_RIM_COUNT; i++) {
+      const ang = (i / LOCAL_PATCH_RIM_COUNT) * Math.PI * 2 + (rand() - 0.5) * 0.35;
+      const dist = 16 + Math.sqrt(rand()) * 120;
+      const x = Math.cos(ang) * dist;
+      const z = Math.sin(ang) * dist;
+      const r = 2.4 + Math.pow(rand(), 1.3) * 6.8;
+      const squash = 0.88 + rand() * 0.24;
+      const yaw = rand() * Math.PI * 2;
+      const sagitta = (r * r) / (2 * Math.max(radius, 1));
+
+      computeSpherePlacement(radius, x, z, -sagitta * 0.4 + 0.08, yaw, pos, quat);
+      scale.set(r, Math.min(1.6, 0.3 + r * 0.14), r * squash);
+      mat4.compose(pos, quat, scale);
+      this.localPatchRims.setMatrixAt(i, mat4);
+
+      computeSpherePlacement(radius, x, z, -sagitta * 0.2 + 0.03, yaw, pos, quat);
+      scale.set(r * 0.9, 1.0, r * squash * 0.9);
+      mat4.compose(pos, quat, scale);
+      this.localPatchBowls.setMatrixAt(i, mat4);
+    }
+    this.localPatchRims.instanceMatrix.needsUpdate = true;
+    this.localPatchBowls.instanceMatrix.needsUpdate = true;
+
+    // 2. 120 crisp angular planetary rocks & boulders (10.5–132 u around anchor)
+    for (let i = 0; i < LOCAL_PATCH_ROCK_COUNT; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = 10.5 + Math.sqrt(rand()) * 122;
+      const x = Math.cos(ang) * dist;
+      const z = Math.sin(ang) * dist;
+      const s = 0.45 + Math.pow(rand(), 1.6) * 3.1;
+      computeSpherePlacement(radius, x, z, -s * 0.25, rand() * Math.PI * 2, pos, quat);
+      scale.set(s * (0.9 + rand() * 0.45), s * (0.48 + rand() * 0.42), s);
+      mat4.compose(pos, quat, scale);
+      this.localPatchRocks.setMatrixAt(i, mat4);
+    }
+    this.localPatchRocks.instanceMatrix.needsUpdate = true;
+
+    // 3. 180 fine walking-scale surface pebbles & cobbles (7.5–72 u around anchor)
+    for (let i = 0; i < LOCAL_PATCH_PEBBLE_COUNT; i++) {
+      const ang = rand() * Math.PI * 2;
+      const dist = 7.5 + Math.sqrt(rand()) * 64;
+      const x = Math.cos(ang) * dist;
+      const z = Math.sin(ang) * dist;
+      const s = 0.14 + Math.pow(rand(), 1.45) * 0.42;
+      computeSpherePlacement(radius, x, z, -s * 0.26, rand() * Math.PI * 2, pos, quat);
+      scale.set(s * 1.25, s * 0.55, s);
+      mat4.compose(pos, quat, scale);
+      this.localPatchPebbles.setMatrixAt(i, mat4);
+    }
+    this.localPatchPebbles.instanceMatrix.needsUpdate = true;
+
+    this.localPatchPlanet = planetId;
+  }
+
+  /**
+   * Positions the reusable local 3D surface detail patch cleanly beneath the ship/astronaut
+   * whenever descending below 420 u on ANY side of ANY planet, locking in place below 260 u
+   * or during EVA so rocks & craters never pop or slide while landing or exploring!
+   */
+  private updateLocalDetailPatch(ship: ShipPhysicsState, eva: EvaState): void {
+    const activePlanetId = eva.active ? eva.planetId : ship.dominantPlanet;
+    if (!activePlanetId) {
+      this.localPatchGroup.visible = false;
+      this.localPatchAnchored = false;
+      return;
+    }
+
+    const cfg = PLANETS[activePlanetId];
+    if (eva.active) {
+      this.tmpAnchor.set(eva.position.x, eva.position.y, eva.position.z);
+    } else {
+      this.tmpAnchor.set(ship.position.x, ship.position.y, ship.position.z);
+    }
+
+    this.tmpPlanetPos.set(cfg.position.x, cfg.position.y, cfg.position.z);
+    this.tmpNormal.copy(this.tmpAnchor).sub(this.tmpPlanetPos);
+    const dist = this.tmpNormal.length();
+    const alt = dist - cfg.radius;
+
+    if (alt > 430 || dist < 1e-3) {
+      this.localPatchGroup.visible = false;
+      this.localPatchAnchored = false;
+      return;
+    }
+
+    this.tmpNormal.divideScalar(dist);
+
+    // Keep Earth's custom Spaceport basin (+Y pole) clean without overlapping random boulders
+    if (activePlanetId === 'earth' && this.tmpNormal.y > 0.985) {
+      this.localPatchGroup.visible = false;
+      return;
+    }
+
+    if (this.localPatchPlanet !== activePlanetId) {
+      this.rebuildLocalDetailPatchForPlanet(activePlanetId);
+      this.localPatchAnchored = false;
+    }
+
+    // Re-anchor smoothly during high approach (260–430 u); LOCK firmly once below 260 u or on EVA
+    // (only re-centering on EVA if astronaut walks > 110 u away from the anchored patch center)
+    const dot = THREE.MathUtils.clamp(this.localPatchNormal.dot(this.tmpNormal), -1, 1);
+    const arcDist = Math.acos(dot) * cfg.radius;
+    const shouldReanchor =
+      !this.localPatchAnchored ||
+      (!eva.active && alt > 260 && arcDist > 35) ||
+      (eva.active && arcDist > 110);
+
+    if (shouldReanchor) {
+      this.localPatchNormal.copy(this.tmpNormal);
+      this.localPatchAnchored = true;
+      this.localPatchGroup.position.copy(this.tmpPlanetPos);
+      if (this.localPatchNormal.y < -0.9999) {
+        this.localPatchGroup.quaternion.setFromAxisAngle(this.tmpAxisX, Math.PI);
+      } else {
+        this.localPatchGroup.quaternion.setFromUnitVectors(this.tmpUp, this.localPatchNormal);
+      }
+    }
+
+    this.localPatchGroup.visible = true;
   }
 
   /**
@@ -2848,6 +3271,7 @@ export class SolarSystemWorld {
     }
 
     this.updateWeather(ship, eva, safeDt, elapsedTime);
+    this.updateLocalDetailPatch(ship, eva);
   }
 
   private disposeObjectTree(root: THREE.Object3D): void {
