@@ -38,8 +38,9 @@ npm run preview
 | Action | Desktop Key |
 |---|---|
 | Ignite Launch (on pad) | `Space` |
-| Throttle Up / Down | `Shift` / `Ctrl` (or `Space` in flight) |
-| Pitch / Yaw / Roll | `W/S`, `A/D`, `Q/E` |
+| Throttle Up / Down | `Shift` / `Ctrl` (or click throttle bar) |
+| Cut Engines to 0% | `Z` |
+| Pitch Up/Down · Turn Left/Right · Roll | `W/S`, `A/D`, `Q/E` |
 | Drop Twin Boosters | `X` |
 | Shed Nose Fairing | `F` (flight) |
 | Hold Retro-Brake | `B` |

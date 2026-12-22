@@ -23,8 +23,8 @@ export const SHIP_HALF_HEIGHT = 4.2;
 const CORE_DRY_MASS = 10.0;
 const BOOSTER_DRY_MASS = 12.0;
 const BOOSTER_FUEL_MAX = 16.0;
-const BOOSTER_BURN_RATE = 1.6; // t/s -> 10.0 s burn
-const BOOSTER_THRUST = 560.0; // kN
+const BOOSTER_BURN_RATE = 0.85; // t/s -> ~18.8 s calm liftoff burn
+const BOOSTER_THRUST = 440.0; // kN (ramps up smoothly on ignition)
 const FAIRING_MASS = 2.5;
 const DETACHED_PART_TTL = 25.0;
 
@@ -663,13 +663,13 @@ export function stepShipPhysics(
     return { ship: frozenShip, radar, events, failure: null, touchdownPlanet: null };
   }
 
-  // Update throttle from inputs
+  // Update throttle from inputs (smooth, deliberate response)
   let throttle = ship.throttle;
   if (input.throttleOverride !== null) {
     throttle = MathUtils.clamp(input.throttleOverride, 0, 1);
   } else {
-    if (input.throttleUp) throttle = Math.min(1, throttle + 1.15 * dt);
-    if (input.throttleDown) throttle = Math.max(0, throttle - 1.35 * dt);
+    if (input.throttleUp) throttle = Math.min(1, throttle + 0.62 * dt);
+    if (input.throttleDown) throttle = Math.max(0, throttle - 0.72 * dt);
   }
 
   // Handle PRELAUNCH parked state on pad/surface
@@ -845,7 +845,7 @@ export function stepShipPhysics(
   const emptyDeadWeightBoosters = ship.boostersAttached && ship.boosterFuel <= 0;
   const hasAnyFuel = ship.coreFuel > 0 || (ship.boostersAttached && ship.boosterFuel > 0);
 
-  let torqueAuthority = 2.4 * specs.engines.rcsMult;
+  let torqueAuthority = 1.75 * specs.engines.rcsMult;
   if (emptyDeadWeightBoosters) {
     torqueAuthority *= 0.65; // -35% torque authority penalty when carrying empty boosters
   }
@@ -861,12 +861,12 @@ export function stepShipPhysics(
     Math.abs(manualYaw) > 0.05 ||
     Math.abs(manualRoll) > 0.05;
 
-  // Pitch: +1 pitches nose forward (-Z) => -rotX
-  // Yaw:   +1 yaws nose right (+X) => -rotZ
-  // Roll:  +1 rolls clockwise => -rotY
+  // Pitch: +1 (W/Up) pitches nose UP (+Z) matching top of radar & viewport => +rotX
+  // Yaw:   +1 (D/Right) yaws nose RIGHT (+X) matching right of radar & viewport => -rotZ
+  // Roll:  +1 (E) rolls clockwise around nose (+Y) => -rotY
   const angAccel = new Vector3(
-    -manualPitch * torqueAuthority,
-    -manualRoll * torqueAuthority * 0.9,
+    manualPitch * torqueAuthority,
+    -manualRoll * torqueAuthority * 0.85,
     -manualYaw * torqueAuthority
   );
 
@@ -881,34 +881,36 @@ export function stepShipPhysics(
     if (diff.brakeMode === 'AUTO_RETROGRADE') {
       brakingActive = true;
       const nearGroundLowSpeed =
-        domPlanet !== null && altitude < 110 && Math.abs(verticalSpeed) < 3.0 && horizontalSpeed < 2.5;
-      const shouldBurn = !nearGroundLowSpeed && speed > 5.0;
+        domPlanet !== null && altitude < 110 && Math.abs(verticalSpeed) < 2.2 && horizontalSpeed < 1.8;
+      const shouldBurn = !nearGroundLowSpeed && speed > 1.5;
 
       if (shouldBurn) {
         const retroWorld = vel.clone().negate().divideScalar(speed);
         autoOrientWorldDir = retroWorld;
-        autoOrientGain = 7.5;
+        autoOrientGain = 6.5;
 
         const alignDot = noseWorld.dot(retroWorld);
-        if (alignDot > 0.65) {
-          const speedScale = MathUtils.clamp((speed - 3.5) / 10.0, 0.2, 1.0);
-          const alignScale = MathUtils.clamp((alignDot - 0.55) / 0.35, 0.25, 1.0);
+        if (alignDot > 0.55) {
+          const speedScale = MathUtils.clamp(speed / 10.0, 0.18, 1.0);
+          const alignScale = MathUtils.clamp((alignDot - 0.45) / 0.4, 0.25, 1.0);
           autoBrakeThrottle = speedScale * alignScale;
         }
       } else if (domPlanet !== null) {
         // Hold upright cleanly once velocity is scrubbed near a planet
         autoOrientWorldDir = up;
-        autoOrientGain = 6.5;
+        autoOrientGain = 6.0;
       }
     } else if (diff.brakeMode === 'NOSE_RETRO_THRUSTERS') {
       brakingActive = true;
-      const noseVelDot = speed > 0.1 ? noseWorld.dot(vel) / speed : 0;
-      if (noseVelDot >= -0.05) {
-        // Flying nose-first: fire dedicated nose retro-thrusters (-Y_local)
-        retroThrustersActive = true;
-      } else {
-        // Already flipped retrograde / descending tail-first: fire main engine (+Y_local)
-        autoBrakeThrottle = MathUtils.clamp(speed / 4.0, 0.2, 1.0);
+      if (speed > 1.0) {
+        const noseVelDot = noseWorld.dot(vel) / speed;
+        if (noseVelDot >= -0.25) {
+          // Fire directional RCS/retro-thrusters directly opposite velocity vector
+          retroThrustersActive = true;
+        } else {
+          // Already flipped retrograde / descending tail-first: fire main engine (+Y_local)
+          autoBrakeThrottle = MathUtils.clamp(speed / 6.0, 0.18, 1.0);
+        }
       }
     }
     // MANUAL_FLIP (Hard): [B] disabled
@@ -922,7 +924,7 @@ export function stepShipPhysics(
 
     if (landingContext) {
       autoOrientWorldDir = up;
-      autoOrientGain = difficulty === 'easy' ? diff.sasKp * 0.7 : diff.sasKp * 0.35;
+      autoOrientGain = difficulty === 'easy' ? diff.sasKp * 0.65 : diff.sasKp * 0.35;
     }
   }
 
@@ -955,13 +957,13 @@ export function stepShipPhysics(
     }
   }
 
-  // SAS angular rate damping
-  const dampFactor = hasManualSteer ? diff.sasKd * 0.45 : diff.sasKd;
+  // Crisp SAS angular rate damping (stops spin promptly when player releases steering keys)
+  const dampFactor = hasManualSteer ? diff.sasKd * 0.55 : diff.sasKd * 1.45;
   angAccel.addScaledVector(omega, -dampFactor);
 
   omega.addScaledVector(angAccel, dt);
-  // Clamp angular velocity for responsive, controllable feel
-  const maxOmega = 2.4;
+  // Calm angular speed ceiling so steering never spins wildly
+  const maxOmega = 1.5;
   if (omega.length() > maxOmega) {
     omega.setLength(maxOmega);
   }
@@ -990,11 +992,28 @@ export function stepShipPhysics(
         )
       : 0;
 
+  // Cruise speed governor prevents uncontrollable warp speeds while preserving full braking/turning thrust
+  const maxCruiseSpeed =
+    difficulty === 'easy'
+      ? 95 + (upgrades.engines - 1) * 18
+      : difficulty === 'normal'
+      ? 130 + (upgrades.engines - 1) * 22
+      : 215 + (upgrades.engines - 1) * 25;
+  const forwardSpeedAlongNose = vel.dot(noseAfter);
+
   const totalForce = new Vector3();
 
   // Main engine thrust (+Y_local)
   if (effectiveMainThrottle > 0 && coreFuel > 0) {
-    const mainThrust = effectiveMainThrottle * fMain;
+    let governorScale = 1.0;
+    if (autoBrakeThrottle <= 0 && forwardSpeedAlongNose > maxCruiseSpeed * 0.85) {
+      governorScale = MathUtils.clamp(
+        (maxCruiseSpeed - forwardSpeedAlongNose) / (maxCruiseSpeed * 0.15),
+        0.05,
+        1.0
+      );
+    }
+    const mainThrust = effectiveMainThrottle * fMain * governorScale;
     totalForce.addScaledVector(noseAfter, mainThrust);
     const burn = (mainThrust / ve) * diff.fuelMult * dt;
     const prevFuel = coreFuel;
@@ -1010,11 +1029,11 @@ export function stepShipPhysics(
     }
   }
 
-  // Nose retro-thrusters (-Y_local, Normal mode)
-  if (retroThrustersActive && coreFuel > 0) {
-    const retroScale = MathUtils.clamp(speed / 2.5, 0.15, 1.0);
-    const retroThrust = 0.6 * fMain * retroScale;
-    totalForce.addScaledVector(noseAfter, -retroThrust);
+  // Directional retro-thrusters (Normal mode): directly opposes velocity vector so player can ALWAYS stop & redirect
+  if (retroThrustersActive && coreFuel > 0 && speed > 0.4) {
+    const retroScale = MathUtils.clamp(speed / 5.0, 0.18, 1.0);
+    const retroThrust = 0.65 * fMain * retroScale;
+    totalForce.addScaledVector(vel, -retroThrust / speed);
     const burn = (retroThrust / ve) * diff.fuelMult * dt;
     const prevFuel = coreFuel;
     coreFuel = Math.max(0, coreFuel - burn);
@@ -1029,12 +1048,16 @@ export function stepShipPhysics(
     }
   }
 
-  // Twin SRB boosters (+Y_local, fixed burn once ignited)
+  // Twin SRB boosters (+Y_local, smooth ignition ramp over first ~2.3s, gentle ~18.8s burn)
   if (ship.boostersAttached && boostersIgnited && boosterFuel > 0) {
-    totalForce.addScaledVector(noseAfter, BOOSTER_THRUST);
+    const burned = BOOSTER_FUEL_MAX - boosterFuel;
+    const ignitionRamp = MathUtils.clamp(0.76 + (burned / 2.0) * 0.24, 0.76, 1.0);
+    totalForce.addScaledVector(noseAfter, BOOSTER_THRUST * ignitionRamp);
     boosterFuel = Math.max(0, boosterFuel - BOOSTER_BURN_RATE * dt);
     if (boosterFuel === 0) {
       boostersIgnited = false;
+      // Ease throttle gently on burnout so ship doesn't surge wildly
+      throttle = Math.min(throttle, 0.25);
       events.push({
         type: 'BOOSTER_BURNOUT',
         message: 'BOOSTERS EMPTY — PRESS [X] TO DROP DEAD WEIGHT (+12t)',
@@ -1070,6 +1093,43 @@ export function stepShipPhysics(
 
   const netAccel = totalForce.divideScalar(Math.max(1.0, totalMass)).add(gravAccel);
   vel.addScaledVector(netAccel, dt);
+
+  // Flight-Computer Lateral Drift Alignment (Easy & Normal):
+  // Prevents getting "stuck" drifting in an old direction when steering toward a new heading
+  const inControlledFlight =
+    !brakingActive &&
+    phase !== 'LANDING_ROCKETS' &&
+    phase !== 'PARACHUTE_DEPLOY' &&
+    (domPlanet === null || altitude > 15);
+  if (inControlledFlight && difficulty !== 'hard') {
+    const isThrusting = effectiveMainThrottle > 0.05 || boostersIgnited;
+    const vFwdMag = vel.dot(noseAfter);
+    const vLat = vel.clone().addScaledVector(noseAfter, -vFwdMag);
+    const latSpeed = vLat.length();
+
+    if (latSpeed > 0.2) {
+      let dampRate = 0;
+      let redirectFraction = 0;
+      if (difficulty === 'easy') {
+        dampRate = isThrusting ? 2.1 : domPlanet === null ? 0.38 : 0.15;
+        redirectFraction = isThrusting && vFwdMag >= -5 ? 0.42 : 0;
+      } else {
+        // Normal mode: natural curved steering when thrusting, subtle drift control in deep space
+        dampRate = isThrusting ? 1.15 : domPlanet === null ? 0.14 : 0;
+        redirectFraction = isThrusting && vFwdMag >= -5 ? 0.28 : 0;
+      }
+
+      if (dampRate > 0) {
+        const keep = Math.exp(-dampRate * dt);
+        const removed = latSpeed * (1 - keep);
+        vel.addScaledVector(vLat, -(1 - keep));
+        if (redirectFraction > 0 && vFwdMag < maxCruiseSpeed) {
+          vel.addScaledVector(noseAfter, removed * redirectFraction);
+        }
+      }
+    }
+  }
+
   pos.addScaledVector(vel, dt);
 
   // Thermal model: dT/dt = k_heat_diff * (Q_aero + Q_solar) + Q_conv - Q_rad

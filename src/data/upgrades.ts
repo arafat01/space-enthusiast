@@ -22,10 +22,10 @@ export const FUEL_STATS = [
 ] as const;
 
 export const ENGINE_STATS = [
-  { tier: 1, thrust: 420, ve: 600, rcsMult: 1.0 },
-  { tier: 2, thrust: 500, ve: 660, rcsMult: 1.25 },
-  { tier: 3, thrust: 590, ve: 720, rcsMult: 1.5 },
-  { tier: 4, thrust: 680, ve: 780, rcsMult: 1.8 },
+  { tier: 1, thrust: 340, ve: 620, rcsMult: 1.0 },
+  { tier: 2, thrust: 410, ve: 680, rcsMult: 1.2 },
+  { tier: 3, thrust: 480, ve: 740, rcsMult: 1.4 },
+  { tier: 4, thrust: 560, ve: 800, rcsMult: 1.65 },
 ] as const;
 
 export const SHIELD_STATS = [

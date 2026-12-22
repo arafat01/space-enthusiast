@@ -182,8 +182,7 @@ export default function App() {
 
       input.throttleUp =
         keys.has('ShiftLeft') ||
-        keys.has('ShiftRight') ||
-        (keys.has('Space') && !inEva && snapBefore.ship.phase !== 'PRELAUNCH');
+        keys.has('ShiftRight');
       input.throttleDown = keys.has('ControlLeft') || keys.has('ControlRight');
       input.throttleOverride = touchThrottleRef.current;
       input.brakeHold = keys.has('KeyB') || uiBrakeHoldRef.current;
@@ -318,6 +317,9 @@ export default function App() {
         case 'Tab':
           e.preventDefault();
           controller.cycleTarget(e.shiftKey ? -1 : 1);
+          break;
+        case 'KeyZ':
+          controller.cutThrottle();
           break;
         case 'KeyE':
           if (snap.ship.landedPlanet !== null) {
@@ -479,6 +481,8 @@ export default function App() {
           onToggleMute={handleToggleMute}
           onToggleTouch={() => setShowTouchControls((v) => !v)}
           onReturnToMenu={() => controllerRef.current!.returnToTitle()}
+          onCutThrottle={() => controllerRef.current!.cutThrottle()}
+          onSetThrottle={(val) => controllerRef.current!.setThrottle(val)}
         />
       )}
 

@@ -57,6 +57,8 @@ export interface FlightHUDProps {
   onToggleMute: () => void;
   onToggleTouch: () => void;
   onReturnToMenu: () => void;
+  onCutThrottle?: () => void;
+  onSetThrottle?: (val: number) => void;
 }
 
 interface ChecklistItem {
@@ -194,6 +196,8 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   onToggleMute,
   onToggleTouch,
   onReturnToMenu,
+  onCutThrottle,
+  onSetThrottle,
 }) => {
   const [checklistCollapsed, setChecklistCollapsed] = useState(false);
 
@@ -210,7 +214,7 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
     ship.maxCoreFuel > 0
       ? Math.round(Math.max(0, Math.min(1, ship.coreFuel / ship.maxCoreFuel)) * 100)
       : 0;
-  const boosterFuelPct = Math.round(Math.max(0, Math.min(1, ship.boosterFuel / 100)) * 100);
+  const boosterFuelPct = Math.round(Math.max(0, Math.min(1, ship.boosterFuel / 16)) * 100);
   const heatRatio =
     ship.maxTemperature > 0 ? Math.max(0, Math.min(1.15, ship.temperature / ship.maxTemperature)) : 0;
   const heatPct = Math.round(Math.min(100, heatRatio * 100));
@@ -571,6 +575,18 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
         )}
       </aside>
 
+      {/* ALWAYS-VISIBLE QUICK CONTROLS STRIP */}
+      {!showTouchControls && (
+        <div className="controls-hint-bar" aria-label="Flight Controls Quick Reference">
+          <span><kbd>W</kbd><kbd>S</kbd> Pitch Up/Down</span>
+          <span><kbd>A</kbd><kbd>D</kbd> Turn Left/Right</span>
+          <span><kbd>Shift</kbd>/<kbd>Ctrl</kbd> Throttle</span>
+          <span><kbd>Z</kbd> Cut 0%</span>
+          <span><kbd>B</kbd> Stop / Brake</span>
+          <span><kbd>C</kbd> Cockpit</span>
+        </div>
+      )}
+
       {/* BOTTOM AVIONICS CONSOLE */}
       <div className="hud-bottom-dock">
         {/* BOTTOM-LEFT INSTRUMENT CLUSTER */}
@@ -578,7 +594,21 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
           {/* Vertical Throttle Column */}
           <div className="throttle-column">
             <span className="inst-micro">THR</span>
-            <div className="throttle-track">
+            <div
+              className="throttle-track is-clickable"
+              role="slider"
+              aria-label="Engine Throttle"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={throttlePct}
+              title="Click to set throttle (Shift/Ctrl or Z to cut)"
+              onClick={(e) => {
+                if (!onSetThrottle) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = 1 - (e.clientY - rect.top) / Math.max(1, rect.height);
+                onSetThrottle(Math.max(0, Math.min(1, ratio)));
+              }}
+            >
               <div
                 className="throttle-fill"
                 style={{ height: `${throttlePct}%` }}
@@ -590,6 +620,16 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
               </div>
             </div>
             <span className="throttle-val mono">{throttlePct}%</span>
+            {onCutThrottle && (
+              <button
+                type="button"
+                className="throttle-cut-btn mono"
+                onClick={onCutThrottle}
+                title="Cut engines to 0% [Z]"
+              >
+                CUT [Z]
+              </button>
+            )}
           </div>
 
           {/* Fuel, Heat & Flight Numbers */}

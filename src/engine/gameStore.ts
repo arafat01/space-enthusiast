@@ -862,13 +862,27 @@ export class GameController {
     }
 
     const origin = this.ship.landedPlanet ?? this.ship.launchOrigin;
+    const originPlanet = PLANETS[origin];
+    const specs = getShipSpecs(this.upgrades);
+    const boostersReady = this.ship.boostersAttached && this.ship.boosterFuel > 0;
+    const shipMass = computeShipMass(this.ship);
+    const padWeight = shipMass * originPlanet.surfaceGravity;
+    // Target a calm, cinematic TWR ~1.16 liftoff so the rocket rises smoothly and controllably
+    const desiredTotalThrust = Math.max(padWeight * 1.18, shipMass * 2.4);
+    const initialBoosterThrust = boostersReady ? 440 * 0.76 : 0;
+    const neededMainThrust = Math.max(0, desiredTotalThrust - initialBoosterThrust);
+    const calmThrottle = Math.min(
+      0.95,
+      Math.max(boostersReady ? 0.28 : 0.35, neededMainThrust / Math.max(1, specs.engines.thrust))
+    );
+
     this.ship = {
       ...this.ship,
-      throttle: 1.0,
+      throttle: calmThrottle,
       phase: 'LAUNCH',
       landedPlanet: null,
       launchOrigin: origin,
-      boostersIgnited: this.ship.boostersAttached && this.ship.boosterFuel > 0,
+      boostersIgnited: boostersReady,
       chuteState:
         this.ship.chuteState === 'OPEN' || this.ship.chuteState === 'DEPLOYING'
           ? 'STOWED'
@@ -881,7 +895,25 @@ export class GameController {
     this.currentLandingFlag = null;
 
     this.emitSound('IGNITION');
-    this.pushAlert('info', 'IGNITION — LIFTOFF!', `Departing ${PLANETS[origin].name}`);
+    this.pushAlert(
+      'info',
+      'IGNITION — LIFTOFF!',
+      'Steer with [W/A/S/D] · [Shift/Ctrl] Throttle · [Z] Cut Engines'
+    );
+    this.notify();
+  }
+
+  cutThrottle(): void {
+    if (this.eva.active || this.failure !== null) return;
+    this.ship = { ...this.ship, throttle: 0 };
+    this.emitSound('UI_CLICK');
+    this.notify();
+  }
+
+  setThrottle(val: number): void {
+    if (this.eva.active || this.failure !== null) return;
+    const clamped = Math.max(0, Math.min(1, val));
+    this.ship = { ...this.ship, throttle: clamped };
     this.notify();
   }
 
