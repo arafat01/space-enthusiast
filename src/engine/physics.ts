@@ -364,7 +364,7 @@ export function triggerBoosterSeparation(
     ship: nextShip,
     event: {
       type: 'BOOSTER_SEP',
-      message: 'Twin SRB boosters jettisoned (-12.0 t)',
+      message: 'Side boosters dropped (-12 t lighter!)',
     },
   };
 }
@@ -443,11 +443,11 @@ export function triggerFairingSeparation(
     event: earlyInAtmo
       ? {
           type: 'FAIRING_EARLY_WARN',
-          message: 'AERO EXPOSURE — SHED FAIRING TOO EARLY! HIGH DRAG & HEAT',
+          message: 'NOSE CONE DROPPED TOO EARLY — HIGH AIR DRAG & SHIP HEAT',
         }
       : {
           type: 'FAIRING_SEP',
-          message: 'Nose fairing jettisoned — Parachute bay armed',
+          message: 'Nose cone dropped — Parachute bay ready',
         },
   };
 }
@@ -470,7 +470,7 @@ export function triggerParachute(
       ship,
       event: {
         type: 'CHUTE_BLOCKED_FAIRING',
-        message: 'CHUTE BLOCKED — SHED NOSE CONE FIRST [F]',
+        message: 'NOSE CONE BLOCKING PARACHUTE — DROP NOSE CONE FIRST [F]',
       },
     };
   }
@@ -481,7 +481,7 @@ export function triggerParachute(
       ship,
       event: {
         type: 'CHUTE_VACUUM',
-        message: 'VACUUM WORLD — PARACHUTE INEFFECTIVE! USE LANDING ROCKETS',
+        message: 'NO AIR ON THIS WORLD — PARACHUTE CANNOT WORK! USE LANDING ENGINES',
       },
     };
   }
@@ -499,7 +499,7 @@ export function triggerParachute(
       },
       event: {
         type: 'CHUTE_SHRED',
-        message: 'CHUTE SHREDDED — EXCESS DYNAMIC PRESSURE',
+        message: 'PARACHUTE RIPPED — MOVING TOO FAST! USE LANDING ENGINES',
       },
     };
   }
@@ -514,8 +514,8 @@ export function triggerParachute(
     event: {
       type: 'CHUTE_OPEN',
       message: armedWait
-        ? 'Parachute armed — auto-waiting for safe dynamic pressure'
-        : 'Parachute deployed — drogue inflating',
+        ? 'Parachute armed — waiting to slow down to safe speed'
+        : 'Parachute opened — slowing descent',
     },
   };
 }
@@ -820,7 +820,7 @@ export function stepShipPhysics(
           chuteInflate = 0;
           events.push({
             type: 'CHUTE_SHRED',
-            message: 'CHUTE SHREDDED — EXCESS DYNAMIC PRESSURE',
+            message: 'PARACHUTE RIPPED — MOVING TOO FAST! USE LANDING ENGINES',
           });
         }
       } else if (chuteState === 'DEPLOYING') {
@@ -918,13 +918,34 @@ export function stepShipPhysics(
 
   // SAS upright assist when not manually steering and not auto-retrograde flipping
   if (!hasManualSteer && !autoOrientWorldDir && domPlanet !== null && difficulty !== 'hard') {
+    const earlyLaunchGuard =
+      altitude < 30 && (phase === 'LAUNCH' || phase === 'GRAVITY_TURN');
     const landingContext =
-      (altitude < 120 && (verticalSpeed < 5 || phase === 'LANDING_ROCKETS' || phase === 'PARACHUTE_DEPLOY')) ||
-      (phase === 'LAUNCH' && altitude < 18);
+      altitude < 120 &&
+      (verticalSpeed < 5 || phase === 'LANDING_ROCKETS' || phase === 'PARACHUTE_DEPLOY');
 
-    if (landingContext) {
+    if (earlyLaunchGuard) {
+      autoOrientWorldDir = up;
+      autoOrientGain = difficulty === 'easy' ? diff.sasKp * 0.95 : diff.sasKp * 0.62;
+    } else if (landingContext) {
       autoOrientWorldDir = up;
       autoOrientGain = difficulty === 'easy' ? diff.sasKp * 0.65 : diff.sasKp * 0.35;
+    }
+  }
+
+  // Launchpad nose-dive guard below 30 m on Easy/Normal so new players never flip straight into the pad
+  if (
+    hasManualSteer &&
+    !autoOrientWorldDir &&
+    domPlanet !== null &&
+    difficulty !== 'hard' &&
+    altitude < 30 &&
+    (phase === 'LAUNCH' || phase === 'GRAVITY_TURN')
+  ) {
+    const maxSafeLaunchTilt = difficulty === 'easy' ? 28 : 38;
+    if (tiltDeg > maxSafeLaunchTilt) {
+      autoOrientWorldDir = up;
+      autoOrientGain = difficulty === 'easy' ? diff.sasKp * 0.95 : diff.sasKp * 0.65;
     }
   }
 
@@ -992,28 +1013,61 @@ export function stepShipPhysics(
         )
       : 0;
 
-  // Cruise speed governor prevents uncontrollable warp speeds while preserving full braking/turning thrust
+  // Cruise speed governor & booster Ascent Speed Limiter prevent runaway acceleration while preserving lift
   const maxCruiseSpeed =
     difficulty === 'easy'
       ? 95 + (upgrades.engines - 1) * 18
       : difficulty === 'normal'
       ? 130 + (upgrades.engines - 1) * 22
       : 215 + (upgrades.engines - 1) * 25;
+  const maxAscentSpeed =
+    difficulty === 'easy' ? 42 : difficulty === 'normal' ? 58 : 110;
+  const boostersActiveNow = ship.boostersAttached && boostersIgnited && boosterFuel > 0;
+  const activeSpeedCap = boostersActiveNow ? maxAscentSpeed : maxCruiseSpeed;
   const forwardSpeedAlongNose = vel.dot(noseAfter);
+
+  const preBurnMass = computeShipMass({
+    coreFuel,
+    boosterFuel,
+    boostersAttached: ship.boostersAttached,
+    fairingAttached: ship.fairingAttached,
+  });
+  const gravCounterAlongNose =
+    Math.max(0, -gravAccel.dot(noseAfter)) * preBurnMass * 1.12;
+
+  let ascentExcessScale = 1.0;
+  if (autoBrakeThrottle <= 0 && forwardSpeedAlongNose > activeSpeedCap * 0.78) {
+    ascentExcessScale = MathUtils.clamp(
+      (activeSpeedCap - forwardSpeedAlongNose) / (activeSpeedCap * 0.22),
+      0.0,
+      1.0
+    );
+  }
 
   const totalForce = new Vector3();
 
+  // Compute raw main and booster thrust along +Y_local
+  const rawMainThrust =
+    effectiveMainThrottle > 0 && coreFuel > 0 ? effectiveMainThrottle * fMain : 0;
+  let rawBoosterThrust = 0;
+  if (boostersActiveNow) {
+    const burned = BOOSTER_FUEL_MAX - boosterFuel;
+    const ignitionRamp = MathUtils.clamp(0.76 + (burned / 2.0) * 0.24, 0.76, 1.0);
+    rawBoosterThrust = BOOSTER_THRUST * ignitionRamp;
+  }
+
+  // Apply smooth speed limiter only to excess thrust above gravity support so tilting 25-35° never drops the rocket
+  const combinedRawThrust = rawMainThrust + rawBoosterThrust;
+  let thrustLimitRatio = 1.0;
+  if (ascentExcessScale < 1.0 && combinedRawThrust > gravCounterAlongNose && combinedRawThrust > 1e-4) {
+    const cappedTotal =
+      gravCounterAlongNose + (combinedRawThrust - gravCounterAlongNose) * ascentExcessScale;
+    thrustLimitRatio = MathUtils.clamp(cappedTotal / combinedRawThrust, 0.05, 1.0);
+  }
+
   // Main engine thrust (+Y_local)
-  if (effectiveMainThrottle > 0 && coreFuel > 0) {
-    let governorScale = 1.0;
-    if (autoBrakeThrottle <= 0 && forwardSpeedAlongNose > maxCruiseSpeed * 0.85) {
-      governorScale = MathUtils.clamp(
-        (maxCruiseSpeed - forwardSpeedAlongNose) / (maxCruiseSpeed * 0.15),
-        0.05,
-        1.0
-      );
-    }
-    const mainThrust = effectiveMainThrottle * fMain * governorScale;
+  if (rawMainThrust > 0) {
+    const mainThrust = rawMainThrust * thrustLimitRatio;
     totalForce.addScaledVector(noseAfter, mainThrust);
     const burn = (mainThrust / ve) * diff.fuelMult * dt;
     const prevFuel = coreFuel;
@@ -1024,7 +1078,7 @@ export function stepShipPhysics(
       retroThrustersActive = false;
       events.push({
         type: 'FUEL_EMPTY',
-        message: 'FUEL DEPLETED — EMERGENCY RCS ONLY',
+        message: 'OUT OF FUEL — EMERGENCY STEERING ONLY',
       });
     }
   }
@@ -1043,24 +1097,22 @@ export function stepShipPhysics(
       retroThrustersActive = false;
       events.push({
         type: 'FUEL_EMPTY',
-        message: 'FUEL DEPLETED — EMERGENCY RCS ONLY',
+        message: 'OUT OF FUEL — EMERGENCY STEERING ONLY',
       });
     }
   }
 
-  // Twin SRB boosters (+Y_local, smooth ignition ramp over first ~2.3s, gentle ~18.8s burn)
-  if (ship.boostersAttached && boostersIgnited && boosterFuel > 0) {
-    const burned = BOOSTER_FUEL_MAX - boosterFuel;
-    const ignitionRamp = MathUtils.clamp(0.76 + (burned / 2.0) * 0.24, 0.76, 1.0);
-    totalForce.addScaledVector(noseAfter, BOOSTER_THRUST * ignitionRamp);
+  // Twin side boosters (+Y_local, smooth ignition ramp & calm ascent speed limiter)
+  if (boostersActiveNow) {
+    totalForce.addScaledVector(noseAfter, rawBoosterThrust * thrustLimitRatio);
     boosterFuel = Math.max(0, boosterFuel - BOOSTER_BURN_RATE * dt);
     if (boosterFuel === 0) {
       boostersIgnited = false;
       // Ease throttle gently on burnout so ship doesn't surge wildly
-      throttle = Math.min(throttle, 0.25);
+      throttle = Math.min(throttle, 0.35);
       events.push({
         type: 'BOOSTER_BURNOUT',
-        message: 'BOOSTERS EMPTY — PRESS [X] TO DROP DEAD WEIGHT (+12t)',
+        message: 'SIDE BOOSTERS EMPTY — PRESS [X] TO DROP DEAD WEIGHT',
       });
     }
   }
@@ -1130,6 +1182,15 @@ export function stepShipPhysics(
     }
   }
 
+  // Smooth ascent speed cap while side boosters are burning so liftoff feels steady & predictable
+  if (boostersActiveNow) {
+    const curSpd = vel.length();
+    if (curSpd > maxAscentSpeed) {
+      const dampedSpd = maxAscentSpeed + (curSpd - maxAscentSpeed) * Math.exp(-3.0 * dt);
+      vel.setLength(dampedSpd);
+    }
+  }
+
   pos.addScaledVector(vel, dt);
 
   // Thermal model: dT/dt = k_heat_diff * (Q_aero + Q_solar) + Q_conv - Q_rad
@@ -1164,7 +1225,7 @@ export function stepShipPhysics(
   if (nextTemp >= 0.8 * tMax && ship.temperature < 0.8 * tMax) {
     events.push({
       type: 'HEAT_WARN',
-      message: 'THERMAL WARNING — APPROACHING HEAT SHIELD LIMIT',
+      message: 'SHIP HEAT WARNING — SLOW DOWN OR UPGRADE HEAT SHIELD',
     });
   }
 

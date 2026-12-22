@@ -95,6 +95,8 @@ export interface GameSnapshot {
   checkpoint: ApproachCheckpoint | null;
   hangarOpen: boolean;
   radarGuideOpen: boolean;
+  walkthroughOpen: boolean;
+  paused: boolean;
   discoveryBanner: DiscoveryBanner | null;
   elapsedTime: number;
   isStrandedInSpace: boolean;
@@ -331,6 +333,8 @@ export class GameController {
   private checkpoint: ApproachCheckpoint | null = null;
   private hangarOpen = false;
   private radarGuideOpen = false;
+  private walkthroughOpen = false;
+  private paused = false;
   private discoveryBanner: DiscoveryBanner | null = null;
 
   private elapsedTime = 0;
@@ -445,6 +449,8 @@ export class GameController {
       checkpoint: this.checkpoint,
       hangarOpen: this.hangarOpen,
       radarGuideOpen: this.radarGuideOpen,
+      walkthroughOpen: this.walkthroughOpen,
+      paused: this.paused,
       discoveryBanner: this.discoveryBanner,
       elapsedTime: this.elapsedTime,
       isStrandedInSpace: this.isStrandedInSpace,
@@ -529,54 +535,54 @@ export class GameController {
       switch (evt.type) {
         case 'IGNITION':
           this.emitSound('IGNITION');
-          this.pushAlert('info', 'LIFTOFF', evt.message);
+          this.pushAlert('info', 'LIFTOFF!', evt.message);
           break;
         case 'BOOSTER_BURNOUT':
-          this.pushAlert('warning', 'BOOSTERS EMPTY — PRESS [X]', 'Drop dead weight (+12t) for +45% Δv.');
+          this.pushAlert('warning', 'SIDE BOOSTERS EMPTY — PRESS [X]', 'Drop empty side boosters to fly much farther.');
           break;
         case 'BOOSTER_SEP':
           this.emitSound('BOOSTER_SEP');
-          this.pushAlert('success', 'BOOSTERS SEPARATED', evt.message);
+          this.pushAlert('success', 'SIDE BOOSTERS DROPPED', evt.message);
           break;
         case 'FAIRING_SEP':
           this.emitSound('FAIRING_SEP');
-          this.pushAlert('success', 'NOSE CONE SHED', evt.message);
+          this.pushAlert('success', 'NOSE CONE DROPPED', evt.message);
           break;
         case 'FAIRING_EARLY_WARN':
           this.emitSound('FAIRING_SEP');
-          this.pushAlert('warning', 'AERO EXPOSURE', evt.message);
+          this.pushAlert('warning', 'HIGH AIR DRAG & SHIP HEAT', evt.message);
           break;
         case 'CHUTE_BLOCKED_FAIRING':
           this.emitSound('CHUTE_WARN');
-          this.pushAlert('danger', 'CHUTE BLOCKED', evt.message);
+          this.pushAlert('danger', 'PARACHUTE BLOCKED', evt.message);
           break;
         case 'CHUTE_VACUUM':
           this.emitSound('CHUTE_WARN');
-          this.pushAlert('danger', 'VACUUM WORLD', evt.message);
+          this.pushAlert('danger', 'NO AIR — PARACHUTE OFF', evt.message);
           break;
         case 'CHUTE_OPEN':
           this.emitSound('CHUTE_OPEN');
-          this.pushAlert('success', 'PARACHUTE DEPLOYED', evt.message);
+          this.pushAlert('success', 'PARACHUTE OPENED', evt.message);
           break;
         case 'CHUTE_SHRED':
           this.emitSound('CHUTE_SHRED');
-          this.pushAlert('danger', 'CHUTE SHREDDED!', evt.message);
+          this.pushAlert('danger', 'PARACHUTE RIPPED!', evt.message);
           break;
         case 'LEGS_TOGGLE':
           this.emitSound('LEGS_TOGGLE');
-          this.pushAlert('info', evt.message ?? 'Landing gear toggled');
+          this.pushAlert('info', evt.message ?? 'Landing legs toggled');
           break;
         case 'HEAT_WARN':
           this.emitSound('HEAT_WARN');
-          this.pushAlert('warning', 'THERMAL CRITICAL', evt.message);
+          this.pushAlert('warning', 'SHIP HEAT WARNING', evt.message);
           break;
         case 'FUEL_EMPTY':
           this.emitSound('CHUTE_WARN');
-          this.pushAlert('danger', 'FUEL DEPLETED', evt.message);
+          this.pushAlert('danger', 'OUT OF FUEL', evt.message);
           break;
         case 'TOUCHDOWN_SAFE':
           this.emitSound('TOUCHDOWN_SAFE');
-          this.pushAlert('success', 'TOUCHDOWN CONFIRMED', evt.message);
+          this.pushAlert('success', 'SAFE LANDING!', evt.message);
           break;
         case 'TOUCHDOWN_BOUNCE':
           this.emitSound('TOUCHDOWN_BOUNCE');
@@ -588,7 +594,7 @@ export class GameController {
           break;
         case 'CRASH':
           this.emitSound('CRASH');
-          this.pushAlert('danger', 'MISSION FAILURE', evt.message);
+          this.pushAlert('danger', 'SHIP DAMAGED', evt.message);
           break;
       }
     }
@@ -601,6 +607,8 @@ export class GameController {
     this.checkpoint = null;
     this.hangarOpen = false;
     this.radarGuideOpen = false;
+    this.walkthroughOpen = false;
+    this.paused = false;
     this.discoveryBanner = null;
     this.eva = emptyEvaState();
     this.crystals = [];
@@ -609,6 +617,7 @@ export class GameController {
     this.strandedTimer = 0;
     this.isStrandedInSpace = false;
     this.lastBrakingZone = 'CRUISE';
+    this.accumulator = 0;
 
     const target = pickDefaultTarget(this.currentLaunchpad);
     this.ship = createInitialShipState(this.currentLaunchpad, this.upgrades, target);
@@ -624,11 +633,20 @@ export class GameController {
     this.notify();
   }
 
+  startGameWithWalkthrough(difficulty: DifficultyId): void {
+    this.startGame(difficulty);
+    this.walkthroughOpen = true;
+    this.notify();
+  }
+
   returnToTitle(): void {
     this.screen = 'TITLE';
     this.hangarOpen = false;
     this.radarGuideOpen = false;
+    this.walkthroughOpen = false;
+    this.paused = false;
     this.failure = null;
+    this.accumulator = 0;
     this.emitSound('UI_CLICK');
     this.notify();
   }
@@ -653,13 +671,21 @@ export class GameController {
     const clampedDt = Math.min(0.1, Math.max(0, dt));
     if (clampedDt === 0) return;
 
-    this.elapsedTime += clampedDt;
-    this.pruneAlerts();
-
-    if (this.screen !== 'PLAYING' || this.failure !== null) {
-      this.notify();
+    // Pause simulation completely whenever menus, walkthrough, radar guide, or hangar are open
+    if (
+      this.screen !== 'PLAYING' ||
+      this.failure !== null ||
+      this.paused ||
+      this.walkthroughOpen ||
+      this.radarGuideOpen ||
+      this.hangarOpen
+    ) {
+      this.accumulator = 0;
       return;
     }
+
+    this.elapsedTime += clampedDt;
+    this.pruneAlerts();
 
     this.accumulator += clampedDt;
     const maxSteps = 6;
@@ -867,13 +893,14 @@ export class GameController {
     const boostersReady = this.ship.boostersAttached && this.ship.boosterFuel > 0;
     const shipMass = computeShipMass(this.ship);
     const padWeight = shipMass * originPlanet.surfaceGravity;
-    // Target a calm, cinematic TWR ~1.16 liftoff so the rocket rises smoothly and controllably
-    const desiredTotalThrust = Math.max(padWeight * 1.18, shipMass * 2.4);
+    // Target a safe, steady TWR ~1.35 liftoff (paired with the smooth ascent speed limiter)
+    // so tilting 25-35° keeps climbing cleanly instead of sinking back toward the ground
+    const desiredTotalThrust = Math.max(padWeight * 1.35, shipMass * 3.5);
     const initialBoosterThrust = boostersReady ? 440 * 0.76 : 0;
     const neededMainThrust = Math.max(0, desiredTotalThrust - initialBoosterThrust);
     const calmThrottle = Math.min(
-      0.95,
-      Math.max(boostersReady ? 0.28 : 0.35, neededMainThrust / Math.max(1, specs.engines.thrust))
+      1.0,
+      Math.max(boostersReady ? 0.35 : 0.45, neededMainThrust / Math.max(1, specs.engines.thrust))
     );
 
     this.ship = {
@@ -890,6 +917,8 @@ export class GameController {
       chuteInflate: 0,
     };
     this.hangarOpen = false;
+    this.walkthroughOpen = false;
+    this.paused = false;
     this.crystals = [];
     this.landedCrystalsPlanet = null;
     this.currentLandingFlag = null;
@@ -1033,8 +1062,9 @@ export class GameController {
     };
     this.hangarOpen = false;
     this.radarGuideOpen = false;
+    this.walkthroughOpen = false;
     this.emitSound('UI_CLICK');
-    this.pushAlert('info', `EVA ACTIVE — ${PLANETS[planetId].name.toUpperCase()}`, 'Mine crystals [Hold E], plant flag, or build Outpost [O].');
+    this.pushAlert('info', `SPACEWALK — ${PLANETS[planetId].name.toUpperCase()}`, 'Mine crystals [Hold E], plant flag, or build Outpost [O].');
     this.notify();
   }
 
@@ -1234,9 +1264,12 @@ export class GameController {
     this.landedCrystalsPlanet = null;
     this.currentLandingFlag = null;
     this.hangarOpen = false;
+    this.walkthroughOpen = false;
+    this.paused = false;
     this.strandedTimer = 0;
     this.isStrandedInSpace = false;
     this.lastBrakingZone = 'CRUISE';
+    this.accumulator = 0;
 
     const lockedTarget =
       this.ship.lockedTarget && this.ship.lockedTarget !== targetPad
@@ -1253,7 +1286,7 @@ export class GameController {
     );
 
     this.emitSound('UI_CLICK');
-    this.pushAlert('info', `READY AT ${PLANETS[targetPad].outpostName.toUpperCase()}`, 'Fuel, boosters & fairing restaged.');
+    this.pushAlert('info', `READY AT ${PLANETS[targetPad].outpostName.toUpperCase()}`, 'Fuel, side boosters & nose cone ready.');
     this.saveProgress();
     this.notify();
   }
@@ -1267,8 +1300,11 @@ export class GameController {
     this.failure = null;
     this.eva = emptyEvaState();
     this.hangarOpen = false;
+    this.walkthroughOpen = false;
+    this.paused = false;
     this.strandedTimer = 0;
     this.isStrandedInSpace = false;
+    this.accumulator = 0;
     this.radar = computeRadarTelemetry(
       this.ship,
       this.upgrades,
@@ -1288,14 +1324,36 @@ export class GameController {
 
   setHangarOpen(v: boolean): void {
     this.hangarOpen = v;
-    if (v) this.radarGuideOpen = false;
+    if (v) {
+      this.radarGuideOpen = false;
+      this.walkthroughOpen = false;
+    }
     this.emitSound('UI_CLICK');
     this.notify();
   }
 
   setRadarGuideOpen(v: boolean): void {
     this.radarGuideOpen = v;
-    if (v) this.hangarOpen = false;
+    if (v) {
+      this.hangarOpen = false;
+      this.walkthroughOpen = false;
+    }
+    this.emitSound('UI_CLICK');
+    this.notify();
+  }
+
+  setWalkthroughOpen(v: boolean): void {
+    this.walkthroughOpen = v;
+    if (v) {
+      this.hangarOpen = false;
+      this.radarGuideOpen = false;
+    }
+    this.emitSound('UI_CLICK');
+    this.notify();
+  }
+
+  setPaused(v: boolean): void {
+    this.paused = v;
     this.emitSound('UI_CLICK');
     this.notify();
   }
@@ -1332,6 +1390,8 @@ export class GameController {
     this.checkpoint = null;
     this.hangarOpen = false;
     this.radarGuideOpen = false;
+    this.walkthroughOpen = false;
+    this.paused = false;
     this.discoveryBanner = null;
     this.eva = emptyEvaState();
     this.crystals = [];

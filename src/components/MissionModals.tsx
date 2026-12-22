@@ -5,6 +5,7 @@ import {
   Compass,
   Flame,
   Gauge,
+  GraduationCap,
   HelpCircle,
   Play,
   RotateCcw,
@@ -34,6 +35,7 @@ export interface TitleOverlayProps {
   hasSavedExpedition?: boolean;
   onSelectDifficulty: (diff: DifficultyId) => void;
   onStartMission: () => void;
+  onStartWalkthrough?: () => void;
   onOpenGuide: () => void;
   onResetProgress?: () => void;
 }
@@ -46,6 +48,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   hasSavedExpedition,
   onSelectDifficulty,
   onStartMission,
+  onStartWalkthrough,
   onOpenGuide,
   onResetProgress,
 }) => {
@@ -103,14 +106,33 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
 
         {/* Actions */}
         <div className="title-cta-row">
-          <button
-            type="button"
-            className="btn-launch-expedition"
-            onClick={onStartMission}
-          >
-            <Play size={18} />
-            <span>{isReturning ? 'CONTINUE EXPEDITION' : 'LAUNCH EXPEDITION'}</span>
-          </button>
+          <div className="title-primary-actions">
+            <button
+              type="button"
+              className="btn-launch-expedition"
+              onClick={onStartMission}
+            >
+              <Play size={18} />
+              <span>{isReturning ? 'CONTINUE MISSION' : 'LAUNCH MISSION'}</span>
+            </button>
+
+            {onStartWalkthrough && (
+              <button
+                type="button"
+                className="btn-title-walkthrough"
+                onClick={onStartWalkthrough}
+              >
+                <GraduationCap size={17} />
+                <span>FLIGHT SCHOOL WALKTHROUGH</span>
+              </button>
+            )}
+          </div>
+
+          {onStartWalkthrough && (
+            <p className="title-walkthrough-note">
+              New to spaceflight? Take the 1-minute visual tour while safely paused!
+            </p>
+          )}
 
           <button
             type="button"

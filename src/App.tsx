@@ -6,6 +6,7 @@ import { HangarModal } from './components/HangarModal';
 import { DiscoveryBanner, FailureModal, TitleOverlay } from './components/MissionModals';
 import { MobileControls } from './components/MobileControls';
 import { RadarGuideModal } from './components/RadarGuideModal';
+import { WalkthroughModal, type SpotlightTarget } from './components/WalkthroughModal';
 import { PLANETS, RESOURCE_META } from './data/planets';
 import {
   createEmptyControlInput,
@@ -51,6 +52,7 @@ export default function App() {
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() =>
     detectTouchDevice()
   );
+  const [spotlightTarget, setSpotlightTarget] = useState<SpotlightTarget>(null);
 
   // Live zero-allocation input refs
   const keysRef = useRef<Set<string>>(new Set());
@@ -264,7 +266,8 @@ export default function App() {
       const snap = controller.getSnapshot();
 
       if (e.code === 'Escape') {
-        if (snap.radarGuideOpen) controller.setRadarGuideOpen(false);
+        if (snap.walkthroughOpen) controller.setWalkthroughOpen(false);
+        else if (snap.radarGuideOpen) controller.setRadarGuideOpen(false);
         else if (snap.hangarOpen) controller.setHangarOpen(false);
         return;
       }
@@ -274,7 +277,12 @@ export default function App() {
         return;
       }
 
-      if (snap.screen !== 'PLAYING' || snap.hangarOpen || snap.radarGuideOpen) {
+      if (
+        snap.screen !== 'PLAYING' ||
+        snap.hangarOpen ||
+        snap.radarGuideOpen ||
+        snap.walkthroughOpen
+      ) {
         return;
       }
 
@@ -443,6 +451,10 @@ export default function App() {
             controllerRef.current!.setDifficulty(d);
           }}
           onStartMission={handleStartMission}
+          onStartWalkthrough={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.startGameWithWalkthrough(snapshot.difficulty);
+          }}
           onOpenGuide={() => {
             soundRef.current?.unlock();
             controllerRef.current!.setRadarGuideOpen(true);
@@ -465,6 +477,8 @@ export default function App() {
           canOpenHangar={canOpenHangar}
           muted={muted}
           showTouchControls={showTouchControls}
+          spotlightTarget={snapshot.walkthroughOpen ? spotlightTarget : null}
+          isPaused={snapshot.paused || snapshot.walkthroughOpen}
           onLaunch={handleLaunch}
           onDropBoosters={() => controllerRef.current!.dropBoosters()}
           onShedFairing={() => controllerRef.current!.shedFairing()}
@@ -478,6 +492,7 @@ export default function App() {
           onCycleTarget={(dir) => controllerRef.current!.cycleTarget(dir)}
           onOpenHangar={() => controllerRef.current!.setHangarOpen(true)}
           onOpenGuide={() => controllerRef.current!.setRadarGuideOpen(true)}
+          onOpenWalkthrough={() => controllerRef.current!.setWalkthroughOpen(true)}
           onToggleMute={handleToggleMute}
           onToggleTouch={() => setShowTouchControls((v) => !v)}
           onReturnToMenu={() => controllerRef.current!.returnToTitle()}
@@ -508,6 +523,7 @@ export default function App() {
         showTouchControls &&
         !snapshot.hangarOpen &&
         !snapshot.radarGuideOpen &&
+        !snapshot.walkthroughOpen &&
         !snapshot.failure && (
           <MobileControls
             mode={snapshot.eva.active ? 'EVA' : 'FLIGHT'}
@@ -534,6 +550,14 @@ export default function App() {
         onBuyUpgrade={handleBuyUpgrade}
         onLaunchFromOutpost={handleLaunchFromOutpost}
         onClose={() => controllerRef.current!.setHangarOpen(false)}
+      />
+
+      {/* Interactive 9-Lesson Visual Flight School Walkthrough */}
+      <WalkthroughModal
+        open={snapshot.walkthroughOpen}
+        difficulty={snapshot.difficulty}
+        onClose={() => controllerRef.current!.setWalkthroughOpen(false)}
+        onSpotlightChange={setSpotlightTarget}
       />
 
       {/* Interactive "How to Read the 3D Radar" Visual Guide */}

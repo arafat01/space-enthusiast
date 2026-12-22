@@ -22,10 +22,10 @@ export const FUEL_STATS = [
 ] as const;
 
 export const ENGINE_STATS = [
-  { tier: 1, thrust: 340, ve: 620, rcsMult: 1.0 },
-  { tier: 2, thrust: 410, ve: 680, rcsMult: 1.2 },
-  { tier: 3, thrust: 480, ve: 740, rcsMult: 1.4 },
-  { tier: 4, thrust: 560, ve: 800, rcsMult: 1.65 },
+  { tier: 1, thrust: 340, ve: 1450, rcsMult: 1.0 },
+  { tier: 2, thrust: 410, ve: 1650, rcsMult: 1.2 },
+  { tier: 3, thrust: 480, ve: 1850, rcsMult: 1.4 },
+  { tier: 4, thrust: 560, ve: 2100, rcsMult: 1.65 },
 ] as const;
 
 export const SHIELD_STATS = [
@@ -53,7 +53,7 @@ export const UPGRADE_CATALOG: UpgradeCategorySpec[] = [
   {
     key: 'fuel',
     title: 'Fuel Tanks',
-    description: 'Increases interplanetary propellant capacity and delta-v range.',
+    description: 'Increases interplanetary fuel capacity and mission range.',
     tiers: [
       { tier: 1, name: 'Standard Alloy Tank', summary: '100 Fuel (12t)', cost: {} },
       { tier: 2, name: 'Composite Cryo Tank', summary: '160 Fuel (18t) — Mars & Venus range', cost: { he3: 10 } },
@@ -64,12 +64,12 @@ export const UPGRADE_CATALOG: UpgradeCategorySpec[] = [
   {
     key: 'engines',
     title: 'Engines & Thrusters',
-    description: 'Boosts main thrust, fuel efficiency, retro-braking power, and RCS agility.',
+    description: 'Boosts main thrust, fuel efficiency, braking power, and steering agility.',
     tiers: [
-      { tier: 1, name: 'Kerolox Mk-I Bell', summary: '420 kN · Ve 600', cost: {} },
-      { tier: 2, name: 'Methalox Gimbal Mk-II', summary: '500 kN · Ve 660 · 1.25× RCS', cost: { he3: 8, feIce: 6 } },
-      { tier: 3, name: 'Aerospike Vector Mk-III', summary: '590 kN · Ve 720 · 1.5× RCS', cost: { feIce: 10, sul: 10, ti: 8 } },
-      { tier: 4, name: 'Fusion-Augmented Torch', summary: '680 kN · Ve 780 · 1.8× RCS', cost: { ti: 16, ch4: 12 } },
+      { tier: 1, name: 'Kerolox Mk-I Bell', summary: '340 kN · Efficiency 1450', cost: {} },
+      { tier: 2, name: 'Methalox Gimbal Mk-II', summary: '410 kN · Efficiency 1650 · 1.2× Steering', cost: { he3: 8, feIce: 6 } },
+      { tier: 3, name: 'Aerospike Vector Mk-III', summary: '480 kN · Efficiency 1850 · 1.4× Steering', cost: { feIce: 10, sul: 10, ti: 8 } },
+      { tier: 4, name: 'Fusion-Augmented Torch', summary: '560 kN · Efficiency 2100 · 1.65× Steering', cost: { ti: 16, ch4: 12 } },
     ],
   },
   {

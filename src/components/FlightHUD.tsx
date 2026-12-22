@@ -10,9 +10,11 @@ import {
   CloudRain,
   Flame,
   Gamepad2,
+  GraduationCap,
   HelpCircle,
   Home,
   Info,
+  Pause,
   Rocket,
   Sparkles,
   Sun,
@@ -33,6 +35,7 @@ import type {
   ShipPhysicsState,
 } from '../types/game';
 import { CockpitRadar, formatDistance } from './CockpitRadar';
+import type { SpotlightTarget } from './WalkthroughModal';
 
 export interface FlightHUDProps {
   ship: ShipPhysicsState;
@@ -43,6 +46,8 @@ export interface FlightHUDProps {
   canOpenHangar: boolean;
   muted: boolean;
   showTouchControls: boolean;
+  spotlightTarget?: SpotlightTarget;
+  isPaused?: boolean;
   onLaunch: () => void;
   onDropBoosters: () => void;
   onShedFairing: () => void;
@@ -54,6 +59,7 @@ export interface FlightHUDProps {
   onCycleTarget: (dir: 1 | -1) => void;
   onOpenHangar: () => void;
   onOpenGuide: () => void;
+  onOpenWalkthrough?: () => void;
   onToggleMute: () => void;
   onToggleTouch: () => void;
   onReturnToMenu: () => void;
@@ -69,11 +75,11 @@ interface ChecklistItem {
 
 const CHECKLIST_STEPS: ChecklistItem[] = [
   { id: 'launch', label: 'Launch', keyHint: 'SPACE' },
-  { id: 'gravity', label: 'Gravity Turn', keyHint: 'WASD' },
-  { id: 'boosters', label: 'Drop Boosters', keyHint: 'X' },
-  { id: 'fairing', label: 'Shed Fairing', keyHint: 'F' },
+  { id: 'gravity', label: 'Steer Up', keyHint: 'WASD' },
+  { id: 'boosters', label: 'Drop Side Boosters', keyHint: 'X' },
+  { id: 'fairing', label: 'Drop Nose Cone', keyHint: 'F' },
   { id: 'cruise', label: 'Radar Cruise', keyHint: 'TAB' },
-  { id: 'brake', label: 'Retro Brake', keyHint: 'B' },
+  { id: 'brake', label: 'Hit Brakes', keyHint: 'B' },
   { id: 'chute', label: 'Parachute', keyHint: 'P' },
   { id: 'touchdown', label: 'Touchdown', keyHint: 'G' },
 ];
@@ -121,39 +127,39 @@ function getActiveStepCue(
       return 'Pitch gently with [W/A/S/D] toward your target diamond & radar cyan dot.';
     case 2:
       return ship.boostersAttached
-        ? 'Side boosters depleted — press [X] to jettison dead weight!'
-        : 'Boosters separated cleanly. Continue ascent.';
+        ? 'Side Boosters empty — press [X] to drop 12t of dead weight!'
+        : 'Side Boosters dropped cleanly. Continue climbing.';
     case 3:
       return ship.fairingAttached
-        ? 'Thin air reached — press [F] to shed nose fairing & unlock parachute.'
-        : 'Fairing jettisoned. Proceed to interplanetary cruise.';
+        ? 'Thin air reached — press [F] to drop Nose Cone & unlock Parachute.'
+        : 'Nose Cone dropped. Proceed to space cruise.';
     case 4:
       return radar.isTargetInFront
-        ? 'Center the Cyan Dot in the radar crosshair and cruise toward target.'
+        ? 'Center the Cyan Dot in the radar crosshair and press [Z] to glide & save fuel.'
         : 'Target is behind you — turn toward the Hollow Amber Rim Arrow!';
     case 5:
       if (difficulty === 'hard') {
-        return 'Flip 180° onto the ⊗ Retrograde icon and throttle up main engines!';
+        return 'Flip 180° onto the ⊗ Retrograde icon and fire main engines to slow down!';
       }
       if (difficulty === 'normal') {
-        return 'Hold [B] for nose retro-thrusters, or flip 180° onto ⊗ & burn!';
+        return 'Hold [B] (Hit Brakes) for reverse thrusters, or flip 180° onto ⊗ & burn!';
       }
-      return 'Hold [B] — autopilot rotates retrograde and fires braking burn!';
+      return 'Hold [B] (Hit Brakes) — autopilot flips around and slows you down!';
     case 6:
       if (targetPlanet && targetPlanet.atmoHeight <= 0) {
-        return `${targetPlanet.name} has NO atmosphere — skip parachute, use rockets!`;
+        return `${targetPlanet.name} has NO air (vacuum) — skip Parachute, slow down with rockets!`;
       }
       return ship.fairingAttached
-        ? 'Shed fairing [F] first before deploying parachute [P]!'
-        : 'Slow below safe speed, then press [P] to pop parachute canopy.';
+        ? 'Drop Nose Cone [F] first before opening Parachute [P]!'
+        : 'Slow below safe speed, then press [P] to open Parachute canopy.';
     case 7:
     default:
       if (ship.landedPlanet) {
-        return 'Touchdown confirmed! Press [E] to exit lander for surface EVA.';
+        return 'Touchdown confirmed! Press [E] for Spacewalk (EVA) to mine crystals & build an Outpost.';
       }
       return ship.legsDeployed
-        ? 'Legs locked! Keep upright (<15°) and cushion descent with short burns.'
-        : 'Press [G] to deploy landing legs, stay upright, and touch down gently!';
+        ? 'Landing Legs locked! Stay upright (<15°) and ease down gently (<8 m/s).'
+        : 'Press [G] to deploy Landing Legs, stay upright, and touch down softly!';
   }
 }
 
@@ -182,6 +188,8 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   canOpenHangar,
   muted,
   showTouchControls,
+  spotlightTarget = null,
+  isPaused = false,
   onLaunch,
   onDropBoosters,
   onShedFairing,
@@ -193,6 +201,7 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   onCycleTarget,
   onOpenHangar,
   onOpenGuide,
+  onOpenWalkthrough,
   onToggleMute,
   onToggleTouch,
   onReturnToMenu,
@@ -238,17 +247,17 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
     chuteStatusClass = 'sw-danger';
     chuteDisabled = true;
   } else if (!hasAtmosphere) {
-    chuteSubLabel = 'NO ATMO';
+    chuteSubLabel = 'NO AIR';
     chuteStatusClass = 'sw-blocked';
   } else if (ship.fairingAttached) {
-    chuteSubLabel = 'FAIRING LOCKED';
+    chuteSubLabel = 'DROP NOSE CONE FIRST';
     chuteStatusClass = 'sw-warn';
   }
 
   // Boosters switch state
   const boostersEmpty = ship.boostersAttached && ship.boosterFuel <= 0.5 && ship.phase !== 'PRELAUNCH';
   const boostersSubLabel = !ship.boostersAttached
-    ? 'JETTISONED'
+    ? 'DROPPED'
     : boostersEmpty
     ? 'EMPTY — DROP!'
     : ship.boostersIgnited
@@ -261,9 +270,9 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
     ship.phase !== 'PRELAUNCH' &&
     (ship.phase === 'FAIRING_SEP' || !hasAtmosphere || ship.altitude > 48);
   const fairingSubLabel = !ship.fairingAttached
-    ? 'SHED'
+    ? 'DROPPED'
     : fairingSuggested
-    ? 'READY TO SHED'
+    ? 'DROP IN SPACE'
     : 'SEALED';
 
   // Safely landed check for EVA button
@@ -383,8 +392,10 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
     brakingBannerClass = 'banner-prepare';
   }
 
+  const hasSpotlight = spotlightTarget !== null;
+
   return (
-    <div className="flight-hud-layer">
+    <div className={`flight-hud-layer ${hasSpotlight ? 'has-walkthrough-spotlight' : ''}`}>
       {/* 3D Sky Target Diamond Overlay */}
       {renderSkyTargetMarker()}
 
@@ -445,12 +456,31 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
         </div>
 
         <div className="hud-top-right">
+          {isPaused && (
+            <span className="hud-paused-badge mono" role="status">
+              <Pause size={12} />
+              PAUSED
+            </span>
+          )}
+          {onOpenWalkthrough && (
+            <button
+              type="button"
+              className="hud-bar-btn btn-flight-school"
+              onClick={onOpenWalkthrough}
+              title="Open Interactive 9-Lesson Visual Flight School (pauses game)"
+            >
+              <GraduationCap size={15} />
+              <span>FLIGHT SCHOOL</span>
+            </button>
+          )}
           {canOpenHangar && (
             <button
               type="button"
-              className="hud-bar-btn btn-hangar-highlight"
+              className={`hud-bar-btn btn-hangar-highlight ${
+                spotlightTarget === 'eva' ? 'is-spotlight' : ''
+              }`}
               onClick={onOpenHangar}
-              title="Open Vehicle Assembly & Outpost Hangar"
+              title="Open Rocket Hangar to upgrade Fuel, Engines, Radar & Heat Shield"
             >
               <Wrench size={14} />
               <span>HANGAR</span>
@@ -460,7 +490,7 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
             type="button"
             className="hud-bar-btn"
             onClick={onToggleCamera}
-            title="Toggle Chase / Cockpit Camera [C]"
+            title="Switch between Chase View and Inside Cockpit View [C]"
           >
             <Camera size={14} />
             <span>{cameraMode === 'COCKPIT' ? 'COCKPIT' : 'CHASE'} [C]</span>
@@ -487,10 +517,10 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
             type="button"
             className="hud-bar-btn btn-guide-cyan"
             onClick={onOpenGuide}
-            title="How to Read the 3D Radar"
+            title="Quick Reference: How to Read the 3D Radar [H]"
           >
             <HelpCircle size={14} />
-            <span>GUIDE</span>
+            <span>RADAR ?</span>
           </button>
           <button
             type="button"
@@ -576,13 +606,18 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
       </aside>
 
       {/* ALWAYS-VISIBLE QUICK CONTROLS STRIP */}
-      {!showTouchControls && (
-        <div className="controls-hint-bar" aria-label="Flight Controls Quick Reference">
-          <span><kbd>W</kbd><kbd>S</kbd> Pitch Up/Down</span>
+      {(!showTouchControls || spotlightTarget === 'steering') && (
+        <div
+          className={`controls-hint-bar ${
+            spotlightTarget === 'steering' ? 'is-spotlight' : ''
+          }`}
+          aria-label="Flight Controls Quick Reference"
+        >
+          <span><kbd>W</kbd><kbd>S</kbd> Nose Up/Down</span>
           <span><kbd>A</kbd><kbd>D</kbd> Turn Left/Right</span>
-          <span><kbd>Shift</kbd>/<kbd>Ctrl</kbd> Throttle</span>
+          <span><kbd>Shift</kbd>/<kbd>Ctrl</kbd> Power</span>
           <span><kbd>Z</kbd> Cut 0%</span>
-          <span><kbd>B</kbd> Stop / Brake</span>
+          <span><kbd>B</kbd> Hit Brakes</span>
           <span><kbd>C</kbd> Cockpit</span>
         </div>
       )}
@@ -591,17 +626,22 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
       <div className="hud-bottom-dock">
         {/* BOTTOM-LEFT INSTRUMENT CLUSTER */}
         <section className="instrument-cluster" aria-label="Flight Telemetry Instruments">
-          {/* Vertical Throttle Column */}
-          <div className="throttle-column">
-            <span className="inst-micro">THR</span>
+          {/* Vertical Engine Power Column */}
+          <div
+            className={`throttle-column ${
+              spotlightTarget === 'throttle' || spotlightTarget === 'launch' ? 'is-spotlight' : ''
+            }`}
+            title="Engine power — hold Shift/Ctrl to adjust, click the bar, or press Z to glide at 0%"
+          >
+            <span className="inst-micro">POWER</span>
             <div
               className="throttle-track is-clickable"
               role="slider"
-              aria-label="Engine Throttle"
+              aria-label="Engine Power"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={throttlePct}
-              title="Click to set throttle (Shift/Ctrl or Z to cut)"
+              title="Click to set engine power (Shift/Ctrl to adjust, or Z to cut to 0%)"
               onClick={(e) => {
                 if (!onSetThrottle) return;
                 const rect = e.currentTarget.getBoundingClientRect();
@@ -647,11 +687,14 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
               </div>
             </div>
 
-            <div className="gauge-row">
+            <div
+              className={`gauge-row ${spotlightTarget === 'boosters' ? 'is-spotlight' : ''}`}
+              title="Side Boosters — strap-on orange rockets that help you escape Earth. Press [X] to drop them once 0%!"
+            >
               <div className="gauge-label-row">
-                <span className="inst-micro">BOOSTERS</span>
+                <span className="inst-micro">SIDE BOOSTERS</span>
                 <span className="mono gauge-num">
-                  {ship.boostersAttached ? `${boosterFuelPct}%` : 'SEP'}
+                  {ship.boostersAttached ? `${boosterFuelPct}%` : 'DROPPED'}
                 </span>
               </div>
               <div className="gauge-track">
@@ -662,10 +705,15 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
               </div>
             </div>
 
-            <div className={`gauge-row ${heatDanger ? 'heat-critical-pulse' : ''}`}>
+            <div
+              className={`gauge-row ${heatDanger ? 'heat-critical-pulse' : ''} ${
+                spotlightTarget === 'heat' ? 'is-spotlight' : ''
+              }`}
+              title="Ship Heat — rises when entering thick air too fast or flying near the Sun. Upgrade Heat Shield in Hangar!"
+            >
               <div className="gauge-label-row">
                 <span className="inst-micro">
-                  <Flame size={11} className="inline-icon" /> HULL HEAT
+                  <Flame size={11} className="inline-icon" /> SHIP HEAT
                 </span>
                 <span className="mono gauge-num">
                   {Math.round(ship.temperature)}K
@@ -682,12 +730,15 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
             </div>
 
             <div className="flight-numbers-grid">
-              <div className="num-cell">
+              <div className="num-cell" title="Altitude above the nearest planet surface">
                 <span className="inst-micro">ALT</span>
                 <span className="num-val mono">{formatDistance(ship.altitude)}</span>
               </div>
-              <div className="num-cell">
-                <span className="inst-micro">V-SPD</span>
+              <div
+                className="num-cell"
+                title="Climb / fall speed (m/s). Keep slower than -8 m/s when touching down!"
+              >
+                <span className="inst-micro">CLIMB</span>
                 <span
                   className={`num-val mono ${
                     ship.verticalSpeed < -15 ? 'text-warn' : ''
@@ -697,11 +748,17 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
                   {ship.verticalSpeed.toFixed(1)}
                 </span>
               </div>
-              <div className="num-cell">
-                <span className="inst-micro">H-SPD</span>
+              <div
+                className="num-cell"
+                title="Sideways drift speed across the ground (m/s). Slow drift before landing."
+              >
+                <span className="inst-micro">DRIFT</span>
                 <span className="num-val mono">{ship.horizontalSpeed.toFixed(1)}</span>
               </div>
-              <div className="num-cell">
+              <div
+                className="num-cell"
+                title="Rocket tilt angle from straight upright (0° = vertical). Land under 16°!"
+              >
                 <span className="inst-micro">TILT</span>
                 <span
                   className={`num-val mono ${
@@ -723,20 +780,34 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
               <span>{brakingBannerText}</span>
             </div>
           )}
-          <CockpitRadar
-            radar={radar}
-            difficulty={difficulty}
-            onOpenGuide={onOpenGuide}
-          />
+          <div
+            className={`radar-spotlight-wrap ${
+              spotlightTarget === 'radar' ? 'is-spotlight' : ''
+            }`}
+          >
+            <CockpitRadar
+              radar={radar}
+              difficulty={difficulty}
+              onOpenGuide={onOpenGuide}
+            />
+          </div>
         </section>
 
         {/* BOTTOM-RIGHT: PRIMARY ACTION + 5 ILLUMINATED TACTILE STAGE SWITCHES */}
-        <section className="stage-switch-bank" aria-label="Rocket Stage Controls">
+        <section
+          className={`stage-switch-bank ${
+            spotlightTarget === 'eva' && !canExitForEva ? 'is-spotlight' : ''
+          }`}
+          aria-label="Rocket Stage Controls"
+        >
           {ship.phase === 'PRELAUNCH' && (
             <button
               type="button"
-              className="primary-stage-cta cta-launch"
+              className={`primary-stage-cta cta-launch ${
+                spotlightTarget === 'launch' ? 'is-spotlight' : ''
+              }`}
               onClick={onLaunch}
+              title="Ignite main engine & orange side boosters for liftoff [SPACE]"
             >
               <Rocket size={18} />
               <span>[SPACE] IGNITE LAUNCH</span>
@@ -746,11 +817,14 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
           {canExitForEva && (
             <button
               type="button"
-              className="primary-stage-cta cta-eva"
+              className={`primary-stage-cta cta-eva ${
+                spotlightTarget === 'eva' ? 'is-spotlight' : ''
+              }`}
               onClick={onEnterEva}
+              title="Step outside as the astronaut [E] to mine crystals, plant your flag & build an Outpost"
             >
               <UserCheck size={18} />
-              <span>[E] EXIT FOR EVA</span>
+              <span>[E] SPACEWALK (EVA)</span>
             </button>
           )}
 
@@ -763,15 +837,16 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
                   : boostersEmpty
                   ? 'sw-pulse-amber'
                   : 'sw-ready'
-              }`}
+              } ${spotlightTarget === 'boosters' ? 'is-spotlight' : ''}`}
               onClick={onDropBoosters}
               disabled={!ship.boostersAttached || ship.phase === 'PRELAUNCH'}
+              title="Drop the two empty orange side rockets [X] once their bar hits 0% so you don't waste fuel"
             >
               <div className="sw-top-row">
                 <span className="sw-led" />
                 <kbd className="sw-kbd">X</kbd>
               </div>
-              <span className="sw-title">DROP BOOSTERS</span>
+              <span className="sw-title">DROP SIDE BOOSTERS</span>
               <span className="sw-sub mono">{boostersSubLabel}</span>
             </button>
 
@@ -783,15 +858,16 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
                   : fairingSuggested
                   ? 'sw-pulse-cyan'
                   : 'sw-ready'
-              }`}
+              } ${spotlightTarget === 'fairing' ? 'is-spotlight' : ''}`}
               onClick={onShedFairing}
               disabled={!ship.fairingAttached || ship.phase === 'PRELAUNCH'}
+              title="Pop off the pointed Nose Cone [F] once in space — required to free your Parachute!"
             >
               <div className="sw-top-row">
                 <span className="sw-led" />
                 <kbd className="sw-kbd">F</kbd>
               </div>
-              <span className="sw-title">SHED FAIRING</span>
+              <span className="sw-title">DROP NOSE CONE</span>
               <span className="sw-sub mono">{fairingSubLabel}</span>
             </button>
 
@@ -803,7 +879,7 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
                   : radar.zone === 'BRAKE_NOW' || radar.zone === 'OVERSHOOT'
                   ? 'sw-pulse-amber'
                   : 'sw-ready'
-              }`}
+              } ${spotlightTarget === 'brake' ? 'is-spotlight' : ''}`}
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId);
                 onToggleBrake(true);
@@ -812,22 +888,26 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
               onPointerCancel={() => onToggleBrake(false)}
               onLostPointerCapture={() => onToggleBrake(false)}
               disabled={ship.phase === 'PRELAUNCH'}
+              title="Hold [B] to fire reverse braking thrusters when the outer radar ring turns Amber or Orange"
             >
               <div className="sw-top-row">
                 <span className="sw-led" />
                 <kbd className="sw-kbd">B</kbd>
               </div>
-              <span className="sw-title">HOLD BRAKE</span>
+              <span className="sw-title">HIT BRAKES</span>
               <span className="sw-sub mono">
-                {ship.brakingActive ? 'FIRING' : 'RETRO'}
+                {ship.brakingActive ? 'BRAKING' : 'HOLD TO SLOW'}
               </span>
             </button>
 
             <button
               type="button"
-              className={`tactile-switch ${chuteStatusClass}`}
+              className={`tactile-switch ${chuteStatusClass} ${
+                spotlightTarget === 'chute' ? 'is-spotlight' : ''
+              }`}
               onClick={onDeployParachute}
               disabled={chuteDisabled || ship.phase === 'PRELAUNCH'}
+              title="Open striped Parachute [P] in planets with air (does not work on airless Moon or Mercury!)"
             >
               <div className="sw-top-row">
                 <span className="sw-led" />
@@ -841,8 +921,9 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
               type="button"
               className={`tactile-switch sw-span-2 ${
                 ship.legsDeployed ? 'sw-active-mint' : 'sw-ready'
-              }`}
+              } ${spotlightTarget === 'chute' ? 'is-spotlight' : ''}`}
               onClick={onToggleLegs}
+              title="Extend shock-absorbing Landing Legs [G] before touching down on any planet"
             >
               <div className="sw-top-row">
                 <span className="sw-led" />
