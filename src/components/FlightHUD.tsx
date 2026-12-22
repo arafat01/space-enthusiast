@@ -267,9 +267,8 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
     ? t('sw.dropInSpace')
     : t('sw.sealed');
 
-  // Safely landed check for EVA button
-  const canExitForEva =
-    ship.landedPlanet !== null && ship.phase !== 'PRELAUNCH' && ship.phase !== 'FAILURE';
+  // Safely landed check for EVA button (available on any landed surface)
+  const canExitForEva = ship.landedPlanet !== null && ship.phase !== 'FAILURE';
 
   // 3D Sky Target Diamond Overlay coordinates & edge clamping
   const renderSkyTargetMarker = () => {

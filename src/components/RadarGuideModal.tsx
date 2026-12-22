@@ -7,7 +7,6 @@ export interface RadarGuideModalProps {
   open: boolean;
   difficulty: DifficultyId;
   onClose: () => void;
-  onOpenVideoTutorial?: () => void;
 }
 
 const STEP_META = [
@@ -25,7 +24,6 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
   open,
   difficulty,
   onClose,
-  onOpenVideoTutorial,
 }) => {
   const { t, difficultyLabel } = useI18n();
 
@@ -254,15 +252,6 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
         </div>
 
         <div className="modal-footer">
-          {onOpenVideoTutorial && (
-            <button
-              type="button"
-              className="btn-guide-video"
-              onClick={onOpenVideoTutorial}
-            >
-              {t('guide.watchVideoBtn')}
-            </button>
-          )}
           <button type="button" className="btn-primary-orange" onClick={onClose}>
             {t('guide.closeBtn')}
           </button>

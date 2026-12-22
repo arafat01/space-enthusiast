@@ -29,6 +29,7 @@ import {
   computeShipMass,
   createInitialShipState,
   FIXED_DT,
+  SHIP_HALF_HEIGHT,
   stepShipPhysics,
   toggleLandingLegs,
   triggerBoosterSeparation,
@@ -641,6 +642,79 @@ export class GameController {
     this.notify();
   }
 
+  startPracticeMoonLanding(difficulty?: DifficultyId): void {
+    const activeDiff = difficulty ?? this.difficulty;
+    this.difficulty = activeDiff;
+    this.screen = 'PLAYING';
+    this.failure = null;
+    this.hangarOpen = false;
+    this.radarGuideOpen = false;
+    this.walkthroughOpen = false;
+    this.paused = false;
+    this.discoveryBanner = null;
+    this.eva = emptyEvaState();
+    this.crystals = [];
+    this.landedCrystalsPlanet = null;
+    this.currentLandingFlag = null;
+    this.strandedTimer = 0;
+    this.isStrandedInSpace = false;
+    this.lastBrakingZone = 'APPROACH_SAFE';
+    this.cameraMode = 'CHASE';
+    this.accumulator = 0;
+
+    const moon = PLANETS.moon;
+    const base = createInitialShipState('earth', this.upgrades, 'moon');
+    const alt = 135;
+    const practiceShip: ShipPhysicsState = {
+      ...base,
+      position: {
+        x: moon.position.x + 12,
+        y: moon.position.y + moon.radius + SHIP_HALF_HEIGHT + alt,
+        z: moon.position.z - 8,
+      },
+      velocity: { x: -2.2, y: -12.0, z: 1.4 },
+      quaternion: [0, 0, 0, 1],
+      angularVelocity: { x: 0, y: 0, z: 0 },
+      boostersAttached: false,
+      boostersIgnited: false,
+      boosterFuel: 0,
+      fairingAttached: false,
+      legsDeployed: true,
+      throttle: 0,
+      altitude: alt,
+      verticalSpeed: -12.0,
+      horizontalSpeed: Math.hypot(-2.2, 1.4),
+      speed: Math.hypot(-2.2, -12.0, 1.4),
+      phase: 'LANDING_ROCKETS',
+      dominantPlanet: 'moon',
+      landedPlanet: null,
+      lockedTarget: 'moon',
+      launchOrigin: 'earth',
+      detachedParts: [],
+    };
+    practiceShip.totalMass = computeShipMass(practiceShip);
+
+    this.ship = practiceShip;
+    this.applyDifficultySpecToShip();
+    this.radar = computeRadarTelemetry(
+      this.ship,
+      this.upgrades,
+      this.difficulty,
+      'moon'
+    );
+    this.checkpoint = DIFFICULTIES[activeDiff].checkpointEnabled
+      ? { planetId: 'moon', ship: cloneShipState(this.ship) }
+      : null;
+
+    this.emitSound('UI_CLICK');
+    this.pushAlert(
+      'info',
+      'MOON LANDING PRACTICE',
+      'Hold [B] for upright landing brake, or feather [Shift]/[Ctrl] for soft touchdown!'
+    );
+    this.notify();
+  }
+
   returnToTitle(): void {
     this.screen = 'TITLE';
     this.hangarOpen = false;
@@ -1038,10 +1112,15 @@ export class GameController {
     this.notify();
   }
 
+  private lastEvaToggleAt = 0;
+
   enterEva(): void {
+    const now = Date.now();
+    if (now - this.lastEvaToggleAt < 450) return;
     if (this.eva.active || this.failure !== null || !this.ship.landedPlanet) {
       return;
     }
+    this.lastEvaToggleAt = now;
     const planetId = this.ship.landedPlanet;
 
     if (this.landedCrystalsPlanet !== planetId) {
@@ -1071,12 +1150,15 @@ export class GameController {
   }
 
   boardShip(): void {
+    const now = Date.now();
+    if (now - this.lastEvaToggleAt < 450) return;
     if (!this.eva.active) return;
     if (!this.eva.nearShip) {
       this.pushAlert('warning', 'TOO FAR FROM LANDER', 'Move within 7 m of your spacecraft to board.');
       this.notify();
       return;
     }
+    this.lastEvaToggleAt = now;
 
     const planetId = this.eva.planetId ?? this.ship.landedPlanet;
     this.eva = {

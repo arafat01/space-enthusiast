@@ -1,13 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
   ChevronLeft,
   ChevronRight,
   Clock,
-  Film,
   GraduationCap,
   HelpCircle,
+  Moon,
   Play,
   Sparkles,
   Wrench,
@@ -29,23 +29,13 @@ export type SpotlightTarget =
   | 'eva'
   | null;
 
-export type WalkthroughTab = 'guide' | 'video';
-
 export interface WalkthroughModalProps {
   open: boolean;
   difficulty: DifficultyId;
-  initialTab?: WalkthroughTab;
   onClose: () => void;
   onSpotlightChange: (target: SpotlightTarget) => void;
+  onPracticeLanding?: () => void;
 }
-
-const VIDEO_CHAPTERS = [
-  { id: 'ch1', time: 0, timeLabel: '0:00', labelKey: 'wt.ch1' },
-  { id: 'ch2', time: 16, timeLabel: '0:16', labelKey: 'wt.ch2' },
-  { id: 'ch3', time: 36, timeLabel: '0:36', labelKey: 'wt.ch3' },
-  { id: 'ch4', time: 54, timeLabel: '0:54', labelKey: 'wt.ch4' },
-  { id: 'ch5', time: 74, timeLabel: '1:14', labelKey: 'wt.ch5' },
-] as const;
 
 interface WalkthroughLesson {
   id: string;
@@ -641,34 +631,23 @@ function renderLessonIllustration(lessonId: string, lang: Lang) {
 export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({
   open,
   difficulty,
-  initialTab = 'guide',
   onClose,
   onSpotlightChange,
+  onPracticeLanding,
 }) => {
   const { lang, t } = useI18n();
-  const [activeTab, setActiveTab] = useState<WalkthroughTab>(initialTab);
   const [lessonIndex, setLessonIndex] = useState(0);
-  const [activeChapterId, setActiveChapterId] = useState<string>('ch1');
-  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const lessons = buildLessons(difficulty, lang);
   const currentLesson = lessons[lessonIndex] ?? lessons[0];
 
-  // Sync tab when modal opens with a requested initialTab
   useEffect(() => {
     if (open) {
-      setActiveTab(initialTab);
-    }
-  }, [open, initialTab]);
-
-  // Only spotlight HUD controls while viewing the 9-step guide tab
-  useEffect(() => {
-    if (open && activeTab === 'guide') {
       onSpotlightChange(currentLesson.spotlight);
     } else {
       onSpotlightChange(null);
     }
-  }, [open, activeTab, currentLesson.spotlight, onSpotlightChange]);
+  }, [open, currentLesson.spotlight, onSpotlightChange]);
 
   useEffect(() => {
     return () => {
@@ -676,71 +655,35 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({
     };
   }, [onSpotlightChange]);
 
-  // Synchronize WebVTT subtitle tracks with active language whenever lang toggles
-  useEffect(() => {
-    if (!open || activeTab !== 'video') return;
-    const video = videoRef.current;
-    if (!video) return;
-
-    const applyTrackMode = () => {
-      const tracks = video.textTracks;
-      for (let i = 0; i < tracks.length; i++) {
-        const track = tracks[i];
-        track.mode = track.language === lang ? 'showing' : 'hidden';
-      }
-    };
-
-    applyTrackMode();
-    video.addEventListener('loadedmetadata', applyTrackMode);
-    return () => {
-      video.removeEventListener('loadedmetadata', applyTrackMode);
-    };
-  }, [open, activeTab, lang]);
-
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
-      } else if (activeTab === 'guide' && e.key === 'ArrowRight') {
+      } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         setLessonIndex((idx) => Math.min(lessons.length - 1, idx + 1));
-      } else if (activeTab === 'guide' && e.key === 'ArrowLeft') {
+      } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         setLessonIndex((idx) => Math.max(0, idx - 1));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, activeTab, lessons.length, onClose]);
+  }, [open, lessons.length, onClose]);
 
   if (!open) return null;
 
   const isFirst = lessonIndex === 0;
   const isLast = lessonIndex === lessons.length - 1;
 
-  const handleJumpChapter = (chapterId: string, seconds: number) => {
-    setActiveChapterId(chapterId);
-    const video = videoRef.current;
-    if (!video) return;
-    try {
-      video.currentTime = seconds;
-      const playPromise = video.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {});
-      }
-    } catch {
-      // Ignore seek errors before metadata is loaded
-    }
-  };
-
   return (
     <>
       <div className="walkthrough-scrim" aria-hidden="true" />
 
       <div
-        className={`walkthrough-overlay ${activeTab === 'video' ? 'is-video-mode' : ''}`}
+        className="walkthrough-overlay"
         role="dialog"
         aria-modal="false"
         aria-labelledby="walkthrough-lesson-title"
@@ -750,20 +693,11 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({
           <div className="wt-header">
             <div className="wt-header-left">
               <span className="wt-kicker mono">
-                {activeTab === 'video' ? (
-                  <>
-                    <Film size={13} />
-                    {t('wt.videoKicker')}
-                  </>
-                ) : (
-                  <>
-                    <GraduationCap size={13} />
-                    {t('wt.kicker', { n: lessonIndex + 1, total: lessons.length })}
-                  </>
-                )}
+                <GraduationCap size={13} />
+                {t('wt.kicker', { n: lessonIndex + 1, total: lessons.length })}
               </span>
               <h2 id="walkthrough-lesson-title" className="wt-title">
-                {activeTab === 'video' ? t('wt.videoTitle') : currentLesson.title}
+                {currentLesson.title}
               </h2>
             </div>
             <button
@@ -777,209 +711,112 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({
             </button>
           </div>
 
-          {/* Sleek Mode Switcher: 9-Step Visual Guide | Video Tutorial (1:30) */}
-          <div className="wt-mode-switcher" role="tablist" aria-label="Walkthrough Mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'guide'}
-              className={`wt-mode-btn ${activeTab === 'guide' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('guide')}
-            >
-              <GraduationCap size={14} />
-              <span>{t('wt.tabGuide')}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'video'}
-              className={`wt-mode-btn ${activeTab === 'video' ? 'is-active' : ''}`}
-              onClick={() => setActiveTab('video')}
-            >
-              <Film size={14} />
-              <span>{t('wt.tabVideo')}</span>
-            </button>
+          <div className="wt-step-tabs" role="tablist" aria-label="Flight School Topics">
+            {lessons.map((lesson, idx) => (
+              <button
+                key={lesson.id}
+                type="button"
+                role="tab"
+                aria-selected={idx === lessonIndex}
+                className={`wt-step-tab ${idx === lessonIndex ? 'is-active' : ''} ${
+                  idx < lessonIndex ? 'is-visited' : ''
+                }`}
+                onClick={() => setLessonIndex(idx)}
+              >
+                <span className="wt-tab-num mono">{idx + 1}</span>
+                <span className="wt-tab-label">{lesson.shortTitle}</span>
+              </button>
+            ))}
           </div>
 
-          {activeTab === 'guide' ? (
-            <>
-              <div className="wt-step-tabs" role="tablist" aria-label="Flight School Topics">
-                {lessons.map((lesson, idx) => (
-                  <button
-                    key={lesson.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={idx === lessonIndex}
-                    className={`wt-step-tab ${idx === lessonIndex ? 'is-active' : ''} ${
-                      idx < lessonIndex ? 'is-visited' : ''
-                    }`}
-                    onClick={() => setLessonIndex(idx)}
-                  >
-                    <span className="wt-tab-num mono">{idx + 1}</span>
-                    <span className="wt-tab-label">{lesson.shortTitle}</span>
-                  </button>
-                ))}
-              </div>
+          <div className="wt-body">
+            <div className="wt-spotlight-callout">
+              <Sparkles size={13} className="wt-spotlight-icon" />
+              <span>{currentLesson.spotlightHint}</span>
+            </div>
 
-              <div className="wt-body">
-                <div className="wt-spotlight-callout">
-                  <Sparkles size={13} className="wt-spotlight-icon" />
-                  <span>{currentLesson.spotlightHint}</span>
-                </div>
+            <div className="wt-visual-stage">
+              {renderLessonIllustration(currentLesson.id, lang)}
+            </div>
 
-                <div className="wt-visual-stage">
-                  {renderLessonIllustration(currentLesson.id, lang)}
-                </div>
-
-                <div className="wt-blocks-grid">
-                  <div className="wt-mini-block">
-                    <span className="wt-block-kicker kicker-cyan">
-                      <HelpCircle size={12} /> {t('wt.whatItIs')}
-                    </span>
-                    <p>{currentLesson.whatItIs}</p>
-                  </div>
-
-                  <div className="wt-mini-block">
-                    <span className="wt-block-kicker kicker-mint">
-                      <Wrench size={12} /> {t('wt.howItWorks')}
-                    </span>
-                    <p>{currentLesson.howItWorks}</p>
-                  </div>
-
-                  <div className="wt-mini-block wt-block-full">
-                    <span className="wt-block-kicker kicker-orange">
-                      <Clock size={12} /> {t('wt.whenImportant')}
-                    </span>
-                    <p>{currentLesson.whenImportant}</p>
-                  </div>
-
-                  <div className="wt-keep-in-mind wt-block-full">
-                    <span className="wt-keep-kicker">
-                      <AlertTriangle size={13} /> {t('wt.keepInMind')}
-                    </span>
-                    <p>{currentLesson.keepInMind}</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="wt-footer">
-                <button
-                  type="button"
-                  className="wt-nav-btn"
-                  disabled={isFirst}
-                  onClick={() => setLessonIndex((i) => Math.max(0, i - 1))}
-                >
-                  <ChevronLeft size={15} />
-                  <span>{t('wt.back')}</span>
-                </button>
-
-                <span className="wt-footer-hint mono">
-                  <BookOpen size={12} /> {t('wt.pausedHint')}
+            <div className="wt-blocks-grid">
+              <div className="wt-mini-block">
+                <span className="wt-block-kicker kicker-cyan">
+                  <HelpCircle size={12} /> {t('wt.whatItIs')}
                 </span>
-
-                {isLast ? (
-                  <button
-                    type="button"
-                    className="wt-finish-btn"
-                    onClick={onClose}
-                  >
-                    <Play size={14} />
-                    <span>{t('wt.readyToFly')}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="wt-next-btn"
-                    onClick={() => setLessonIndex((i) => Math.min(lessons.length - 1, i + 1))}
-                  >
-                    <span>{t('wt.next')}</span>
-                    <ChevronRight size={15} />
-                  </button>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="wt-body wt-video-body">
-                <div className="wt-video-frame">
-                  <video
-                    ref={videoRef}
-                    controls
-                    preload="none"
-                    playsInline
-                    className="walkthrough-video"
-                    src="./media/launch-tutorial.mp4"
-                    onTimeUpdate={(e) => {
-                      const cur = e.currentTarget.currentTime;
-                      let matched: string = VIDEO_CHAPTERS[0].id;
-                      for (const ch of VIDEO_CHAPTERS) {
-                        if (cur >= ch.time - 0.5) matched = ch.id;
-                      }
-                      setActiveChapterId(matched);
-                    }}
-                  >
-                    <track
-                      kind="subtitles"
-                      src="./media/tutorial-en.vtt"
-                      srcLang="en"
-                      label="English"
-                      default={lang === 'en'}
-                    />
-                    <track
-                      kind="subtitles"
-                      src="./media/tutorial-ru.vtt"
-                      srcLang="ru"
-                      label="Русский"
-                      default={lang === 'ru'}
-                    />
-                  </video>
-                </div>
-
-                <p className="wt-video-sub-hint">{t('wt.videoSubHint')}</p>
-
-                <div className="wt-chapters-list" role="list" aria-label="Video Chapters">
-                  {VIDEO_CHAPTERS.map((ch) => (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      className={`wt-chapter-btn ${
-                        activeChapterId === ch.id ? 'is-active' : ''
-                      }`}
-                      onClick={() => handleJumpChapter(ch.id, ch.time)}
-                    >
-                      <span className="wt-chapter-time mono">{ch.timeLabel}</span>
-                      <span className="wt-chapter-title">{t(ch.labelKey)}</span>
-                      <Play size={12} className="wt-chapter-play" />
-                    </button>
-                  ))}
-                </div>
+                <p>{currentLesson.whatItIs}</p>
               </div>
 
-              <div className="wt-footer">
-                <button
-                  type="button"
-                  className="wt-nav-btn"
-                  onClick={() => setActiveTab('guide')}
-                >
-                  <GraduationCap size={14} />
-                  <span>{t('wt.tabGuide')}</span>
-                </button>
-
-                <span className="wt-footer-hint mono">
-                  <BookOpen size={12} /> {t('wt.pausedHint')}
+              <div className="wt-mini-block">
+                <span className="wt-block-kicker kicker-mint">
+                  <Wrench size={12} /> {t('wt.howItWorks')}
                 </span>
-
-                <button
-                  type="button"
-                  className="wt-finish-btn"
-                  onClick={onClose}
-                >
-                  <Play size={14} />
-                  <span>{t('wt.readyToFly')}</span>
-                </button>
+                <p>{currentLesson.howItWorks}</p>
               </div>
-            </>
-          )}
+
+              <div className="wt-mini-block wt-block-full">
+                <span className="wt-block-kicker kicker-orange">
+                  <Clock size={12} /> {t('wt.whenImportant')}
+                </span>
+                <p>{currentLesson.whenImportant}</p>
+              </div>
+
+              <div className="wt-keep-in-mind wt-block-full">
+                <span className="wt-keep-kicker">
+                  <AlertTriangle size={13} /> {t('wt.keepInMind')}
+                </span>
+                <p>{currentLesson.keepInMind}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="wt-footer">
+            <button
+              type="button"
+              className="wt-nav-btn"
+              disabled={isFirst}
+              onClick={() => setLessonIndex((i) => Math.max(0, i - 1))}
+            >
+              <ChevronLeft size={15} />
+              <span>{t('wt.back')}</span>
+            </button>
+
+            {onPracticeLanding ? (
+              <button
+                type="button"
+                className="wt-practice-btn"
+                onClick={onPracticeLanding}
+                title={t('wt.practiceLandingTitle')}
+              >
+                <Moon size={13} />
+                <span>{t('wt.practiceLanding')}</span>
+              </button>
+            ) : (
+              <span className="wt-footer-hint mono">
+                <BookOpen size={12} /> {t('wt.pausedHint')}
+              </span>
+            )}
+
+            {isLast ? (
+              <button
+                type="button"
+                className="wt-finish-btn"
+                onClick={onClose}
+              >
+                <Play size={14} />
+                <span>{t('wt.readyToFly')}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="wt-next-btn"
+                onClick={() => setLessonIndex((i) => Math.min(lessons.length - 1, i + 1))}
+              >
+                <span>{t('wt.next')}</span>
+                <ChevronRight size={15} />
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </>

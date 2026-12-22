@@ -6,11 +6,7 @@ import { HangarModal } from './components/HangarModal';
 import { DiscoveryBanner, FailureModal, TitleOverlay } from './components/MissionModals';
 import { MobileControls } from './components/MobileControls';
 import { RadarGuideModal } from './components/RadarGuideModal';
-import {
-  WalkthroughModal,
-  type SpotlightTarget,
-  type WalkthroughTab,
-} from './components/WalkthroughModal';
+import { WalkthroughModal, type SpotlightTarget } from './components/WalkthroughModal';
 import { PLANETS, RESOURCE_META } from './data/planets';
 import {
   createEmptyControlInput,
@@ -64,7 +60,6 @@ export default function App() {
     detectTouchDevice()
   );
   const [spotlightTarget, setSpotlightTarget] = useState<SpotlightTarget>(null);
-  const [walkthroughTab, setWalkthroughTab] = useState<WalkthroughTab>('guide');
 
   // Live zero-allocation input refs
   const keysRef = useRef<Set<string>>(new Set());
@@ -478,8 +473,11 @@ export default function App() {
           onStartMission={handleStartMission}
           onStartWalkthrough={() => {
             soundRef.current?.unlock();
-            setWalkthroughTab('guide');
             controllerRef.current!.startGameWithWalkthrough(snapshot.difficulty);
+          }}
+          onPracticeLanding={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.startPracticeMoonLanding(snapshot.difficulty);
           }}
           onOpenGuide={() => {
             soundRef.current?.unlock();
@@ -520,10 +518,7 @@ export default function App() {
           onSelectTarget={(planetId) => controllerRef.current!.setTarget(planetId)}
           onOpenHangar={() => controllerRef.current!.setHangarOpen(true)}
           onOpenGuide={() => controllerRef.current!.setRadarGuideOpen(true)}
-          onOpenWalkthrough={() => {
-            setWalkthroughTab('guide');
-            controllerRef.current!.setWalkthroughOpen(true);
-          }}
+          onOpenWalkthrough={() => controllerRef.current!.setWalkthroughOpen(true)}
           onToggleMute={handleToggleMute}
           onToggleTouch={() => setShowTouchControls((v) => !v)}
           onReturnToMenu={() => controllerRef.current!.returnToTitle()}
@@ -583,11 +578,13 @@ export default function App() {
         onClose={() => controllerRef.current!.setHangarOpen(false)}
       />
 
-      {/* Interactive 9-Lesson Visual Flight School & Video Tutorial Modal */}
+      {/* Interactive 9-Lesson Visual Flight School Walkthrough */}
       <WalkthroughModal
         open={snapshot.walkthroughOpen}
         difficulty={snapshot.difficulty}
-        initialTab={walkthroughTab}
+        onPracticeLanding={() =>
+          controllerRef.current!.startPracticeMoonLanding(snapshot.difficulty)
+        }
         onClose={() => controllerRef.current!.setWalkthroughOpen(false)}
         onSpotlightChange={setSpotlightTarget}
       />
@@ -596,15 +593,6 @@ export default function App() {
       <RadarGuideModal
         open={snapshot.radarGuideOpen}
         difficulty={snapshot.difficulty}
-        onOpenVideoTutorial={() => {
-          controllerRef.current!.setRadarGuideOpen(false);
-          setWalkthroughTab('video');
-          if (snapshot.screen === 'TITLE') {
-            controllerRef.current!.startGameWithWalkthrough(snapshot.difficulty);
-          } else {
-            controllerRef.current!.setWalkthroughOpen(true);
-          }
-        }}
         onClose={() => controllerRef.current!.setRadarGuideOpen(false)}
       />
 

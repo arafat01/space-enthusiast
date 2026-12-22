@@ -3944,157 +3944,91 @@ kbd {
   font-weight: 600;
 }
 
-/* Walkthrough Mode Switcher (9-Step Visual Guide | Video Tutorial 1:30) */
-.wt-mode-switcher {
+/* Practice Moon Landing Buttons (Title Screen & Walkthrough Footer) */
+.title-secondary-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 7px 12px;
-  background: rgba(9, 14, 28, 0.85);
-  border-bottom: 1px solid var(--border-metal);
+  gap: 8px;
 }
 
-.wt-mode-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: rgba(30, 41, 66, 0.52);
-  border: 1px solid rgba(154, 179, 214, 0.22);
-  font-family: var(--font-display);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-  transition: background 0.14s, border-color 0.14s, color 0.14s, box-shadow 0.14s;
+.title-secondary-actions > .btn-title-walkthrough,
+.title-secondary-actions > .btn-practice-landing {
+  font-size: 12px;
+  padding: 10px 10px;
 }
 
-.wt-mode-btn:hover {
-  color: var(--text-ceramic);
-  border-color: var(--border-bright);
+.title-secondary-actions > :only-child {
+  grid-column: span 2;
 }
 
-.wt-mode-btn.is-active {
-  background: linear-gradient(135deg, rgba(28, 86, 114, 0.9), rgba(20, 56, 92, 0.94));
-  border-color: var(--accent-cyan);
-  color: #fff;
-  box-shadow: 0 0 14px rgba(44, 230, 255, 0.3);
-}
-
-/* Video Tutorial View */
-.walkthrough-overlay.is-video-mode {
-  width: min(94vw, 660px);
-  max-height: calc(100vh - 110px);
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
-}
-
-.wt-video-body {
-  gap: 10px;
-}
-
-.wt-video-frame {
-  width: 100%;
-  border-radius: 10px;
-  overflow: hidden;
-  background: #050812;
-  border: 1px solid rgba(44, 230, 255, 0.38);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
-}
-
-.walkthrough-video {
-  display: block;
-  width: 100%;
-  max-height: 330px;
-  aspect-ratio: 16 / 9;
-  background: #050812;
-  outline: none;
-}
-
-.wt-video-sub-hint {
-  margin: 0;
-  font-size: 11px;
-  color: var(--text-muted);
-  line-height: 1.4;
-}
-
-.wt-chapters-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
-  gap: 6px;
-}
-
-.wt-chapter-btn {
+.btn-practice-landing {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: rgba(15, 24, 44, 0.82);
-  border: 1px solid rgba(154, 179, 214, 0.22);
-  text-align: left;
-  font-size: 11.5px;
-  color: var(--text-ceramic);
-  transition: background 0.14s, border-color 0.14s, transform 0.1s;
-}
-
-.wt-chapter-btn:hover {
-  background: rgba(30, 44, 76, 0.92);
-  border-color: var(--accent-cyan);
-}
-
-.wt-chapter-btn.is-active {
-  background: rgba(44, 230, 255, 0.16);
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 12px rgba(44, 230, 255, 0.24);
-}
-
-.wt-chapter-time {
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(255, 90, 38, 0.2);
-  border: 1px solid rgba(255, 90, 38, 0.55);
-  color: var(--accent-gold);
-  font-size: 10px;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
-.wt-chapter-title {
-  flex: 1;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.wt-chapter-play {
-  color: var(--accent-cyan);
-  flex-shrink: 0;
-}
-
-/* RadarGuideModal 1-Click Video Tutorial Button */
-.btn-guide-video {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 10px 15px;
-  border-radius: 8px;
-  background: linear-gradient(135deg, rgba(26, 78, 104, 0.92), rgba(20, 50, 82, 0.94));
-  border: 1px solid rgba(44, 230, 255, 0.68);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(24, 72, 60, 0.92), rgba(18, 52, 46, 0.95));
+  border: 1px solid rgba(56, 229, 155, 0.7);
   font-family: var(--font-display);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--accent-cyan);
-  margin-right: auto;
-  transition: filter 0.14s, color 0.14s;
+  letter-spacing: 0.05em;
+  color: var(--accent-mint);
+  box-shadow: 0 6px 20px rgba(56, 229, 155, 0.18);
+  transition: transform 0.1s, filter 0.15s, color 0.15s;
 }
 
-.btn-guide-video:hover {
+.btn-practice-landing:hover {
   filter: brightness(1.12);
   color: #fff;
 }
 
+.btn-practice-landing:active {
+  transform: scale(0.99);
+}
+
+.wt-practice-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, rgba(24, 72, 60, 0.92), rgba(18, 52, 46, 0.95));
+  border: 1px solid rgba(56, 229, 155, 0.68);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent-mint);
+  box-shadow: 0 3px 12px rgba(56, 229, 155, 0.22);
+  transition: filter 0.14s, color 0.14s, transform 0.1s;
+}
+
+.wt-practice-btn:hover {
+  filter: brightness(1.12);
+  color: #fff;
+}
+
+.wt-practice-btn:active {
+  transform: scale(0.98);
+}
+
+@media (max-width: 520px) {
+  .title-secondary-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .title-secondary-actions > :only-child {
+    grid-column: span 1;
+  }
+}
+
+
+
+
+/* Keep braking banner cleanly above quick-controls strip */
+.radar-center-dock .braking-banner {
+  margin-bottom: 38px;
+}

@@ -884,37 +884,81 @@ export function stepShipPhysics(
   let autoOrientGain = 0;
 
   if (input.brakeHold && ship.coreFuel > 0) {
+    // Suppress leftover forward throttle so it never fights the brakes
+    if (diff.brakeMode !== 'MANUAL_FLIP') {
+      throttle = 0;
+    }
+
+    const nearPlanetLanding = domPlanet !== null && altitude < 220;
+
     if (diff.brakeMode === 'AUTO_RETROGRADE') {
       brakingActive = true;
-      const nearGroundLowSpeed =
-        domPlanet !== null && altitude < 110 && Math.abs(verticalSpeed) < 2.2 && horizontalSpeed < 1.8;
-      const shouldBurn = !nearGroundLowSpeed && speed > 1.5;
 
-      if (shouldBurn) {
+      if (nearPlanetLanding && domPlanet) {
+        // UPRIGHT LANDING DESCENT BRAKE: never flips upside-down or circulates!
+        const vHorizVec = vel.clone().addScaledVector(up, -verticalSpeed);
+        const targetVert = altitude > 90 ? -9.0 : altitude > 30 ? -5.0 : -2.2;
+
+        // Tilt gently (<= 16 deg) against horizontal drift while staying proudly upright
+        const tiltDir = up.clone();
+        if (horizontalSpeed > 0.6) {
+          const maxTiltTan = Math.tan(MathUtils.degToRad(16));
+          const tiltMag = Math.min(maxTiltTan, horizontalSpeed * 0.035);
+          tiltDir.addScaledVector(vHorizVec, -tiltMag / horizontalSpeed).normalize();
+        }
+        autoOrientWorldDir = tiltDir;
+        autoOrientGain = 6.5;
+
+        // Compute smooth landing rocket thrust to hold calm descent speed without bouncing back up
+        const curMass = computeShipMass(ship);
+        const localG = domPlanet.mu / Math.pow(Math.max(domPlanet.radius, domPlanet.radius + altitude), 2);
+        const hoverThrust = curMass * localG;
+        const vertErr = targetVert - verticalSpeed; // positive when falling faster than targetVert
+        const needVertBrake = vertErr > -0.4;
+        const alignUp = Math.max(0.2, noseWorld.dot(up));
+
+        if (alignUp > 0.65 && (needVertBrake || horizontalSpeed > 2.2)) {
+          const desiredUpAccel = Math.max(0, vertErr * 1.45) + (horizontalSpeed > 2.2 ? 0.6 : 0);
+          const desiredThrust = hoverThrust + curMass * desiredUpAccel;
+          autoBrakeThrottle = MathUtils.clamp(desiredThrust / Math.max(1, specs.engines.thrust), 0, 1);
+        }
+        // Also smoothly damp remaining sideways drift via landing RCS
+        if (horizontalSpeed > 0.4) {
+          retroThrustersActive = true;
+        }
+      } else if (speed > 4.0) {
+        // Deep-space high-speed braking: flip cleanly opposite velocity
         const retroWorld = vel.clone().negate().divideScalar(speed);
         autoOrientWorldDir = retroWorld;
-        autoOrientGain = 6.5;
+        autoOrientGain = 6.0;
 
         const alignDot = noseWorld.dot(retroWorld);
         if (alignDot > 0.55) {
-          const speedScale = MathUtils.clamp(speed / 10.0, 0.18, 1.0);
+          const speedScale = MathUtils.clamp(speed / 12.0, 0.2, 1.0);
           const alignScale = MathUtils.clamp((alignDot - 0.45) / 0.4, 0.25, 1.0);
           autoBrakeThrottle = speedScale * alignScale;
         }
-      } else if (domPlanet !== null) {
-        // Hold upright cleanly once velocity is scrubbed near a planet
-        autoOrientWorldDir = up;
-        autoOrientGain = 6.0;
+      } else if (speed > 0.4) {
+        // Low-speed deep-space deadband: kill last 0..4 m/s smoothly with RCS without spinning!
+        retroThrustersActive = true;
       }
     } else if (diff.brakeMode === 'NOSE_RETRO_THRUSTERS') {
       brakingActive = true;
-      if (speed > 1.0) {
+      if (nearPlanetLanding && domPlanet) {
+        // Keep upright smoothly while directional retros scrub drift & excess fall speed
+        if (!hasManualSteer) {
+          autoOrientWorldDir = up;
+          autoOrientGain = 4.2;
+        }
+        const targetVert = altitude > 80 ? -9.5 : altitude > 25 ? -5.0 : -2.5;
+        if (verticalSpeed < targetVert || horizontalSpeed > 1.2) {
+          retroThrustersActive = true;
+        }
+      } else if (speed > 0.6) {
         const noseVelDot = noseWorld.dot(vel) / speed;
-        if (noseVelDot >= -0.25) {
-          // Fire directional RCS/retro-thrusters directly opposite velocity vector
+        if (noseVelDot >= -0.35) {
           retroThrustersActive = true;
         } else {
-          // Already flipped retrograde / descending tail-first: fire main engine (+Y_local)
           autoBrakeThrottle = MathUtils.clamp(speed / 6.0, 0.18, 1.0);
         }
       }
@@ -1090,22 +1134,45 @@ export function stepShipPhysics(
     }
   }
 
-  // Directional retro-thrusters (Normal mode): directly opposes velocity vector so player can ALWAYS stop & redirect
-  if (retroThrustersActive && coreFuel > 0 && speed > 0.4) {
-    const retroScale = MathUtils.clamp(speed / 5.0, 0.18, 1.0);
-    const retroThrust = 0.65 * fMain * retroScale;
-    totalForce.addScaledVector(vel, -retroThrust / speed);
-    const burn = (retroThrust / ve) * diff.fuelMult * dt;
-    const prevFuel = coreFuel;
-    coreFuel = Math.max(0, coreFuel - burn);
-    if (prevFuel > 0 && coreFuel === 0) {
-      throttle = 0;
-      brakingActive = false;
-      retroThrustersActive = false;
-      events.push({
-        type: 'FUEL_EMPTY',
-        message: 'OUT OF FUEL — EMERGENCY STEERING ONLY',
-      });
+  // Directional retro-thrusters: opposes velocity in space, or smoothly scrubs horizontal drift & excess fall speed near planets
+  if (retroThrustersActive && coreFuel > 0 && speed > 0.35) {
+    let retroThrust = 0;
+    if (domPlanet !== null && altitude < 220) {
+      const vHorizVec = vel.clone().addScaledVector(up, -verticalSpeed);
+      const targetVert = altitude > 80 ? -9.0 : altitude > 25 ? -5.0 : -2.4;
+      const excessDown = Math.max(0, targetVert - verticalSpeed);
+      const horizScale = MathUtils.clamp(horizontalSpeed / 5.0, 0, 1);
+      const vertScale = MathUtils.clamp(excessDown / 6.0, 0, 1);
+
+      if (horizontalSpeed > 0.35) {
+        const fH = 0.45 * fMain * horizScale;
+        totalForce.addScaledVector(vHorizVec, -fH / horizontalSpeed);
+        retroThrust += fH;
+      }
+      if (diff.brakeMode === 'NOSE_RETRO_THRUSTERS' && excessDown > 0.2) {
+        const fV = 0.65 * fMain * vertScale;
+        totalForce.addScaledVector(up, fV);
+        retroThrust += fV;
+      }
+    } else {
+      const retroScale = MathUtils.clamp(speed / 5.0, 0.18, 1.0);
+      retroThrust = 0.65 * fMain * retroScale;
+      totalForce.addScaledVector(vel, -retroThrust / speed);
+    }
+
+    if (retroThrust > 0) {
+      const burn = (retroThrust / ve) * diff.fuelMult * dt;
+      const prevFuel = coreFuel;
+      coreFuel = Math.max(0, coreFuel - burn);
+      if (prevFuel > 0 && coreFuel === 0) {
+        throttle = 0;
+        brakingActive = false;
+        retroThrustersActive = false;
+        events.push({
+          type: 'FUEL_EMPTY',
+          message: 'OUT OF FUEL — EMERGENCY STEERING ONLY',
+        });
+      }
     }
   }
 

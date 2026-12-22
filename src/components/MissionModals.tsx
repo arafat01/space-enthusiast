@@ -7,6 +7,7 @@ import {
   Gauge,
   GraduationCap,
   HelpCircle,
+  Moon,
   Play,
   RotateCcw,
   Rocket,
@@ -36,6 +37,7 @@ export interface TitleOverlayProps {
   onSelectDifficulty: (diff: DifficultyId) => void;
   onStartMission: () => void;
   onStartWalkthrough?: () => void;
+  onPracticeLanding?: () => void;
   onOpenGuide: () => void;
   onResetProgress?: () => void;
 }
@@ -49,6 +51,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   onSelectDifficulty,
   onStartMission,
   onStartWalkthrough,
+  onPracticeLanding,
   onOpenGuide,
   onResetProgress,
 }) => {
@@ -120,19 +123,35 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               <span>{isReturning ? t('title.continueMission') : t('title.launchMission')}</span>
             </button>
 
-            {onStartWalkthrough && (
-              <button
-                type="button"
-                className="btn-title-walkthrough"
-                onClick={onStartWalkthrough}
-              >
-                <GraduationCap size={17} />
-                <span>{t('title.walkthroughBtn')}</span>
-              </button>
+            {(onStartWalkthrough || onPracticeLanding) && (
+              <div className="title-secondary-actions">
+                {onStartWalkthrough && (
+                  <button
+                    type="button"
+                    className="btn-title-walkthrough"
+                    onClick={onStartWalkthrough}
+                  >
+                    <GraduationCap size={16} />
+                    <span>{t('title.walkthroughBtn')}</span>
+                  </button>
+                )}
+
+                {onPracticeLanding && (
+                  <button
+                    type="button"
+                    className="btn-practice-landing"
+                    onClick={onPracticeLanding}
+                    title={t('wt.practiceLandingTitle')}
+                  >
+                    <Moon size={16} />
+                    <span>{t('title.practiceLanding')}</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
 
-          {onStartWalkthrough && (
+          {(onStartWalkthrough || onPracticeLanding) && (
             <p className="title-walkthrough-note">{t('title.walkthroughNote')}</p>
           )}
 
