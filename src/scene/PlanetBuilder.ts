@@ -75,8 +75,8 @@ function createCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRendering
 }
 
 function makeNebulaSkyTexture(): THREE.CanvasTexture {
-  const w = 1024;
-  const h = 512;
+  const w = 512;
+  const h = 256;
   const [canvas, ctx] = createCanvas(w, h);
 
   // Deep space navy base (#050914)
@@ -95,9 +95,9 @@ function makeNebulaSkyTexture(): THREE.CanvasTexture {
   for (let i = 0; i < 65; i++) {
     const t = i / 65;
     const x = t * w;
-    const y = h * 0.5 + Math.sin(t * Math.PI * 2 + 0.6) * h * 0.22 + (rand() - 0.5) * 70;
-    const rad = 55 + rand() * 115;
-    const grad = ctx.createRadialGradient(x, y, 4, x, y, rad);
+    const y = h * 0.5 + Math.sin(t * Math.PI * 2 + 0.6) * h * 0.22 + (rand() - 0.5) * 35;
+    const rad = 28 + rand() * 58;
+    const grad = ctx.createRadialGradient(x, y, 2, x, y, rad);
     const palettePick = i % 3;
     if (palettePick === 0) {
       grad.addColorStop(0, 'rgba(56, 108, 178, 0.095)');
@@ -242,25 +242,34 @@ interface PlanetTextureBundle {
 function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
   const w = id === 'earth' ? 1024 : 512;
   const h = id === 'earth' ? 512 : 256;
+  const bw = 512;
+  const bh = 256;
   const [albedoC, albedoCtx] = createCanvas(w, h);
-  const [bumpC, bumpCtx] = createCanvas(w, h);
+  const [bumpC, bumpCtx] = createCanvas(bw, bh);
 
   const albedoImg = albedoCtx.createImageData(w, h);
-  const bumpImg = bumpCtx.createImageData(w, h);
+  const bumpImg = bumpCtx.createImageData(bw, bh);
   const ad = albedoImg.data;
   const bd = bumpImg.data;
 
-  const setPixel = (idx: number, r: number, g: number, b: number, bumpVal: number) => {
+  const setPixel = (x: number, y: number, r: number, g: number, b: number, bumpVal: number) => {
+    const idx = (y * w + x) * 4;
     ad[idx] = THREE.MathUtils.clamp(Math.round(r), 0, 255);
     ad[idx + 1] = THREE.MathUtils.clamp(Math.round(g), 0, 255);
     ad[idx + 2] = THREE.MathUtils.clamp(Math.round(b), 0, 255);
     ad[idx + 3] = 255;
 
-    const bv = THREE.MathUtils.clamp(Math.round(bumpVal), 0, 255);
-    bd[idx] = bv;
-    bd[idx + 1] = bv;
-    bd[idx + 2] = bv;
-    bd[idx + 3] = 255;
+    // Write 512x256 bump map cleanly (for 1024x512 Earth, sample every even x/y coordinate)
+    if (w === bw || ((x & 1) === 0 && (y & 1) === 0)) {
+      const bx = w === bw ? x : x >> 1;
+      const by = h === bh ? y : y >> 1;
+      const bIdx = (by * bw + bx) * 4;
+      const bv = THREE.MathUtils.clamp(Math.round(bumpVal), 0, 255);
+      bd[bIdx] = bv;
+      bd[bIdx + 1] = bv;
+      bd[bIdx + 2] = bv;
+      bd[bIdx + 3] = 255;
+    }
   };
 
   if (id === 'earth') {
@@ -277,7 +286,6 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
         const d = detail(u * 3.4, v * 3.4, 3);
         const rNoise = river(u * 2.2, v * 2.4, 3);
         const elev = n * 0.76 + d * 0.24;
-        const idx = (y * w + x) * 4;
 
         // Guaranteed lush temperate coastal continent around +Y north pole (~upper 16% of texture)
         const coastLine = 0.165 + (n - 0.5) * 0.085 + (d - 0.5) * 0.025;
@@ -290,15 +298,16 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
 
           if (isRiverChannel) {
             // Turquoise coastal river delta winding out toward sea
-            setPixel(idx, 52, 146, 178, 100);
+            setPixel(x, y, 52, 146, 178, 100);
           } else if (shoreDist < 0.016) {
             // Warm sandy coastline beach
-            setPixel(idx, 218 + d * 16, 202 + d * 14, 152 + d * 12, 126 + d * 12);
+            setPixel(x, y, 218 + d * 16, 202 + d * 14, 152 + d * 12, 126 + d * 12);
           } else if (v < 0.045) {
             // Spaceport coastal green basin (rich meadow & warm sandy earth paths)
             const grass = d * 0.7 + n * 0.3;
             setPixel(
-              idx,
+              x,
+              y,
               THREE.MathUtils.lerp(76, 128, grass),
               THREE.MathUtils.lerp(154, 182, grass),
               THREE.MathUtils.lerp(86, 106, grass),
@@ -311,17 +320,18 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
             const r = THREE.MathUtils.lerp(56, 166, hill * 0.65 + (1 - forest) * 0.35);
             const g = THREE.MathUtils.lerp(136, 174, 1 - forest * 0.45);
             const b = THREE.MathUtils.lerp(74, 102, hill * 0.6 + (1 - forest) * 0.2);
-            setPixel(idx, r, g, b, 146 + hill * 68 + d * 24);
+            setPixel(x, y, r, g, b, 146 + hill * 68 + d * 24);
           }
         } else if (v > 0.90 - n * 0.05) {
           // South polar ice cap
-          setPixel(idx, 236, 242, 248, 170);
+          setPixel(x, y, 236, 242, 248, 170);
         } else if (elev < 0.475) {
           // Deep cobalt ocean -> turquoise coastal shelf near continent & islands
           const nearNorthCoast = THREE.MathUtils.smoothstep(coastLine + 0.055, coastLine, v);
           const shallow = Math.max(THREE.MathUtils.smoothstep(elev, 0.36, 0.475), nearNorthCoast * 0.85);
           setPixel(
-            idx,
+            x,
+            y,
             THREE.MathUtils.lerp(16, 44, shallow),
             THREE.MathUtils.lerp(68, 162, shallow),
             THREE.MathUtils.lerp(134, 192, shallow),
@@ -329,12 +339,13 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
           );
         } else if (elev < 0.515) {
           // Warm coastal beach
-          setPixel(idx, 214, 200, 154, 128);
+          setPixel(x, y, 214, 200, 154, 128);
         } else if (elev < 0.68) {
           // Stylized Pixar lush green & warm ochre biomes
           const arid = THREE.MathUtils.smoothstep(d, 0.52, 0.8) * (1 - lat * 0.7);
           setPixel(
-            idx,
+            x,
+            y,
             THREE.MathUtils.lerp(62, 190, arid),
             THREE.MathUtils.lerp(154, 152, arid),
             THREE.MathUtils.lerp(90, 94, arid),
@@ -344,7 +355,8 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
           // Mountain highlands & snow tips
           const peak = THREE.MathUtils.smoothstep(elev, 0.68, 0.84);
           setPixel(
-            idx,
+            x,
+            y,
             THREE.MathUtils.lerp(122, 238, peak),
             THREE.MathUtils.lerp(118, 240, peak),
             THREE.MathUtils.lerp(112, 245, peak),
@@ -356,7 +368,7 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     albedoCtx.putImageData(albedoImg, 0, 0);
     bumpCtx.putImageData(bumpImg, 0, 0);
 
-    // Lower cumulus global cloud texture
+    // Lower cumulus global cloud texture (512x256)
     const [cCanvas, cCtx] = createCanvas(512, 256);
     const cNoise = createTileableNoise(303, 18, 9);
     const cImg = cCtx.createImageData(512, 256);
@@ -379,7 +391,7 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     cloudMap.colorSpace = THREE.SRGBColorSpace;
     cloudMap.wrapS = THREE.RepeatWrapping;
 
-    // Upper wispy cirrus global cloud texture
+    // Upper wispy cirrus global cloud texture (512x256)
     const [hCanvas, hCtx] = createCanvas(512, 256);
     const hNoise = createTileableNoise(309, 22, 11);
     const hImg = hCtx.createImageData(512, 256);
@@ -405,7 +417,7 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     const map = new THREE.CanvasTexture(albedoC);
     map.colorSpace = THREE.SRGBColorSpace;
     map.wrapS = THREE.RepeatWrapping;
-    map.anisotropy = 4;
+    map.anisotropy = 2;
     const bumpMap = new THREE.CanvasTexture(bumpC);
     bumpMap.wrapS = THREE.RepeatWrapping;
     return { map, bumpMap, cloudMap, highCloudMap };
@@ -422,10 +434,10 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
         const u = x / w;
         const n = fbm(u * 2.0, v * 2.0, 4);
         const maria = THREE.MathUtils.smoothstep(n, 0.35, 0.65);
-        const idx = (y * w + x) * 4;
         if (isMercury) {
           setPixel(
-            idx,
+            x,
+            y,
             THREE.MathUtils.lerp(72, 134, maria),
             THREE.MathUtils.lerp(66, 124, maria),
             THREE.MathUtils.lerp(62, 118, maria),
@@ -433,7 +445,8 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
           );
         } else {
           setPixel(
-            idx,
+            x,
+            y,
             THREE.MathUtils.lerp(96, 174, maria),
             THREE.MathUtils.lerp(104, 182, maria),
             THREE.MathUtils.lerp(116, 194, maria),
@@ -484,6 +497,7 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     const map = new THREE.CanvasTexture(albedoC);
     map.colorSpace = THREE.SRGBColorSpace;
     map.wrapS = THREE.RepeatWrapping;
+    map.anisotropy = 2;
     const bumpMap = new THREE.CanvasTexture(bumpC);
     bumpMap.wrapS = THREE.RepeatWrapping;
     return { map, bumpMap };
@@ -501,14 +515,14 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
         const n = fbm(u * 1.8, v * 1.8, 4);
         const ridge = Math.abs(canyonNoise(u * 2.6, v * 2.6, 3) - 0.5) * 2;
         const canyon = THREE.MathUtils.smoothstep(ridge, 0.0, 0.18);
-        const idx = (y * w + x) * 4;
 
         if (v > 0.93) {
-          setPixel(idx, 234, 224, 214, 155);
+          setPixel(x, y, 234, 224, 214, 155);
         } else {
           const rust = THREE.MathUtils.clamp(n * 0.8 + canyon * 0.25, 0, 1);
           setPixel(
-            idx,
+            x,
+            y,
             THREE.MathUtils.lerp(132, 222, rust),
             THREE.MathUtils.lerp(52, 112, rust),
             THREE.MathUtils.lerp(32, 68, rust),
@@ -560,6 +574,7 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     const map = new THREE.CanvasTexture(albedoC);
     map.colorSpace = THREE.SRGBColorSpace;
     map.wrapS = THREE.RepeatWrapping;
+    map.anisotropy = 2;
     const bumpMap = new THREE.CanvasTexture(bumpC);
     bumpMap.wrapS = THREE.RepeatWrapping;
     return { map, bumpMap, cloudMap, highCloudMap: cloudMap };
@@ -568,8 +583,8 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
   if (id === 'venus') {
     const fbm = createTileableNoise(707, 14, 7);
     const fissure = createTileableNoise(708, 22, 11);
-    const [emC, emCtx] = createCanvas(w, h);
-    const emImg = emCtx.createImageData(w, h);
+    const [emC, emCtx] = createCanvas(bw, bh);
+    const emImg = emCtx.createImageData(bw, bh);
     const ed = emImg.data;
 
     for (let y = 0; y < h; y++) {
@@ -579,10 +594,11 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
         const swirl = fbm(u * 1.5 + Math.sin(v * Math.PI * 5) * 0.14, v * 2.4, 4);
         const crack = Math.abs(fissure(u * 3.2, v * 3.2, 3) - 0.5) * 2;
         const vent = 1.0 - THREE.MathUtils.smoothstep(crack, 0.0, 0.09);
-        const idx = (y * w + x) * 4;
+        const idx = (y * bw + x) * 4;
 
         setPixel(
-          idx,
+          x,
+          y,
           THREE.MathUtils.lerp(168, 242, swirl),
           THREE.MathUtils.lerp(104, 186, swirl),
           THREE.MathUtils.lerp(36, 92, swirl),
@@ -620,6 +636,7 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     const map = new THREE.CanvasTexture(albedoC);
     map.colorSpace = THREE.SRGBColorSpace;
     map.wrapS = THREE.RepeatWrapping;
+    map.anisotropy = 2;
     const bumpMap = new THREE.CanvasTexture(bumpC);
     bumpMap.wrapS = THREE.RepeatWrapping;
     const emissiveMap = new THREE.CanvasTexture(emC);
@@ -641,12 +658,12 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
       const u = x / w;
       const n = fbm(u * 1.8, v * 1.8, 4);
       const lake = lakeNoise(u * 2.4, v * 2.4, 3);
-      const idx = (y * w + x) * 4;
 
       if (lake < 0.34 && v > 0.12) {
         const depth = THREE.MathUtils.smoothstep(lake, 0.16, 0.34);
         setPixel(
-          idx,
+          x,
+          y,
           THREE.MathUtils.lerp(24, 54, depth),
           THREE.MathUtils.lerp(48, 76, depth),
           THREE.MathUtils.lerp(56, 72, depth),
@@ -654,7 +671,8 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
         );
       } else {
         setPixel(
-          idx,
+          x,
+          y,
           THREE.MathUtils.lerp(148, 224, n),
           THREE.MathUtils.lerp(88, 146, n),
           THREE.MathUtils.lerp(42, 72, n),
@@ -687,6 +705,7 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
   const map = new THREE.CanvasTexture(albedoC);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
+  map.anisotropy = 2;
   const bumpMap = new THREE.CanvasTexture(bumpC);
   bumpMap.wrapS = THREE.RepeatWrapping;
   const cloudMap = new THREE.CanvasTexture(hCanvas);
@@ -2523,6 +2542,9 @@ export class SolarSystemWorld {
     const geos = new Set<THREE.BufferGeometry>();
     const mats = new Set<THREE.Material>();
     root.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh) {
+        obj.dispose();
+      }
       if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
         if (!geos.has(obj.geometry)) {
           geos.add(obj.geometry);

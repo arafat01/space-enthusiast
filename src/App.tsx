@@ -6,7 +6,11 @@ import { HangarModal } from './components/HangarModal';
 import { DiscoveryBanner, FailureModal, TitleOverlay } from './components/MissionModals';
 import { MobileControls } from './components/MobileControls';
 import { RadarGuideModal } from './components/RadarGuideModal';
-import { WalkthroughModal, type SpotlightTarget } from './components/WalkthroughModal';
+import {
+  WalkthroughModal,
+  type SpotlightTarget,
+  type WalkthroughTab,
+} from './components/WalkthroughModal';
 import { PLANETS, RESOURCE_META } from './data/planets';
 import {
   createEmptyControlInput,
@@ -14,7 +18,11 @@ import {
   type GameSnapshot,
   type SoundEventType,
 } from './engine/gameStore';
-import { SolarSystemRenderer, type ScreenMarker } from './scene/SolarSystemRenderer';
+import {
+  SolarSystemRenderer,
+  type PlanetScreenMarker,
+  type ScreenMarker,
+} from './scene/SolarSystemRenderer';
 import type { ControlInput, PlanetId, SaveProgress, UpgradeKey } from './types/game';
 
 function detectTouchDevice(): boolean {
@@ -48,11 +56,15 @@ export default function App() {
     visible: false,
     inFront: false,
   });
+  const [planetMarkers, setPlanetMarkers] = useState<
+    Record<PlanetId, PlanetScreenMarker> | undefined
+  >(undefined);
   const [muted, setMuted] = useState(false);
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() =>
     detectTouchDevice()
   );
   const [spotlightTarget, setSpotlightTarget] = useState<SpotlightTarget>(null);
+  const [walkthroughTab, setWalkthroughTab] = useState<WalkthroughTab>('guide');
 
   // Live zero-allocation input refs
   const keysRef = useRef<Set<string>>(new Set());
@@ -155,6 +167,10 @@ export default function App() {
 
     const frame = (now: number) => {
       rafId = window.requestAnimationFrame(frame);
+      if (document.hidden) {
+        lastTime = now;
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
 
@@ -234,11 +250,20 @@ export default function App() {
 
       sound.updateContinuous(snap.ship, snap.eva);
 
-      // Sync high-frequency HUD telemetry & 3D screen marker smoothly (~30Hz)
-      if (now - lastHudSync >= 33) {
+      // Sync HUD telemetry & 3D planet markers at crisp 15Hz (keeps WebGL 60FPS & cuts React GC in half)
+      if (now - lastHudSync >= 66) {
         lastHudSync = now;
+        const allMarkers = renderer.getPlanetMarkers();
         setSnapshot(snap);
-        setScreenMarker(marker);
+        setScreenMarker({ ...marker });
+        setPlanetMarkers({
+          earth: { ...allMarkers.earth },
+          moon: { ...allMarkers.moon },
+          mars: { ...allMarkers.mars },
+          venus: { ...allMarkers.venus },
+          mercury: { ...allMarkers.mercury },
+          titan: { ...allMarkers.titan },
+        });
       }
     };
 
@@ -453,6 +478,7 @@ export default function App() {
           onStartMission={handleStartMission}
           onStartWalkthrough={() => {
             soundRef.current?.unlock();
+            setWalkthroughTab('guide');
             controllerRef.current!.startGameWithWalkthrough(snapshot.difficulty);
           }}
           onOpenGuide={() => {
@@ -471,6 +497,7 @@ export default function App() {
         <FlightHUD
           ship={snapshot.ship}
           radar={liveRadar}
+          planetMarkers={planetMarkers}
           difficulty={snapshot.difficulty}
           cameraMode={snapshot.cameraMode}
           alerts={snapshot.alerts}
@@ -490,9 +517,13 @@ export default function App() {
           onEnterEva={() => controllerRef.current!.enterEva()}
           onToggleCamera={() => controllerRef.current!.toggleCamera()}
           onCycleTarget={(dir) => controllerRef.current!.cycleTarget(dir)}
+          onSelectTarget={(planetId) => controllerRef.current!.setTarget(planetId)}
           onOpenHangar={() => controllerRef.current!.setHangarOpen(true)}
           onOpenGuide={() => controllerRef.current!.setRadarGuideOpen(true)}
-          onOpenWalkthrough={() => controllerRef.current!.setWalkthroughOpen(true)}
+          onOpenWalkthrough={() => {
+            setWalkthroughTab('guide');
+            controllerRef.current!.setWalkthroughOpen(true);
+          }}
           onToggleMute={handleToggleMute}
           onToggleTouch={() => setShowTouchControls((v) => !v)}
           onReturnToMenu={() => controllerRef.current!.returnToTitle()}
@@ -552,10 +583,11 @@ export default function App() {
         onClose={() => controllerRef.current!.setHangarOpen(false)}
       />
 
-      {/* Interactive 9-Lesson Visual Flight School Walkthrough */}
+      {/* Interactive 9-Lesson Visual Flight School & Video Tutorial Modal */}
       <WalkthroughModal
         open={snapshot.walkthroughOpen}
         difficulty={snapshot.difficulty}
+        initialTab={walkthroughTab}
         onClose={() => controllerRef.current!.setWalkthroughOpen(false)}
         onSpotlightChange={setSpotlightTarget}
       />
@@ -564,6 +596,15 @@ export default function App() {
       <RadarGuideModal
         open={snapshot.radarGuideOpen}
         difficulty={snapshot.difficulty}
+        onOpenVideoTutorial={() => {
+          controllerRef.current!.setRadarGuideOpen(false);
+          setWalkthroughTab('video');
+          if (snapshot.screen === 'TITLE') {
+            controllerRef.current!.startGameWithWalkthrough(snapshot.difficulty);
+          } else {
+            controllerRef.current!.setWalkthroughOpen(true);
+          }
+        }}
         onClose={() => controllerRef.current!.setRadarGuideOpen(false)}
       />
 

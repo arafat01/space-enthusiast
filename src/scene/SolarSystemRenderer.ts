@@ -21,6 +21,10 @@ export interface ScreenMarker {
   inFront: boolean;
 }
 
+export interface PlanetScreenMarker extends ScreenMarker {
+  distance: number;
+}
+
 export interface RenderFrameParams {
   ship: ShipPhysicsState;
   eva: EvaState;
@@ -89,6 +93,16 @@ export class SolarSystemRenderer {
 
   private readonly detachedMeshes = new Map<string, THREE.Group>();
 
+  // Pre-allocated all-planet screen markers (zero per-frame allocations)
+  private readonly planetMarkers: Record<PlanetId, PlanetScreenMarker> = {
+    earth: { x: 0.5, y: 0.5, visible: false, inFront: false, distance: 0 },
+    moon: { x: 0.5, y: 0.5, visible: false, inFront: false, distance: 0 },
+    mars: { x: 0.5, y: 0.5, visible: false, inFront: false, distance: 0 },
+    venus: { x: 0.5, y: 0.5, visible: false, inFront: false, distance: 0 },
+    mercury: { x: 0.5, y: 0.5, visible: false, inFront: false, distance: 0 },
+    titan: { x: 0.5, y: 0.5, visible: false, inFront: false, distance: 0 },
+  };
+
   // Orbital pointer-drag camera offsets (CHASE & EVA modes)
   private isDragging = false;
   private activePointerId: number | null = null;
@@ -143,11 +157,13 @@ export class SolarSystemRenderer {
       antialias: true,
       logarithmicDepthBuffer: true,
       powerPreference: 'high-performance',
+      stencil: false,
+      preserveDrawingBuffer: false,
     });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 
     const dom = this.renderer.domElement;
     dom.style.width = '100%';
@@ -250,8 +266,12 @@ export class SolarSystemRenderer {
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(width, height, false);
+  }
+
+  public getPlanetMarkers(): Record<PlanetId, PlanetScreenMarker> {
+    return this.planetMarkers;
   }
 
   private syncDetachedParts(ship: ShipPhysicsState): void {
@@ -565,33 +585,37 @@ export class SolarSystemRenderer {
     this.camera.lookAt(this.smoothCamLook);
   }
 
-  private projectTargetMarker(targetId: PlanetId | null): ScreenMarker {
-    if (!targetId) {
-      return { x: 0.5, y: 0.5, visible: false, inFront: false };
-    }
-
-    const cfg = PLANETS[targetId];
+  private updateAllPlanetMarkers(): void {
     this.camera.updateMatrixWorld();
-
-    this.tmpProject.set(cfg.position.x, cfg.position.y, cfg.position.z);
     this.tmpInvCamMatrix.copy(this.camera.matrixWorld).invert();
-    this.tmpCamSpace.copy(this.tmpProject).applyMatrix4(this.tmpInvCamMatrix);
 
-    // Three.js camera looks down -Z, so target is in front when camera-space z < 0
-    const inFront = this.tmpCamSpace.z < -0.1;
+    for (const id of PLANET_ORDER) {
+      const cfg = PLANETS[id];
+      const marker = this.planetMarkers[id];
 
-    this.tmpProject.project(this.camera);
-    let x = (this.tmpProject.x + 1) * 0.5;
-    let y = (1 - this.tmpProject.y) * 0.5;
+      this.tmpProject.set(cfg.position.x, cfg.position.y, cfg.position.z);
+      const centerDist = this.tmpProject.distanceTo(this.tmpShipPos);
+      marker.distance = Math.max(0, centerDist - cfg.radius);
 
-    // Flip behind-camera projection so off-screen HUD indicators point toward the true edge
-    if (!inFront) {
-      x = 1 - x;
-      y = 1 - y;
+      this.tmpCamSpace.copy(this.tmpProject).applyMatrix4(this.tmpInvCamMatrix);
+      // Three.js camera looks down -Z, so planet is in front when camera-space z < -0.1
+      const inFront = this.tmpCamSpace.z < -0.1;
+
+      this.tmpProject.project(this.camera);
+      let x = (this.tmpProject.x + 1) * 0.5;
+      let y = (1 - this.tmpProject.y) * 0.5;
+
+      // Flip behind-camera projection so off-screen HUD indicators point toward the true edge
+      if (!inFront) {
+        x = 1 - x;
+        y = 1 - y;
+      }
+
+      marker.x = x;
+      marker.y = y;
+      marker.inFront = inFront;
+      marker.visible = inFront && x >= 0 && x <= 1 && y >= 0 && y <= 1;
     }
-
-    const visible = inFront && x >= 0 && x <= 1 && y >= 0 && y <= 1;
-    return { x, y, visible, inFront };
   }
 
   /**
@@ -707,11 +731,21 @@ export class SolarSystemRenderer {
     // 6. Apply seamless sky-to-space atmospheric background, fog, star fade, and cloud shell LOD
     this.updateAtmosphericSky();
 
-    // 7. Render frame & project locked target planet center to normalized screen space (0..1)
+    // 7. Render frame & project all 6 planet centers to normalized screen space (0..1)
     this.renderer.render(this.scene, this.camera);
+    this.updateAllPlanetMarkers();
 
     const targetId = ship.lockedTarget ?? radar.targetId;
-    return this.projectTargetMarker(targetId);
+    if (!targetId) {
+      return { x: 0.5, y: 0.5, visible: false, inFront: false };
+    }
+    const targetMarker = this.planetMarkers[targetId];
+    return {
+      x: targetMarker.x,
+      y: targetMarker.y,
+      visible: targetMarker.visible,
+      inFront: targetMarker.inFront,
+    };
   }
 
   public dispose(): void {

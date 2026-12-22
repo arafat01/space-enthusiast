@@ -48,6 +48,15 @@ export function computeRadarTelemetry(
   const vShip = new Vector3(ship.velocity.x, ship.velocity.y, ship.velocity.z);
   const shipSpeed = vShip.length();
 
+  const localVelVec =
+    shipSpeed > 0.5
+      ? vShip
+          .clone()
+          .divideScalar(shipSpeed)
+          .applyQuaternion(qInv)
+          .normalize()
+      : new Vector3(0, 0, 0);
+
   const localRetroVec =
     shipSpeed > 0.05
       ? vShip
@@ -72,6 +81,7 @@ export function computeRadarTelemetry(
       inRadarRange: false,
       maxRadarRange,
       localTargetDir: { x: 0, y: 1, z: 0 },
+      localVelDir: toTuple(localVelVec),
       localRetroDir: toTuple(localRetroVec),
       isTargetInFront: true,
       alignmentAngleDeg: 0,
@@ -161,6 +171,7 @@ export function computeRadarTelemetry(
     inRadarRange,
     maxRadarRange,
     localTargetDir: toTuple(uLocal),
+    localVelDir: toTuple(localVelVec),
     localRetroDir: toTuple(localRetroVec),
     isTargetInFront,
     alignmentAngleDeg,

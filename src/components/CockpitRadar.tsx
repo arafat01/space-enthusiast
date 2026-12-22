@@ -1,7 +1,7 @@
 import React from 'react';
 import { HelpCircle } from 'lucide-react';
 import { useI18n } from '../i18n/i18n';
-import type { BrakingZone, DifficultyId, RadarTelemetry } from '../types/game';
+import type { BrakingZone, DifficultyId, RadarTelemetry, Vec3Tuple } from '../types/game';
 
 export interface CockpitRadarProps {
   radar: RadarTelemetry;
@@ -97,12 +97,37 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
     ? cy + rDy * (rPlanar > 1 ? 1 / rPlanar : 1) * 53
     : cy + rNy * 57;
 
+  // Prograde velocity marker projection (optional-safe while types evolve)
+  const localVelDir = (radar as RadarTelemetry & { localVelDir?: Vec3Tuple }).localVelDir;
+  const velLen3 = localVelDir
+    ? Math.hypot(localVelDir.x, localVelDir.y, localVelDir.z)
+    : 0;
+  const showPrograde = velLen3 > 0.15 && localVelDir !== undefined;
+  const velInFront = localVelDir ? localVelDir.y >= 0 : true;
+  const vDx = localVelDir ? localVelDir.x : 0;
+  const vDy = localVelDir ? -localVelDir.z : 0;
+  const vPlanar = Math.hypot(vDx, vDy);
+  const vNx = vPlanar > 0.001 ? vDx / vPlanar : 0;
+  const vNy = vPlanar > 0.001 ? vDy / vPlanar : -1;
+  const progradeX = velInFront
+    ? cx + vDx * (vPlanar > 1 ? 1 / vPlanar : 1) * 53
+    : cx + vNx * 57;
+  const progradeY = velInFront
+    ? cy + vDy * (vPlanar > 1 ? 1 / vPlanar : 1) * 53
+    : cy + vNy * 57;
+
+  // Moving-away check
+  const isMovingAway = hasTarget && radar.closingSpeed < -4;
+
   // Steering guidance text
   let cueText = t('radar.selectTarget');
   let cueClass = 'cue-idle';
   if (hasTarget) {
     if (!radar.inRadarRange) {
       cueText = t('radar.outOfRange');
+      cueClass = 'cue-warn';
+    } else if (isMovingAway) {
+      cueText = t('radar.movingAway');
       cueClass = 'cue-warn';
     } else if (isLockedOn) {
       cueText = t('radar.lockedOn');
@@ -227,6 +252,30 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
             d={`M ${cx - 46} ${cy - 34} A 56 56 0 0 1 ${cx + 38} ${cy - 42} A 64 42 0 0 0 ${cx - 46} ${cy - 34} Z`}
             fill="url(#radarSheen)"
           />
+
+          {/* Prograde Velocity Marker (Mint-Green ⊕) */}
+          {showPrograde && (
+            <g
+              transform={`translate(${progradeX}, ${progradeY})`}
+              opacity={velInFront ? 0.88 : 0.45}
+              className="radar-prograde-marker"
+            >
+              <circle
+                cx={0}
+                cy={0}
+                r={5.4}
+                fill={velInFront ? 'rgba(56, 229, 155, 0.14)' : 'none'}
+                stroke="#38E59B"
+                strokeWidth="1.35"
+                strokeDasharray={velInFront ? undefined : '2.2 1.8'}
+              />
+              <line x1={-3.6} y1={0} x2={3.6} y2={0} stroke="#38E59B" strokeWidth="1.25" />
+              <line x1={0} y1={-3.6} x2={0} y2={3.6} stroke="#38E59B" strokeWidth="1.25" />
+              <line x1={0} y1={-8.5} x2={0} y2={-5.4} stroke="#38E59B" strokeWidth="1.1" />
+              <line x1={-8.5} y1={0} x2={-5.4} y2={0} stroke="#38E59B" strokeWidth="1.1" />
+              <line x1={5.4} y1={0} x2={8.5} y2={0} stroke="#38E59B" strokeWidth="1.1" />
+            </g>
+          )}
 
           {/* Retrograde Marker (Crossed Circle ⊗) */}
           {showRetro && (
@@ -380,7 +429,11 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
             <span className="radar-stat-label">{t('radar.closeSpd')}</span>
             <span
               className={`radar-stat-val mono ${
-                radar.closingSpeed > 15 ? 'val-hot' : 'val-cool'
+                isMovingAway
+                  ? 'val-away text-warn'
+                  : radar.closingSpeed > 15
+                  ? 'val-hot'
+                  : 'val-cool'
               }`}
             >
               {hasTarget

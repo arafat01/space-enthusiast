@@ -3880,3 +3880,221 @@ kbd {
   font-size: 11px;
   bottom: 194px;
 }
+
+/* ==========================================================================
+   RADAR MOVING-AWAY WARNING, SKY PLANET LABELS & VIDEO TUTORIAL TAB
+   ========================================================================== */
+
+.radar-stat-val.val-away {
+  color: #ff6b4a !important;
+  text-shadow: 0 0 8px rgba(255, 71, 87, 0.45);
+}
+
+/* Subtle Clickable Floating Sky Pills for Non-Locked Planets */
+.sky-planet-pill {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(11, 16, 32, 0.66);
+  border: 1px solid rgba(154, 179, 214, 0.34);
+  backdrop-filter: blur(5px);
+  color: var(--text-ceramic);
+  font-size: 10px;
+  pointer-events: auto;
+  z-index: 19;
+  opacity: 0.78;
+  white-space: nowrap;
+  transition: opacity 0.14s ease, border-color 0.14s ease, background 0.14s ease,
+    transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.sky-planet-pill:hover {
+  opacity: 1;
+  background: rgba(20, 32, 58, 0.92);
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 14px rgba(44, 230, 255, 0.4);
+  transform: translate(-50%, -50%) scale(1.06);
+  z-index: 22;
+}
+
+.sky-planet-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.sky-planet-pill-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-ceramic);
+}
+
+.sky-planet-pill-sep {
+  color: var(--text-dim);
+}
+
+.sky-planet-pill-dist {
+  color: var(--accent-cyan);
+  font-weight: 600;
+}
+
+/* Walkthrough Mode Switcher (9-Step Visual Guide | Video Tutorial 1:30) */
+.wt-mode-switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 7px 12px;
+  background: rgba(9, 14, 28, 0.85);
+  border-bottom: 1px solid var(--border-metal);
+}
+
+.wt-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(30, 41, 66, 0.52);
+  border: 1px solid rgba(154, 179, 214, 0.22);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  transition: background 0.14s, border-color 0.14s, color 0.14s, box-shadow 0.14s;
+}
+
+.wt-mode-btn:hover {
+  color: var(--text-ceramic);
+  border-color: var(--border-bright);
+}
+
+.wt-mode-btn.is-active {
+  background: linear-gradient(135deg, rgba(28, 86, 114, 0.9), rgba(20, 56, 92, 0.94));
+  border-color: var(--accent-cyan);
+  color: #fff;
+  box-shadow: 0 0 14px rgba(44, 230, 255, 0.3);
+}
+
+/* Video Tutorial View */
+.walkthrough-overlay.is-video-mode {
+  width: min(94vw, 660px);
+  max-height: calc(100vh - 110px);
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+
+.wt-video-body {
+  gap: 10px;
+}
+
+.wt-video-frame {
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #050812;
+  border: 1px solid rgba(44, 230, 255, 0.38);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+
+.walkthrough-video {
+  display: block;
+  width: 100%;
+  max-height: 330px;
+  aspect-ratio: 16 / 9;
+  background: #050812;
+  outline: none;
+}
+
+.wt-video-sub-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.wt-chapters-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+  gap: 6px;
+}
+
+.wt-chapter-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(15, 24, 44, 0.82);
+  border: 1px solid rgba(154, 179, 214, 0.22);
+  text-align: left;
+  font-size: 11.5px;
+  color: var(--text-ceramic);
+  transition: background 0.14s, border-color 0.14s, transform 0.1s;
+}
+
+.wt-chapter-btn:hover {
+  background: rgba(30, 44, 76, 0.92);
+  border-color: var(--accent-cyan);
+}
+
+.wt-chapter-btn.is-active {
+  background: rgba(44, 230, 255, 0.16);
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 12px rgba(44, 230, 255, 0.24);
+}
+
+.wt-chapter-time {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 90, 38, 0.2);
+  border: 1px solid rgba(255, 90, 38, 0.55);
+  color: var(--accent-gold);
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.wt-chapter-title {
+  flex: 1;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.wt-chapter-play {
+  color: var(--accent-cyan);
+  flex-shrink: 0;
+}
+
+/* RadarGuideModal 1-Click Video Tutorial Button */
+.btn-guide-video {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 15px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(26, 78, 104, 0.92), rgba(20, 50, 82, 0.94));
+  border: 1px solid rgba(44, 230, 255, 0.68);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent-cyan);
+  margin-right: auto;
+  transition: filter 0.14s, color 0.14s;
+}
+
+.btn-guide-video:hover {
+  filter: brightness(1.12);
+  color: #fff;
+}
+

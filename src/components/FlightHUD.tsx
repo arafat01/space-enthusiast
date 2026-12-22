@@ -24,7 +24,7 @@ import {
   Wind,
   Wrench,
 } from 'lucide-react';
-import { PLANETS } from '../data/planets';
+import { PLANET_ORDER, PLANETS } from '../data/planets';
 import { LanguageSwitcher, useI18n } from '../i18n/i18n';
 import type {
   CameraMode,
@@ -32,11 +32,20 @@ import type {
   FlightPhase,
   HudAlert,
   PlanetConfig,
+  PlanetId,
   RadarTelemetry,
   ShipPhysicsState,
 } from '../types/game';
 import { CockpitRadar } from './CockpitRadar';
 import type { SpotlightTarget } from './WalkthroughModal';
+
+export interface SkyPlanetMarker {
+  x: number;
+  y: number;
+  visible: boolean;
+  inFront: boolean;
+  distance: number;
+}
 
 export interface FlightHUDProps {
   ship: ShipPhysicsState;
@@ -49,6 +58,8 @@ export interface FlightHUDProps {
   showTouchControls: boolean;
   spotlightTarget?: SpotlightTarget;
   isPaused?: boolean;
+  planetMarkers?: Record<PlanetId, SkyPlanetMarker>;
+  onSelectTarget?: (planetId: PlanetId) => void;
   onLaunch: () => void;
   onDropBoosters: () => void;
   onShedFairing: () => void;
@@ -138,6 +149,8 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   showTouchControls,
   spotlightTarget = null,
   isPaused = false,
+  planetMarkers,
+  onSelectTarget,
   onLaunch,
   onDropBoosters,
   onShedFairing,
@@ -367,10 +380,47 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
     brakingBannerClass = 'banner-prepare';
   }
 
+  const renderAmbientPlanetLabels = () => {
+    if (!planetMarkers) return null;
+    return PLANET_ORDER.map((id) => {
+      if (id === radar.targetId || id === ship.landedPlanet) return null;
+      const m = planetMarkers[id];
+      if (!m || !m.visible || !m.inFront || m.distance <= 180) return null;
+
+      const xPct = m.x * 100;
+      const yPct = m.y * 100;
+      if (xPct < 3 || xPct > 97 || yPct < 8 || yPct > 82) return null;
+
+      const planet = PLANETS[id];
+      const name = planetName(id);
+      return (
+        <button
+          key={id}
+          type="button"
+          className="sky-planet-pill"
+          style={{ left: `${xPct}%`, top: `${yPct}%` }}
+          onClick={() => onSelectTarget?.(id)}
+          title={t('hud.clickToLock', { planet: name })}
+        >
+          <span
+            className="sky-planet-dot"
+            style={{ background: planet.accentColor }}
+          />
+          <span className="sky-planet-pill-name">{name.toUpperCase()}</span>
+          <span className="sky-planet-pill-sep">·</span>
+          <span className="sky-planet-pill-dist mono">{formatDist(m.distance)}</span>
+        </button>
+      );
+    });
+  };
+
   const hasSpotlight = spotlightTarget !== null;
 
   return (
     <div className={`flight-hud-layer ${hasSpotlight ? 'has-walkthrough-spotlight' : ''}`}>
+      {/* All-Planet Subtle Clickable Sky Labels */}
+      {renderAmbientPlanetLabels()}
+
       {/* 3D Sky Target Diamond Overlay */}
       {renderSkyTargetMarker()}
 

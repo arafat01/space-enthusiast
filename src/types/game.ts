@@ -136,12 +136,21 @@ export interface EvaState {
   flagNormal: Vec3Tuple | null;
 }
 
+export interface PlanetScreenMarker {
+  x: number;
+  y: number;
+  visible: boolean;
+  inFront: boolean;
+  distance: number;
+}
+
 export interface RadarTelemetry {
   targetId: PlanetId | null;
   targetName: string;
   inRadarRange: boolean;
   maxRadarRange: number;
   localTargetDir: Vec3Tuple;      // ship-local unit vector (+Y = nose, +X = right, +Z = dorsal)
+  localVelDir: Vec3Tuple;         // ship-local unit velocity / prograde vector (0,0,0 when speed < 0.5)
   localRetroDir: Vec3Tuple;       // ship-local retrograde vector
   isTargetInFront: boolean;       // localTargetDir.y >= 0
   alignmentAngleDeg: number;      // 0..180 deg off nose
