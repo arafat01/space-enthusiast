@@ -15,17 +15,17 @@ export interface UpgradeCategorySpec {
 }
 
 export const FUEL_STATS = [
-  { tier: 1, mass: 12.0, hudUnits: 100 },
-  { tier: 2, mass: 18.0, hudUnits: 160 },
-  { tier: 3, mass: 26.0, hudUnits: 240 },
-  { tier: 4, mass: 36.0, hudUnits: 340 },
+  { tier: 1, mass: 14.0, hudUnits: 150 },
+  { tier: 2, mass: 20.0, hudUnits: 240 },
+  { tier: 3, mass: 28.0, hudUnits: 360 },
+  { tier: 4, mass: 38.0, hudUnits: 500 },
 ] as const;
 
 export const ENGINE_STATS = [
-  { tier: 1, thrust: 340, ve: 1450, rcsMult: 1.0 },
-  { tier: 2, thrust: 410, ve: 1650, rcsMult: 1.2 },
-  { tier: 3, thrust: 480, ve: 1850, rcsMult: 1.4 },
-  { tier: 4, thrust: 560, ve: 2100, rcsMult: 1.65 },
+  { tier: 1, thrust: 380, ve: 2800, rcsMult: 1.0 },
+  { tier: 2, thrust: 450, ve: 3300, rcsMult: 1.2 },
+  { tier: 3, thrust: 520, ve: 3900, rcsMult: 1.4 },
+  { tier: 4, thrust: 600, ve: 4600, rcsMult: 1.65 },
 ] as const;
 
 export const SHIELD_STATS = [
@@ -55,10 +55,10 @@ export const UPGRADE_CATALOG: UpgradeCategorySpec[] = [
     title: 'Fuel Tanks',
     description: 'Increases interplanetary fuel capacity and mission range.',
     tiers: [
-      { tier: 1, name: 'Standard Alloy Tank', summary: '100 Fuel (12t)', cost: {} },
-      { tier: 2, name: 'Composite Cryo Tank', summary: '160 Fuel (18t) — Mars & Venus range', cost: { he3: 10 } },
-      { tier: 3, name: 'Toroidal Pressure Tank', summary: '240 Fuel (26t) — Deep space reach', cost: { feIce: 12, sul: 12 } },
-      { tier: 4, name: 'Quantum-Slush Tank', summary: '340 Fuel (36t) — Full system tour', cost: { ti: 14, ch4: 14 } },
+      { tier: 1, name: 'Standard Alloy Tank', summary: '150 Fuel (14t)', cost: {} },
+      { tier: 2, name: 'Composite Cryo Tank', summary: '240 Fuel (20t) — Mars & Venus range', cost: { he3: 10 } },
+      { tier: 3, name: 'Toroidal Pressure Tank', summary: '360 Fuel (28t) — Deep space reach', cost: { feIce: 12, sul: 12 } },
+      { tier: 4, name: 'Quantum-Slush Tank', summary: '500 Fuel (38t) — Full system tour', cost: { ti: 14, ch4: 14 } },
     ],
   },
   {
@@ -66,10 +66,10 @@ export const UPGRADE_CATALOG: UpgradeCategorySpec[] = [
     title: 'Engines & Thrusters',
     description: 'Boosts main thrust, fuel efficiency, braking power, and steering agility.',
     tiers: [
-      { tier: 1, name: 'Kerolox Mk-I Bell', summary: '340 kN · Efficiency 1450', cost: {} },
-      { tier: 2, name: 'Methalox Gimbal Mk-II', summary: '410 kN · Efficiency 1650 · 1.2× Steering', cost: { he3: 8, feIce: 6 } },
-      { tier: 3, name: 'Aerospike Vector Mk-III', summary: '480 kN · Efficiency 1850 · 1.4× Steering', cost: { feIce: 10, sul: 10, ti: 8 } },
-      { tier: 4, name: 'Fusion-Augmented Torch', summary: '560 kN · Efficiency 2100 · 1.65× Steering', cost: { ti: 16, ch4: 12 } },
+      { tier: 1, name: 'Kerolox Mk-I Bell', summary: '380 kN · Efficiency 2800', cost: {} },
+      { tier: 2, name: 'Methalox Gimbal Mk-II', summary: '450 kN · Efficiency 3300 · 1.2× Steering', cost: { he3: 8, feIce: 6 } },
+      { tier: 3, name: 'Aerospike Vector Mk-III', summary: '520 kN · Efficiency 3900 · 1.4× Steering', cost: { feIce: 10, sul: 10, ti: 8 } },
+      { tier: 4, name: 'Fusion-Augmented Torch', summary: '600 kN · Efficiency 4600 · 1.65× Steering', cost: { ti: 16, ch4: 12 } },
     ],
   },
   {

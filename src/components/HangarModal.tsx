@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { PLANET_ORDER, PLANETS, RESOURCE_META } from '../data/planets';
 import { canAfford, UPGRADE_CATALOG } from '../data/upgrades';
+import { useI18n } from '../i18n/i18n';
 import type { PlanetId, ResourceId, SaveProgress, UpgradeKey } from '../types/game';
 
 export interface HangarModalProps {
@@ -48,6 +49,19 @@ export const HangarModal: React.FC<HangarModalProps> = ({
   onLaunchFromOutpost,
   onClose,
 }) => {
+  const {
+    t,
+    planetName,
+    planetWeather,
+    planetOutpostName,
+    resourceName,
+    resourceShort,
+    upgradeTitle,
+    upgradeDesc,
+    upgradeTierName,
+    upgradeTierSummary,
+  } = useI18n();
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -72,10 +86,10 @@ export const HangarModal: React.FC<HangarModalProps> = ({
       <div className="retro-modal hangar-modal">
         <div className="modal-header">
           <div className="modal-title-group">
-            <span className="modal-kicker">VEHICLE ASSEMBLY &amp; OUTPOST BAY</span>
+            <span className="modal-kicker">{t('hangar.kicker')}</span>
             <h2 id="hangar-modal-title" className="modal-title">
               <Wrench size={20} className="title-icon-orange" />
-              Rocket Hangar &amp; Launchpads
+              {t('hangar.title')}
             </h2>
           </div>
           <button
@@ -90,14 +104,14 @@ export const HangarModal: React.FC<HangarModalProps> = ({
 
         {/* Collected Resources Strip */}
         <div className="hangar-resource-bar">
-          <span className="hangar-res-title">COLLECTED RESOURCES</span>
+          <span className="hangar-res-title">{t('hangar.collectedRes')}</span>
           <div className="hangar-res-chips">
             {RESOURCE_KEYS.map((resKey) => {
               const meta = RESOURCE_META[resKey];
               return (
-                <div key={resKey} className="hangar-res-chip">
+                <div key={resKey} className="hangar-res-chip" title={resourceName(resKey)}>
                   <span className="res-dot" style={{ background: meta.color }} />
-                  <span className="res-name">{meta.short}</span>
+                  <span className="res-name">{resourceShort(resKey)}</span>
                   <span className="res-val mono">{progress.resources[resKey] ?? 0}</span>
                 </div>
               );
@@ -108,11 +122,10 @@ export const HangarModal: React.FC<HangarModalProps> = ({
         <div className="modal-body hangar-scroll">
           {/* 5 UPGRADE SYSTEMS */}
           <section className="hangar-section">
-            <h3 className="hangar-section-title">ROCKET ENGINEERING UPGRADES (TIERS 1–4)</h3>
+            <h3 className="hangar-section-title">{t('hangar.upgradesSection')}</h3>
             <div className="upgrade-cards-grid">
               {UPGRADE_CATALOG.map((cat) => {
                 const currentTier = progress.upgrades[cat.key] ?? 1;
-                const currentSpec = cat.tiers[Math.min(cat.tiers.length - 1, currentTier - 1)];
                 const nextSpec = currentTier < 4 ? cat.tiers[currentTier] : null;
                 const affordable = nextSpec ? canAfford(progress.resources, nextSpec.cost) : false;
                 const costEntries = nextSpec
@@ -124,34 +137,40 @@ export const HangarModal: React.FC<HangarModalProps> = ({
                     <div className="upgrade-card-top">
                       <div className="upgrade-icon-badge">{renderUpgradeIcon(cat.key)}</div>
                       <div className="upgrade-head-text">
-                        <h4>{cat.title}</h4>
-                        <p>{cat.description}</p>
+                        <h4>{upgradeTitle(cat.key)}</h4>
+                        <p>{upgradeDesc(cat.key)}</p>
                       </div>
                       <span className="upgrade-tier-pill mono">T{currentTier}/4</span>
                     </div>
 
                     {/* 4-Segment Tier Progress Bar */}
                     <div className="tier-segments" aria-label={`Tier ${currentTier} of 4`}>
-                      {[1, 2, 3, 4].map((t) => (
+                      {[1, 2, 3, 4].map((tierNum) => (
                         <span
-                          key={t}
-                          className={`tier-seg ${t <= currentTier ? 'is-filled' : ''}`}
+                          key={tierNum}
+                          className={`tier-seg ${tierNum <= currentTier ? 'is-filled' : ''}`}
                         />
                       ))}
                     </div>
 
                     <div className="upgrade-current-box">
-                      <span className="upg-sub-label">INSTALLED</span>
-                      <strong>{currentSpec.name}</strong>
-                      <span className="upg-summary mono">{currentSpec.summary}</span>
+                      <span className="upg-sub-label">{t('hangar.installed')}</span>
+                      <strong>{upgradeTierName(cat.key, currentTier)}</strong>
+                      <span className="upg-summary mono">
+                        {upgradeTierSummary(cat.key, currentTier)}
+                      </span>
                     </div>
 
                     {nextSpec ? (
                       <div className="upgrade-next-box">
                         <div className="upg-next-info">
-                          <span className="upg-sub-label">NEXT: TIER {nextSpec.tier}</span>
-                          <strong>{nextSpec.name}</strong>
-                          <span className="upg-summary mono">{nextSpec.summary}</span>
+                          <span className="upg-sub-label">
+                            {t('hangar.nextTier', { tier: nextSpec.tier })}
+                          </span>
+                          <strong>{upgradeTierName(cat.key, nextSpec.tier)}</strong>
+                          <span className="upg-summary mono">
+                            {upgradeTierSummary(cat.key, nextSpec.tier)}
+                          </span>
                         </div>
                         <div className="upg-cost-row">
                           {costEntries.map(([rKey, amt]) => {
@@ -161,12 +180,13 @@ export const HangarModal: React.FC<HangarModalProps> = ({
                               <span
                                 key={rKey}
                                 className={`upg-cost-chip mono ${ok ? 'ok' : 'short'}`}
+                                title={resourceName(rKey)}
                               >
                                 <span
                                   className="res-dot-sm"
                                   style={{ background: RESOURCE_META[rKey].color }}
                                 />
-                                {have}/{amt} {RESOURCE_META[rKey].short}
+                                {have}/{amt} {resourceShort(rKey)}
                               </span>
                             );
                           })}
@@ -178,14 +198,14 @@ export const HangarModal: React.FC<HangarModalProps> = ({
                           onClick={() => onBuyUpgrade(cat.key)}
                         >
                           {affordable
-                            ? `UPGRADE TO TIER ${nextSpec.tier}`
-                            : 'INSUFFICIENT RESOURCES'}
+                            ? t('hangar.upgradeTo', { tier: nextSpec.tier })
+                            : t('hangar.insufficient')}
                         </button>
                       </div>
                     ) : (
                       <div className="upgrade-max-badge">
                         <Check size={15} />
-                        <span>MAX TIER INSTALLED</span>
+                        <span>{t('hangar.maxTier')}</span>
                       </div>
                     )}
                   </article>
@@ -198,7 +218,7 @@ export const HangarModal: React.FC<HangarModalProps> = ({
           <section className="hangar-section">
             <h3 className="hangar-section-title">
               <MapPin size={15} />
-              OUTPOST LAUNCHPAD SWITCHER (FRESH MULTI-STAGE ROCKET)
+              {t('hangar.outpostsSection')}
             </h3>
             <div className="outpost-cards-grid">
               {PLANET_ORDER.map((planetId) => {
@@ -206,6 +226,9 @@ export const HangarModal: React.FC<HangarModalProps> = ({
                 const unlocked = planetId === 'earth' || progress.outposts.includes(planetId);
                 const isCurrent = progress.currentLaunchpad === planetId;
                 const costEntries = Object.entries(planet.outpostCost) as [ResourceId, number][];
+                const costStr = costEntries
+                  .map(([r, a]) => `${a} ${resourceShort(r)}`)
+                  .join(', ');
 
                 return (
                   <article
@@ -223,15 +246,15 @@ export const HangarModal: React.FC<HangarModalProps> = ({
                         }}
                       />
                       <div>
-                        <h4>{planet.outpostName}</h4>
+                        <h4>{planetOutpostName(planetId)}</h4>
                         <span className="outpost-meta mono">
-                          {planet.name} · {planet.gravityG.toFixed(2)}g
+                          {planetName(planetId)} · {planet.gravityG.toFixed(2)}g
                         </span>
                       </div>
-                      {isCurrent && <span className="pad-active-pill">ACTIVE</span>}
+                      {isCurrent && <span className="pad-active-pill">{t('hangar.active')}</span>}
                     </div>
 
-                    <p className="outpost-weather-note">{planet.weatherLabel}</p>
+                    <p className="outpost-weather-note">{planetWeather(planetId)}</p>
 
                     {unlocked ? (
                       <button
@@ -240,17 +263,16 @@ export const HangarModal: React.FC<HangarModalProps> = ({
                         onClick={() => onLaunchFromOutpost(planetId)}
                       >
                         <Rocket size={15} />
-                        <span>ASSEMBLE &amp; LAUNCH HERE</span>
+                        <span>{t('hangar.assembleLaunch')}</span>
                       </button>
                     ) : (
                       <div className="outpost-locked-footer">
                         <Lock size={13} />
                         <span>
-                          Land on {planet.name} &amp; build Outpost (
-                          {costEntries
-                            .map(([r, a]) => `${a} ${RESOURCE_META[r].short}`)
-                            .join(', ')}
-                          )
+                          {t('hangar.lockedHint', {
+                            planet: planetName(planetId),
+                            cost: costStr,
+                          })}
                         </span>
                       </div>
                     )}
@@ -263,7 +285,7 @@ export const HangarModal: React.FC<HangarModalProps> = ({
 
         <div className="modal-footer">
           <button type="button" className="btn-secondary-slate" onClick={onClose}>
-            RETURN TO LAUNCHPAD
+            {t('hangar.returnPad')}
           </button>
         </div>
       </div>

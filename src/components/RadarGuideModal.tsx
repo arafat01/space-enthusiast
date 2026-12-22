@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Compass, Gamepad2, Keyboard, ListChecks, X } from 'lucide-react';
-import { DIFFICULTIES } from '../data/difficulty';
+import { useI18n } from '../i18n/i18n';
 import type { DifficultyId } from '../types/game';
 
 export interface RadarGuideModalProps {
@@ -9,15 +9,15 @@ export interface RadarGuideModalProps {
   onClose: () => void;
 }
 
-const FLIGHT_STEPS = [
-  { num: '01', title: 'Launch', desc: 'Press [SPACE] to ignite main core & solid side boosters.' },
-  { num: '02', title: 'Gravity Turn', desc: 'Above 200 m, pitch gently toward your locked planet marker.' },
-  { num: '03', title: 'Drop Boosters', desc: 'When side boosters run dry, press [X] to shed dead mass.' },
-  { num: '04', title: 'Shed Fairing', desc: 'Once in thin air / space, press [F] to jettison the nose cone.' },
-  { num: '05', title: 'Radar Cruise', desc: 'Keep the Solid Cyan Dot in the center crosshair and coast.' },
-  { num: '06', title: 'Retro Brake', desc: 'When the outer ring turns Orange (BRAKE NOW), slow down!' },
-  { num: '07', title: 'Parachute', desc: 'In atmospheres (not Moon/Mercury), press [P] after slowing.' },
-  { num: '08', title: 'Touchdown', desc: 'Deploy landing legs [G], stay upright, and ease down softly.' },
+const STEP_META = [
+  { num: '01', titleKey: 'step.launch', descKey: 'guide.step1' },
+  { num: '02', titleKey: 'step.gravity', descKey: 'guide.step2' },
+  { num: '03', titleKey: 'step.boosters', descKey: 'guide.step3' },
+  { num: '04', titleKey: 'step.fairing', descKey: 'guide.step4' },
+  { num: '05', titleKey: 'step.cruise', descKey: 'guide.step5' },
+  { num: '06', titleKey: 'step.brake', descKey: 'guide.step6' },
+  { num: '07', titleKey: 'step.chute', descKey: 'guide.step7' },
+  { num: '08', titleKey: 'step.touchdown', descKey: 'guide.step8' },
 ];
 
 export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
@@ -25,6 +25,8 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
   difficulty,
   onClose,
 }) => {
+  const { t, difficultyLabel } = useI18n();
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -37,8 +39,6 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
   }, [open, onClose]);
 
   if (!open) return null;
-
-  const diffCfg = DIFFICULTIES[difficulty];
 
   return (
     <div
@@ -53,10 +53,10 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
       <div className="retro-modal radar-guide-modal">
         <div className="modal-header">
           <div className="modal-title-group">
-            <span className="modal-kicker">PILOT AVIONICS BRIEFING</span>
+            <span className="modal-kicker">{t('guide.kicker')}</span>
             <h2 id="radar-guide-title" className="modal-title">
               <Compass size={20} className="title-icon-cyan" />
-              How to Read the 3D Spatial Radar
+              {t('guide.title')}
             </h2>
           </div>
           <button
@@ -70,34 +70,27 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
         </div>
 
         <div className="modal-body guide-scroll">
-          {/* Plain-English Metaphor Intro */}
+          {/* Plain-English / Plain-Russian Metaphor Intro */}
           <section className="guide-intro-box">
             <div className="guide-intro-text">
-              <h3>What is the Glass Sphere for?</h3>
-              <p>
-                Space is 3D — planets can be <strong>left, right, above, below, or right behind you</strong>.
-                Think of the radar sphere like a transparent glass snow-globe mounted on your nose:
-                the <strong>center crosshair is where your rocket points</strong>. Steer until the glowing
-                cyan planet dot sits dead-center, then watch the colored ring around the outside to know
-                the exact moment to brake!
-              </p>
+              <h3>{t('guide.whatSphereTitle')}</h3>
+              <p>{t('guide.whatSphereBody')}</p>
             </div>
             <div className="guide-diff-note">
-              <span className="diff-note-kicker">ACTIVE MODE: {diffCfg.label.toUpperCase()}</span>
+              <span className="diff-note-kicker">
+                {t('guide.activeMode', { mode: difficultyLabel(difficulty).toUpperCase() })}
+              </span>
               <p>
-                {difficulty === 'easy' &&
-                  'Hold [B] anytime the outer ring turns Orange — autopilot automatically flips retrograde and brakes for you.'}
-                {difficulty === 'normal' &&
-                  'Hold [B] to fire nose retro-thrusters directly, or manually flip 180° onto the ⊗ Retrograde icon and burn main engines for extra stopping power.'}
-                {difficulty === 'hard' &&
-                  'Manual Commander Braking: Rotate your rocket 180° until the ⊗ Retrograde icon sits in the center crosshair, then throttle up main engines to brake!'}
+                {difficulty === 'easy' && t('guide.diffEasy')}
+                {difficulty === 'normal' && t('guide.diffNormal')}
+                {difficulty === 'hard' && t('guide.diffHard')}
               </p>
             </div>
           </section>
 
           {/* 4 Visual Symbol Key Cards */}
           <section className="guide-section">
-            <h3 className="guide-section-title">1. Reading the Symbols Inside the Sphere</h3>
+            <h3 className="guide-section-title">{t('guide.sec1')}</h3>
             <div className="guide-key-grid">
               <div className="guide-key-card">
                 <svg className="guide-mini-svg" viewBox="0 0 64 64" aria-hidden="true">
@@ -108,11 +101,8 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
                   <circle cx="32" cy="32" r="2" fill="#F4F1EA" />
                 </svg>
                 <div>
-                  <h4>Solid Cyan Dot</h4>
-                  <p>
-                    Target is <strong>IN FRONT</strong> of you. Steer toward the dot (e.g., dot top-right
-                    = pitch up &amp; yaw right) until it reaches center.
-                  </p>
+                  <h4>{t('guide.sym1Title')}</h4>
+                  <p>{t('guide.sym1Desc')}</p>
                 </div>
               </div>
 
@@ -130,11 +120,8 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
                   </g>
                 </svg>
                 <div>
-                  <h4>Hollow Amber Rim Arrow</h4>
-                  <p>
-                    Target is <strong>BEHIND YOU</strong>. Turn in the direction the rim arrow points until
-                    it swings onto the front as a solid cyan dot.
-                  </p>
+                  <h4>{t('guide.sym2Title')}</h4>
+                  <p>{t('guide.sym2Desc')}</p>
                 </div>
               </div>
 
@@ -149,11 +136,8 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
                   <circle cx="32" cy="32" r="4.5" fill="#38E59B" />
                 </svg>
                 <div>
-                  <h4>Center Crosshair — LOCKED ON</h4>
-                  <p>
-                    Within <strong>8° of center</strong>, the lock turns bright mint green. Fire throttle to
-                    accelerate cleanly toward your destination!
-                  </p>
+                  <h4>{t('guide.sym3Title')}</h4>
+                  <p>{t('guide.sym3Desc')}</p>
                 </div>
               </div>
 
@@ -170,11 +154,8 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
                   </g>
                 </svg>
                 <div>
-                  <h4>Retrograde X-Ring (⊗)</h4>
-                  <p>
-                    Points directly <strong>opposite your travel velocity</strong>. Point your nose here and
-                    thrust to slow down cleanly for planetary capture.
-                  </p>
+                  <h4>{t('guide.sym4Title')}</h4>
+                  <p>{t('guide.sym4Desc')}</p>
                 </div>
               </div>
             </div>
@@ -182,42 +163,40 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
 
           {/* Outer Braking Ring Colors */}
           <section className="guide-section">
-            <h3 className="guide-section-title">
-              2. Outer Braking Ring — Stopping Distance (d_eff vs. Target Distance)
-            </h3>
+            <h3 className="guide-section-title">{t('guide.sec2')}</h3>
             <div className="guide-ring-grid">
               <div className="ring-legend-card ring-mint">
                 <span className="ring-dot" style={{ background: '#38E59B' }} />
                 <div>
-                  <strong>CRUISE (Mint)</strong>
-                  <p>Plenty of room to coast or accelerate toward your target.</p>
+                  <strong>{t('guide.ringMintTitle')}</strong>
+                  <p>{t('guide.ringMintDesc')}</p>
                 </div>
               </div>
               <div className="ring-legend-card ring-amber">
                 <span className="ring-dot" style={{ background: '#FFB020' }} />
                 <div>
-                  <strong>PREPARE (Amber)</strong>
-                  <p>Approaching braking gate — cut throttle and get ready to slow down.</p>
+                  <strong>{t('guide.ringAmberTitle')}</strong>
+                  <p>{t('guide.ringAmberDesc')}</p>
                 </div>
               </div>
               <div className="ring-legend-card ring-orange">
                 <span className="ring-dot" style={{ background: '#FF5A26' }} />
                 <div>
-                  <strong>BRAKE NOW (Orange)</strong>
-                  <p>Stopping distance matches target distance — brake immediately!</p>
+                  <strong>{t('guide.ringOrangeTitle')}</strong>
+                  <p>{t('guide.ringOrangeDesc')}</p>
                 </div>
               </div>
               <div className="ring-legend-card ring-red">
                 <span className="ring-dot" style={{ background: '#FF4757' }} />
                 <div>
-                  <strong>OVERSHOOT (Flashing Red)</strong>
-                  <p>Coming in too fast! Max retro burn right away to avoid flying past.</p>
+                  <strong>{t('guide.ringRedTitle')}</strong>
+                  <p>{t('guide.ringRedDesc')}</p>
                 </div>
               </div>
             </div>
             <p className="guide-safe-note">
               <span className="ring-dot-inline" style={{ background: '#2CE6FF' }} />
-              <strong>SAFE APPROACH (Cyan):</strong> You are slowed to safe capture speed — guide down for landing!
+              <strong>{t('guide.safeApproachTitle')}</strong> {t('guide.safeApproachDesc')}
             </p>
           </section>
 
@@ -225,15 +204,15 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
           <section className="guide-section">
             <h3 className="guide-section-title">
               <ListChecks size={15} />
-              3. 8-Step Flight Sequence Cheat Sheet
+              {t('guide.sec3')}
             </h3>
             <div className="guide-steps-grid">
-              {FLIGHT_STEPS.map((step) => (
+              {STEP_META.map((step) => (
                 <div key={step.num} className="guide-step-chip">
                   <span className="guide-step-num mono">{step.num}</span>
                   <div>
-                    <strong>{step.title}</strong>
-                    <p>{step.desc}</p>
+                    <strong>{t(step.titleKey)}</strong>
+                    <p>{t(step.descKey)}</p>
                   </div>
                 </div>
               ))}
@@ -245,27 +224,27 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
             <div className="guide-controls-cols">
               <div className="guide-controls-box">
                 <h4>
-                  <Keyboard size={15} /> Keyboard Flight &amp; EVA
+                  <Keyboard size={15} /> {t('guide.kbTitle')}
                 </h4>
                 <ul className="controls-list">
-                  <li><kbd>SPACE</kbd> Launch Ignition / EVA Jetpack</li>
-                  <li><kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd> Pitch &amp; Yaw (EVA Walk)</li>
-                  <li><kbd>Q</kbd><kbd>E</kbd> Roll (or <kbd>E</kbd> Mine / Exit / Board)</li>
-                  <li><kbd>SHIFT</kbd> / <kbd>CTRL</kbd> Throttle Up / Down</li>
-                  <li><kbd>X</kbd> Drop Boosters · <kbd>F</kbd> Shed Fairing / Flag</li>
-                  <li><kbd>B</kbd> Hold Retro Brake · <kbd>P</kbd> Parachute · <kbd>G</kbd> Legs</li>
-                  <li><kbd>TAB</kbd> Cycle Target · <kbd>C</kbd> Chase / Cockpit View</li>
+                  <li><kbd>SPACE</kbd> {t('guide.kb1')}</li>
+                  <li><kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd> {t('guide.kb2')}</li>
+                  <li><kbd>Q</kbd><kbd>E</kbd> {t('guide.kb3')}</li>
+                  <li><kbd>SHIFT</kbd> / <kbd>CTRL</kbd> {t('guide.kb4')}</li>
+                  <li>{t('guide.kb5')}</li>
+                  <li>{t('guide.kb6')}</li>
+                  <li>{t('guide.kb7')}</li>
                 </ul>
               </div>
               <div className="guide-controls-box">
                 <h4>
-                  <Gamepad2 size={15} /> Touch &amp; Mobile Controls
+                  <Gamepad2 size={15} /> {t('guide.touchTitle')}
                 </h4>
                 <ul className="controls-list">
-                  <li><strong>Left Thumbstick:</strong> Smooth 3D gimbal pitch/yaw or EVA walk</li>
-                  <li><strong>Right Throttle Slider:</strong> Drag for precision thrust + MAX / CUT</li>
-                  <li><strong>Stage Switches:</strong> Tap illuminated switches on bottom-right</li>
-                  <li><strong>Touch Toggle:</strong> Show or hide touch controls anytime from top bar</li>
+                  <li>{t('guide.touch1')}</li>
+                  <li>{t('guide.touch2')}</li>
+                  <li>{t('guide.touch3')}</li>
+                  <li>{t('guide.touch4')}</li>
                 </ul>
               </div>
             </div>
@@ -274,7 +253,7 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
 
         <div className="modal-footer">
           <button type="button" className="btn-primary-orange" onClick={onClose}>
-            ROGER THAT — RETURN TO COCKPIT
+            {t('guide.closeBtn')}
           </button>
         </div>
       </div>

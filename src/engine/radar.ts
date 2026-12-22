@@ -11,7 +11,11 @@ import type {
   Vec3Tuple,
 } from '../types/game';
 
-const REACTION_TIME_S = 2.0;
+function getReactionTimeS(difficulty: DifficultyId): number {
+  if (difficulty === 'easy') return 4.5;
+  if (difficulty === 'normal') return 3.0;
+  return 2.0;
+}
 
 function hermiteFade(r: number, r0: number, r1: number): number {
   if (r <= r0) return 1;
@@ -128,7 +132,8 @@ export function computeRadarTelemetry(
 
   const vClosePos = Math.max(0, closingSpeed);
   const brakingDistance = (vClosePos * vClosePos) / (2 * brakingAccel);
-  const effectiveStopDistance = brakingDistance + vClosePos * REACTION_TIME_S;
+  const reactionTimeS = getReactionTimeS(difficulty);
+  const effectiveStopDistance = brakingDistance + vClosePos * reactionTimeS;
 
   const timeToBurnGate =
     vClosePos > 0.5

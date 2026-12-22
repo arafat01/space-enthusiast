@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { PLANETS, RESOURCE_META } from '../data/planets';
 import { canAfford } from '../data/upgrades';
+import { LanguageSwitcher, useI18n } from '../i18n/i18n';
 import type {
   CrystalNode,
   EvaState,
@@ -47,6 +48,8 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
   onBuildOutpost,
   onOpenHangar,
 }) => {
+  const { t, planetName, planetWeather, planetOutpostName, resourceName, resourceShort } = useI18n();
+
   const planetId: PlanetId = eva.planetId ?? ship.landedPlanet ?? 'earth';
   const planet = PLANETS[planetId];
 
@@ -73,24 +76,29 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
             className="planet-swatch-dot"
             style={{ background: planet.accentColor }}
           />
-          <span className="eva-planet-title">SURFACE EVA · {planet.name.toUpperCase()}</span>
+          <span className="eva-planet-title">
+            {t('eva.surfaceTitle', { planet: planetName(planetId).toUpperCase() })}
+          </span>
           <span className="env-divider">·</span>
           <span className="mono eva-grav">{planet.gravityG.toFixed(2)}g</span>
           <span className="env-divider">·</span>
-          <span className="eva-weather">{planet.weatherLabel}</span>
+          <span className="eva-weather">{planetWeather(planetId)}</span>
         </div>
 
-        <div className="eva-resource-strip" aria-label="Collected Resources">
-          {RESOURCE_KEYS.map((resKey) => {
-            const meta = RESOURCE_META[resKey];
-            return (
-              <div key={resKey} className="res-chip">
-                <span className="res-dot" style={{ background: meta.color }} />
-                <span className="res-code mono">{meta.short}</span>
-                <span className="res-count mono">{resources[resKey] ?? 0}</span>
-              </div>
-            );
-          })}
+        <div className="eva-top-right">
+          <div className="eva-resource-strip" aria-label={t('hangar.collectedRes')}>
+            {RESOURCE_KEYS.map((resKey) => {
+              const meta = RESOURCE_META[resKey];
+              return (
+                <div key={resKey} className="res-chip" title={resourceName(resKey)}>
+                  <span className="res-dot" style={{ background: meta.color }} />
+                  <span className="res-code mono">{resourceShort(resKey)}</span>
+                  <span className="res-count mono">{resources[resKey] ?? 0}</span>
+                </div>
+              );
+            })}
+          </div>
+          <LanguageSwitcher compact />
         </div>
       </header>
 
@@ -103,8 +111,8 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
               style={{ color: RESOURCE_META[activeNode.resource].color }}
             />
             <span>
-              {eva.miningNodeId ? 'MINING ' : 'NEAR '}
-              <strong>{RESOURCE_META[activeNode.resource].name.toUpperCase()}</strong>
+              {eva.miningNodeId ? t('eva.mining') : t('eva.near')}
+              <strong>{resourceName(activeNode.resource).toUpperCase()}</strong>
               {' '}(+{activeNode.amount})
             </span>
             <span className="mono mining-pct">
@@ -120,9 +128,7 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
               }}
             />
           </div>
-          <span className="mining-hint">
-            Hold <kbd>E</kbd> or press &amp; hold <strong>MINE</strong> button to extract
-          </span>
+          <span className="mining-hint">{t('eva.miningHint')}</span>
         </div>
       )}
 
@@ -133,7 +139,7 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
           <div className="eva-stat-block">
             <div className="gauge-label-row">
               <span className="inst-micro">
-                <Flame size={11} className="inline-icon" /> EVA JETPACK
+                <Flame size={11} className="inline-icon" /> {t('eva.jetpack')}
               </span>
               <span className="mono gauge-num">{jetpackPct}%</span>
             </div>
@@ -143,25 +149,25 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
                 style={{ width: `${jetpackPct}%` }}
               />
             </div>
-            <span className="eva-micro-hint">Hold [SPACE] for thrust</span>
+            <span className="eva-micro-hint">{t('eva.jetpackHint')}</span>
           </div>
 
           <div className="eva-counters-row">
             <div className="eva-counter-box">
-              <span className="inst-micro">CRYSTALS LEFT</span>
+              <span className="inst-micro">{t('eva.crystalsLeft')}</span>
               <span className="eva-counter-val mono">
                 <Gem size={14} className="inline-icon-cyan" />
                 {remainingCrystals}/{totalCrystals}
               </span>
             </div>
             <div className="eva-counter-box">
-              <span className="inst-micro">LANDER DIST</span>
+              <span className="inst-micro">{t('eva.landerDist')}</span>
               <span
                 className={`eva-counter-val mono ${
                   eva.nearShip ? 'text-mint' : ''
                 }`}
               >
-                {Math.round(eva.distanceToShip)} m
+                {Math.round(eva.distanceToShip)} {t('unit.m')}
               </span>
             </div>
           </div>
@@ -186,8 +192,8 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
           >
             <Pickaxe size={16} />
             <div className="eva-btn-text">
-              <span>MINE CRYSTAL</span>
-              <kbd>HOLD E</kbd>
+              <span>{t('eva.mineCrystal')}</span>
+              <kbd>{t('eva.holdE')}</kbd>
             </div>
           </button>
 
@@ -199,7 +205,7 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
           >
             {eva.flagPlanted ? <Check size={16} /> : <Flag size={16} />}
             <div className="eva-btn-text">
-              <span>{eva.flagPlanted ? 'FLAG PLANTED' : 'PLANT FLAG'}</span>
+              <span>{eva.flagPlanted ? t('eva.flagPlanted') : t('eva.plantFlag')}</span>
               <kbd>F</kbd>
             </div>
           </button>
@@ -218,9 +224,9 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
           >
             {outpostBuilt ? <Check size={16} /> : <Building2 size={16} />}
             <div className="eva-btn-text">
-              <span>{outpostBuilt ? 'OUTPOST BUILT' : 'BUILD OUTPOST'}</span>
+              <span>{outpostBuilt ? t('eva.outpostBuilt') : t('eva.buildOutpost')}</span>
               {outpostBuilt ? (
-                <span className="outpost-built-tag mono">{planet.outpostName}</span>
+                <span className="outpost-built-tag mono">{planetOutpostName(planetId)}</span>
               ) : (
                 <div className="outpost-cost-inline">
                   {outpostEntries.map(([rKey, amt]) => {
@@ -230,7 +236,7 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
                         key={rKey}
                         className={`cost-mini-chip mono ${hasEnough ? 'has-ok' : 'has-short'}`}
                       >
-                        {amt} {RESOURCE_META[rKey].short}
+                        {amt} {resourceShort(rKey)}
                       </span>
                     );
                   })}
@@ -248,8 +254,8 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
           >
             <Rocket size={16} />
             <div className="eva-btn-text">
-              <span>BOARD ROCKET</span>
-              <kbd>{eva.nearShip ? 'E' : 'WALK CLOSER'}</kbd>
+              <span>{t('eva.boardRocket')}</span>
+              <kbd>{eva.nearShip ? 'E' : t('eva.walkCloser')}</kbd>
             </div>
           </button>
 
@@ -261,8 +267,8 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
             >
               <Wrench size={16} />
               <div className="eva-btn-text">
-                <span>OPEN HANGAR</span>
-                <span className="outpost-built-tag">UPGRADES</span>
+                <span>{t('eva.openHangar')}</span>
+                <span className="outpost-built-tag">{t('eva.upgrades')}</span>
               </div>
             </button>
           )}

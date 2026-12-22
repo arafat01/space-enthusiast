@@ -22,9 +22,9 @@ export const SHIP_HALF_HEIGHT = 4.2;
 
 const CORE_DRY_MASS = 10.0;
 const BOOSTER_DRY_MASS = 12.0;
-const BOOSTER_FUEL_MAX = 16.0;
-const BOOSTER_BURN_RATE = 0.85; // t/s -> ~18.8 s calm liftoff burn
-const BOOSTER_THRUST = 440.0; // kN (ramps up smoothly on ignition)
+export const BOOSTER_FUEL_MAX = 24.0;
+const BOOSTER_BURN_RATE = 0.55; // t/s -> ~43.6 s calm, unhurried liftoff burn
+export const BOOSTER_THRUST = 540.0; // kN (smoothly governed by ascent speed cap)
 const FAIRING_MASS = 2.5;
 const DETACHED_PART_TTL = 25.0;
 
@@ -917,9 +917,10 @@ export function stepShipPhysics(
   }
 
   // SAS upright assist when not manually steering and not auto-retrograde flipping
+  const launchGuardAlt = difficulty === 'easy' ? 45 : 30;
   if (!hasManualSteer && !autoOrientWorldDir && domPlanet !== null && difficulty !== 'hard') {
     const earlyLaunchGuard =
-      altitude < 30 && (phase === 'LAUNCH' || phase === 'GRAVITY_TURN');
+      altitude < launchGuardAlt && (phase === 'LAUNCH' || phase === 'GRAVITY_TURN');
     const landingContext =
       altitude < 120 &&
       (verticalSpeed < 5 || phase === 'LANDING_ROCKETS' || phase === 'PARACHUTE_DEPLOY');
@@ -933,13 +934,13 @@ export function stepShipPhysics(
     }
   }
 
-  // Launchpad nose-dive guard below 30 m on Easy/Normal so new players never flip straight into the pad
+  // Launchpad nose-dive guard below 45 m (Easy) / 30 m (Normal) so new players never flip straight into the pad
   if (
     hasManualSteer &&
     !autoOrientWorldDir &&
     domPlanet !== null &&
     difficulty !== 'hard' &&
-    altitude < 30 &&
+    altitude < launchGuardAlt &&
     (phase === 'LAUNCH' || phase === 'GRAVITY_TURN')
   ) {
     const maxSafeLaunchTilt = difficulty === 'easy' ? 28 : 38;
@@ -1016,12 +1017,12 @@ export function stepShipPhysics(
   // Cruise speed governor & booster Ascent Speed Limiter prevent runaway acceleration while preserving lift
   const maxCruiseSpeed =
     difficulty === 'easy'
-      ? 95 + (upgrades.engines - 1) * 18
+      ? 65 + (upgrades.engines - 1) * 14
       : difficulty === 'normal'
-      ? 130 + (upgrades.engines - 1) * 22
-      : 215 + (upgrades.engines - 1) * 25;
+      ? 95 + (upgrades.engines - 1) * 18
+      : 175 + (upgrades.engines - 1) * 24;
   const maxAscentSpeed =
-    difficulty === 'easy' ? 42 : difficulty === 'normal' ? 58 : 110;
+    difficulty === 'easy' ? 22 : difficulty === 'normal' ? 34 : 68;
   const boostersActiveNow = ship.boostersAttached && boostersIgnited && boosterFuel > 0;
   const activeSpeedCap = boostersActiveNow ? maxAscentSpeed : maxCruiseSpeed;
   const forwardSpeedAlongNose = vel.dot(noseAfter);
@@ -1188,6 +1189,20 @@ export function stepShipPhysics(
     if (curSpd > maxAscentSpeed) {
       const dampedSpd = maxAscentSpeed + (curSpd - maxAscentSpeed) * Math.exp(-3.0 * dt);
       vel.setLength(dampedSpd);
+    }
+  }
+
+  // Easy-mode Gentle Approach Speed Cushion: gives 20-30+ relaxed seconds inside target planet SOI
+  if (
+    difficulty === 'easy' &&
+    domPlanet !== null &&
+    domPlanet.id !== ship.launchOrigin &&
+    !input.throttleUp
+  ) {
+    const approachSpd = vel.length();
+    if (approachSpd > 26) {
+      const cushionedSpd = 24 + (approachSpd - 24) * Math.exp(-0.35 * dt);
+      vel.setLength(cushionedSpd);
     }
   }
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Flame, OctagonAlert } from 'lucide-react';
+import { useI18n } from '../i18n/i18n';
 
 export interface MobileControlsProps {
   mode: 'FLIGHT' | 'EVA';
@@ -18,6 +19,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onBrakeHold,
   onJetpackHold,
 }) => {
+  const { t } = useI18n();
   const stickBaseRef = useRef<HTMLDivElement | null>(null);
   const sliderTrackRef = useRef<HTMLDivElement | null>(null);
   const quickThrottleTimerRef = useRef<number | null>(null);
@@ -121,7 +123,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           />
         </div>
         <span className="mobile-control-label mono">
-          {mode === 'FLIGHT' ? 'GIMBAL STEER' : 'EVA WALK'}
+          {mode === 'FLIGHT' ? t('mobile.gimbalSteer') : t('mobile.evaWalk')}
         </span>
       </div>
 
@@ -135,7 +137,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 className="throttle-quick-btn"
                 onClick={() => pulseQuickThrottle(1)}
               >
-                MAX
+                {t('mobile.max')}
               </button>
               <div
                 ref={sliderTrackRef}
@@ -168,7 +170,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 className="throttle-quick-btn"
                 onClick={() => pulseQuickThrottle(0)}
               >
-                CUT
+                {t('mobile.cut')}
               </button>
               <span className="mobile-control-label mono">{throttlePct}%</span>
             </div>
@@ -196,7 +198,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               }}
             >
               <OctagonAlert size={18} />
-              <span>BRAKE</span>
+              <span>{t('mobile.brake')}</span>
             </button>
           </>
         ) : (
@@ -223,7 +225,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             }}
           >
             <Flame size={22} />
-            <span>JETPACK</span>
+            <span>{t('mobile.jetpack')}</span>
           </button>
         )}
       </div>

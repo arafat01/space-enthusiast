@@ -12,6 +12,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { useI18n, type Lang } from '../i18n/i18n';
 import type { DifficultyId } from '../types/game';
 
 export type SpotlightTarget =
@@ -46,7 +47,153 @@ interface WalkthroughLesson {
   keepInMind: string;
 }
 
-function buildLessons(difficulty: DifficultyId): WalkthroughLesson[] {
+function buildLessons(difficulty: DifficultyId, lang: Lang): WalkthroughLesson[] {
+  if (lang === 'ru') {
+    const brakeHowRu =
+      difficulty === 'hard'
+        ? 'На сложности «Командир» разверните корабль на 180°, чтобы оранжевый значок ⊗ оказался в центре радара, и дайте тягу основным двигателем.'
+        : difficulty === 'normal'
+        ? 'Удерживайте [B] для включения носовых тормозных двигателей ИЛИ развернитесь на 180° к значку ⊗ и включите основной двигатель для мощного торможения.'
+        : 'Просто удерживайте [B] — автопилот сам развернёт ракету и плавно погасит вашу скорость тормозными двигателями.';
+
+    return [
+      {
+        id: 'launch',
+        shortTitle: 'Старт',
+        title: '1. Старт и мощность двигателя',
+        spotlight: 'launch',
+        spotlightHint: 'Смотрите на кнопку ЗАПУСК (справа внизу) и шкалу МОЩНОСТЬ (слева внизу)',
+        whatItIs:
+          'Запуск двигателей и рычаг мощности задают, с какой силой ваша ракета разгоняется вперёд.',
+        howItWorks:
+          'Нажмите [ПРОБЕЛ] (или «ЗАПУСК») для старта. Клавиша [Shift] прибавляет мощность, [Ctrl] убавляет, а [Z] мгновенно выключает двигатели на 0%.',
+        whenImportant:
+          'Держите высокую тягу, чтобы оторваться от притяжения Земли, а выйдя в космос и набрав скорость — нажмите [Z], чтобы лететь накатом.',
+        keepInMind:
+          'В открытом космосе нет сопротивления воздуха — корабль продолжает лететь сам даже с выключенным двигателем! Наберите скорость, нажмите [Z] и берегите топливо для торможения и посадки.',
+      },
+      {
+        id: 'steering',
+        shortTitle: 'Штурвал',
+        title: '2. Управление и повороты',
+        spotlight: 'steering',
+        spotlightHint: 'Смотрите на панель быстрых клавиш прямо над нижней консолью',
+        whatItIs:
+          'Ракета поворачивается в трёхмерном пространстве с помощью маневровых сопел и поворотного двигателя.',
+        howItWorks:
+          'Клавиши [W]/[S] наклоняют нос вверх и вниз, а [A]/[D] поворачивают влево и вправо в сторону голубой точки планеты на радаре.',
+        whenImportant:
+          'Поднявшись на пару сотен метров от старта, плавно направьте нос ракеты к ромбу выбранной планеты в небе и совместите точку с центром радара.',
+        keepInMind:
+          'Делайте короткие мягкие нажатия вместо того, чтобы зажимать клавиши! На лёгком и среднем режимах бортовой компьютер помогает стабилизировать и плавно доводить курс.',
+      },
+      {
+        id: 'boosters',
+        shortTitle: 'Ускорители',
+        title: '3. Боковые ускорители (лишний вес)',
+        spotlight: 'boosters',
+        spotlightHint: 'Смотрите на шкалу БОКОВЫЕ УСКОРИТЕЛИ (слева) и кнопку [X] (справа)',
+        whatItIs:
+          'Две оранжевые стартовые ракеты по бокам корпуса, которые дают дополнительную тягу, чтобы преодолеть сильное притяжение Земли.',
+        howItWorks:
+          'Они включаются сами при старте. Следите за жёлтой шкалой «БОКОВЫЕ УСКОРИТЕЛИ» — как только она упадёт до 0%, нажмите [X].',
+        whenImportant:
+          'Нажимайте [X] (СБРОСИТЬ УСКОРИТЕЛИ) сразу же, как только их топливо закончится!',
+        keepInMind:
+          'Если забыть сбросить пустые ускорители, вы будете тащить в космос 12 тонн мёртвого металла и потратите почти половину основного бака впустую!',
+      },
+      {
+        id: 'fairing',
+        shortTitle: 'Обтекатель',
+        title: '4. Носовой обтекатель',
+        spotlight: 'fairing',
+        spotlightHint: 'Смотрите на кнопку СБРОСИТЬ ОБТЕКАТЕЛЬ [F] (справа внизу)',
+        whatItIs:
+          'Заострённая защитная крышка на носу ракеты, которая оберегает корпус и парашют при прорыве сквозь плотную атмосферу.',
+        howItWorks:
+          'Нажмите [F] (СБРОСИТЬ ОБТЕКАТЕЛЬ), чтобы развести обе створки в стороны, когда подниметесь в разрежённый верхний слой или чёрный космос.',
+        whenImportant:
+          'Сбрасывайте его сразу после выхода из голубой атмосферы Земли — до подлёта к другой планете и до раскрытия парашюта.',
+        keepInMind:
+          'Если сбросить обтекатель слишком рано в плотном воздухе — корпус начнёт греться. А если забыть сбросить — ваш Парашют окажется заперт внутри при посадке!',
+      },
+      {
+        id: 'radar',
+        shortTitle: '3D-радар',
+        title: '5. Стеклянный 3D-радар',
+        spotlight: 'radar',
+        spotlightHint: 'Смотрите на стеклянную сферу 3D-радара по центру внизу',
+        whatItIs:
+          'Прозрачная 3D-сфера, показывающая всё небо вокруг носа ракеты: слева, справа, сверху, снизу, спереди и позади вас.',
+        howItWorks:
+          'Перекрестие в центре — куда смотрит нос. Голубая точка — цель СПЕРЕДИ (рулите на неё). Пустая жёлтая стрелка на ободе — цель СЗАДИ (поворачивайте к стрелке). [Tab] меняет целевую планету.',
+        whenImportant:
+          'Используйте радар весь полёт, чтобы навести голубую точку точно в перекрестие перед разгоном.',
+        keepInMind:
+          'Когда точка ближе 8° к центру, захват становится ярко-зелёным («ЗАХВАТ ЦЕЛИ»). Улучшайте Радар в Ангаре, чтобы ловить далёкие Меркурий и Титан!',
+      },
+      {
+        id: 'brake',
+        shortTitle: 'Тормоз',
+        title: '6. Когда и как тормозить',
+        spotlight: 'brake',
+        spotlightHint: 'Смотрите на кнопку ТОРМОЗ [B] и цветное внешнее кольцо радара',
+        whatItIs:
+          'Цветное кольцо вокруг радара сравнивает ваш тормозной путь с оставшимся расстоянием до планеты.',
+        howItWorks: brakeHowRu,
+        whenImportant:
+          'ЗЕЛЁНЫЙ = летите спокойно · ЖЁЛТЫЙ = уберите тягу и приготовьтесь · ОРАНЖЕВЫЙ = ТОРМОЗИТЕ! · МИГАЮЩИЙ КРАСНЫЙ = слишком быстро, максимум тормоза!',
+        keepInMind:
+          'В космосе нет трения воздуха, которое остановит вас само. Если начать тормозить слишком поздно, вы пролетите мимо планеты или сгорите при входе!',
+      },
+      {
+        id: 'heat',
+        shortTitle: 'Нагрев',
+        title: '7. Нагрев корабля и погода планет',
+        spotlight: 'heat',
+        spotlightHint: 'Смотрите на шкалу НАГРЕВ КОРАБЛЯ (слева внизу)',
+        whatItIs:
+          'Показывает температуру обшивки при быстром входе в плотную атмосферу или приближении к Солнцу.',
+        howItWorks:
+          'Не давайте шкале доходить до красной зоны: гасите скорость заранее перед атмосферой и ставьте более мощную Теплозащиту в Ангаре.',
+        whenImportant:
+          'Критично при посадке на Марс, Венеру и Титан, а также при сближении с раскалённым Меркурием.',
+        keepInMind:
+          'На Марсе дуют боковые пыльные бури, на Венере жара 740K и ураганы, а у Меркурия мощный солнечный жар — обязательно улучшите Теплозащиту в Ангаре перед Венерой и Меркурием!',
+      },
+      {
+        id: 'chute',
+        shortTitle: 'Посадка',
+        title: '8. Парашют и мягкая посадка',
+        spotlight: 'chute',
+        spotlightHint: 'Смотрите на кнопки ПАРАШЮТ [P] и ПОСАДОЧНЫЕ ОПОРЫ [G] (справа)',
+        whatItIs:
+          'Тормозной купол и амортизирующие опоры, которые позволяют мягко сесть на поверхность без аварии.',
+        howItWorks:
+          'На планете с воздухом сначала притормозите, нажмите [P] для парашюта, выпустите опоры [G], держите ракету вертикально и слегка подгазовывайте [Shift] перед самой землёй (< 8 м/с).',
+        whenImportant:
+          'На финальном снижении: не открывайте парашют на огромной скорости (порвётся!) и всегда проверяйте, что опоры выпущены.',
+        keepInMind:
+          'На Луне и Меркурии НЕТ воздуха (вакуум) — парашют там бесполезен! На безвоздушных мирах нужно тормозить и садиться только двигателями.',
+      },
+      {
+        id: 'eva',
+        shortTitle: 'EVA и база',
+        title: '9. Выход в космос (EVA), кристаллы и Ангар',
+        spotlight: 'eva',
+        spotlightHint: 'После посадки справа появится кнопка ВЫХОД В КОСМОС [E], а сверху — АНГАР',
+        whatItIs:
+          'EVA (внекорабельная деятельность) — выход космонавта наружу на поверхность планеты!',
+        howItWorks:
+          'После мягкой посадки нажмите [E], чтобы выйти. Ходите на [WASD], подлетайте на ранце [ПРОБЕЛ], удерживайте [E] у кристаллов для добычи, [F] — флаг, [O] — построить базу.',
+        whenImportant:
+          'Кристаллы нужны для улучшений в Ангаре, а построенные базы открывают новые стартовые площадки на далёких планетах!',
+        keepInMind:
+          'Сначала слетайте на Луну за кристаллами гелия-3, затем откройте Ангар и улучшите Баки, Двигатели, Радар и Теплозащиту для Марса, Венеры, Меркурия и Титана!',
+      },
+    ];
+  }
+
   const brakeHow =
     difficulty === 'hard'
       ? 'On Hard (Commander), rotate your ship 180° until the orange ⊗ Retrograde icon sits in the center of your radar, then fire main engines to slow down.'
@@ -192,13 +339,13 @@ function buildLessons(difficulty: DifficultyId): WalkthroughLesson[] {
   ];
 }
 
-function renderLessonIllustration(lessonId: string) {
+function renderLessonIllustration(lessonId: string, lang: Lang) {
+  const ru = lang === 'ru';
   switch (lessonId) {
     case 'launch':
       return (
         <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
-          {/* Launchpad & rocket */}
           <line x1="20" y1="96" x2="110" y2="96" stroke="#3B507A" strokeWidth="2" />
           <g transform="translate(62, 54)">
             <path d="M0 -34 L9 -16 L9 14 L-9 14 L-9 -16 Z" fill="#F4F1EA" stroke="#2CE6FF" strokeWidth="1.2" />
@@ -207,7 +354,6 @@ function renderLessonIllustration(lessonId: string) {
             <polygon points="-7,14 7,14 0,36" fill="#FFB020" />
             <polygon points="-3,14 3,14 0,26" fill="#FFF3C4" />
           </g>
-          {/* Power gauge */}
           <rect x="134" y="18" width="16" height="66" rx="8" fill="#131E36" stroke="#4D6491" strokeWidth="1.5" />
           <rect x="137" y="34" width="10" height="47" rx="5" fill="url(#wtFlameGrad)" />
           <defs>
@@ -216,11 +362,17 @@ function renderLessonIllustration(lessonId: string) {
               <stop offset="100%" stopColor="#FFB020" />
             </linearGradient>
           </defs>
-          <text x="160" y="33" fill="#38E59B" fontSize="10" fontFamily="JetBrains Mono, monospace" fontWeight="700">[SPACE] LIFTOFF</text>
+          <text x="160" y="33" fill="#38E59B" fontSize="9.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+            {ru ? '[ПРОБЕЛ] СТАРТ' : '[SPACE] LIFTOFF'}
+          </text>
           <text x="160" y="54" fill="#F4F1EA" fontSize="9.5" fontFamily="JetBrains Mono, monospace">SHIFT / CTRL</text>
-          <text x="160" y="66" fill="#9EB0CC" fontSize="8.5" fontFamily="Inter, sans-serif">Power Up / Down</text>
-          <rect x="158" y="75" width="88" height="20" rx="5" fill="rgba(255,90,38,0.18)" stroke="#FF5A26" strokeWidth="1" />
-          <text x="166" y="88" fill="#FFB020" fontSize="9.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">[Z] 0% GLIDE</text>
+          <text x="160" y="66" fill="#9EB0CC" fontSize="8.5" fontFamily="Inter, sans-serif">
+            {ru ? 'Мощность +/-' : 'Power Up / Down'}
+          </text>
+          <rect x="158" y="75" width="92" height="20" rx="5" fill="rgba(255,90,38,0.18)" stroke="#FF5A26" strokeWidth="1" />
+          <text x="164" y="88" fill="#FFB020" fontSize="9" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+            {ru ? '[Z] 0% НАКАТ' : '[Z] 0% GLIDE'}
+          </text>
         </svg>
       );
 
@@ -228,18 +380,14 @@ function renderLessonIllustration(lessonId: string) {
       return (
         <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
-          {/* Curved flight arc */}
           <path d="M48 86 Q 112 28, 206 38" fill="none" stroke="#2CE6FF" strokeWidth="2" strokeDasharray="5 4" />
-          {/* Target Planet */}
           <circle cx="212" cy="38" r="14" fill="#247BA0" stroke="#2CE6FF" strokeWidth="1.8" />
           <circle cx="212" cy="38" r="19" fill="none" stroke="rgba(44,230,255,0.45)" strokeWidth="1" />
-          {/* Tilted rocket */}
           <g transform="translate(88, 56) rotate(48)">
             <path d="M0 -18 L6 -6 L6 12 L-6 12 L-6 -6 Z" fill="#F4F1EA" />
             <polygon points="-4,12 4,12 0,22" fill="#FFB020" />
           </g>
-          {/* WASD badge cluster */}
-          <g transform="translate(132, 60)" fontFamily="JetBrains Mono, monospace" fontSize="9" fontWeight="700">
+          <g transform="translate(124, 60)" fontFamily="JetBrains Mono, monospace" fontSize="9" fontWeight="700">
             <rect x="26" y="0" width="20" height="18" rx="4" fill="#1E2942" stroke="#2CE6FF" />
             <text x="33" y="12" fill="#2CE6FF">W</text>
             <rect x="4" y="21" width="20" height="18" rx="4" fill="#1E2942" stroke="#2CE6FF" />
@@ -248,8 +396,12 @@ function renderLessonIllustration(lessonId: string) {
             <text x="33" y="33" fill="#2CE6FF">S</text>
             <rect x="48" y="21" width="20" height="18" rx="4" fill="#1E2942" stroke="#2CE6FF" />
             <text x="55" y="33" fill="#2CE6FF">D</text>
-            <text x="74" y="13" fill="#9EB0CC" fontSize="8.5" fontFamily="Inter, sans-serif">Up / Down</text>
-            <text x="74" y="32" fill="#9EB0CC" fontSize="8.5" fontFamily="Inter, sans-serif">Left / Right</text>
+            <text x="74" y="13" fill="#9EB0CC" fontSize="8.5" fontFamily="Inter, sans-serif">
+              {ru ? 'Вверх / Вниз' : 'Up / Down'}
+            </text>
+            <text x="74" y="32" fill="#9EB0CC" fontSize="8.5" fontFamily="Inter, sans-serif">
+              {ru ? 'Влево / Вправо' : 'Left / Right'}
+            </text>
           </g>
         </svg>
       );
@@ -258,27 +410,29 @@ function renderLessonIllustration(lessonId: string) {
       return (
         <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
-          {/* Core rocket */}
-          <g transform="translate(92, 56)">
+          <g transform="translate(88, 56)">
             <path d="M0 -34 L9 -16 L9 24 L-9 24 L-9 -16 Z" fill="#F4F1EA" />
             <polygon points="-5,24 5,24 0,38" fill="#2CE6FF" />
           </g>
-          {/* Detaching orange boosters */}
-          <g transform="translate(56, 66) rotate(-22)">
+          <g transform="translate(52, 66) rotate(-22)">
             <rect x="-5" y="-18" width="10" height="34" rx="4" fill="#FF5A26" stroke="#FFB020" strokeWidth="1.2" />
           </g>
-          <g transform="translate(128, 66) rotate(22)">
+          <g transform="translate(124, 66) rotate(22)">
             <rect x="-5" y="-18" width="10" height="34" rx="4" fill="#FF5A26" stroke="#FFB020" strokeWidth="1.2" />
           </g>
-          {/* Separation arrows */}
-          <path d="M76 58 L64 62" stroke="#FFB020" strokeWidth="2" markerEnd="" />
-          <path d="M108 58 L120 62" stroke="#FFB020" strokeWidth="2" />
-          {/* Empty bar callout */}
-          <text x="150" y="32" fill="#FFB020" fontSize="9.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">SIDE BOOSTERS: 0%</text>
-          <rect x="150" y="38" width="94" height="8" rx="4" fill="#182238" stroke="#FFB020" strokeWidth="1" />
-          <rect x="150" y="56" width="94" height="24" rx="6" fill="rgba(255,176,32,0.18)" stroke="#FFB020" strokeWidth="1.2" />
-          <text x="158" y="71" fill="#F4F1EA" fontSize="10" fontFamily="JetBrains Mono, monospace" fontWeight="700">PRESS [X] DROP!</text>
-          <text x="150" y="95" fill="#9EB0CC" fontSize="8.5" fontFamily="Inter, sans-serif">Sheds 12t dead weight</text>
+          <path d="M72 58 L60 62" stroke="#FFB020" strokeWidth="2" />
+          <path d="M104 58 L116 62" stroke="#FFB020" strokeWidth="2" />
+          <text x="146" y="32" fill="#FFB020" fontSize="9" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+            {ru ? 'УСКОРИТЕЛИ: 0%' : 'SIDE BOOSTERS: 0%'}
+          </text>
+          <rect x="146" y="38" width="100" height="8" rx="4" fill="#182238" stroke="#FFB020" strokeWidth="1" />
+          <rect x="146" y="56" width="100" height="24" rx="6" fill="rgba(255,176,32,0.18)" stroke="#FFB020" strokeWidth="1.2" />
+          <text x="152" y="71" fill="#F4F1EA" fontSize="9.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+            {ru ? 'НАЖМИТЕ [X]!' : 'PRESS [X] DROP!'}
+          </text>
+          <text x="146" y="95" fill="#9EB0CC" fontSize="8.5" fontFamily="Inter, sans-serif">
+            {ru ? 'Сбросит 12 т груза' : 'Sheds 12t dead weight'}
+          </text>
         </svg>
       );
 
@@ -286,22 +440,27 @@ function renderLessonIllustration(lessonId: string) {
       return (
         <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
-          {/* Atmosphere horizon curve */}
           <path d="M0 90 Q 130 68, 260 90 L 260 112 L 0 112 Z" fill="rgba(44, 230, 255, 0.16)" />
           <path d="M0 90 Q 130 68, 260 90" fill="none" stroke="#2CE6FF" strokeWidth="1.2" strokeDasharray="4 3" />
-          <text x="12" y="104" fill="#2CE6FF" fontSize="8.5" fontFamily="JetBrains Mono, monospace">THICK AIR BELOW</text>
-          <text x="168" y="20" fill="#9EB0CC" fontSize="8.5" fontFamily="JetBrains Mono, monospace">SPACE ABOVE</text>
-          {/* Rocket top + parachute capsule revealed */}
-          <g transform="translate(106, 60)">
+          <text x="12" y="104" fill="#2CE6FF" fontSize="8" fontFamily="JetBrains Mono, monospace">
+            {ru ? 'ПЛОТНЫЙ ВОЗДУХ' : 'THICK AIR BELOW'}
+          </text>
+          <text x="166" y="20" fill="#9EB0CC" fontSize="8" fontFamily="JetBrains Mono, monospace">
+            {ru ? 'КОСМОС ВЫШЕ' : 'SPACE ABOVE'}
+          </text>
+          <g transform="translate(104, 60)">
             <rect x="-8" y="0" width="16" height="26" rx="2" fill="#F4F1EA" />
             <circle cx="0" cy="-6" r="6" fill="#FF5A26" stroke="#F4F1EA" strokeWidth="1.2" />
-            {/* Left & Right nose cone shells popping off */}
             <path d="M-16 -24 Q-26 -8 -18 8 L-13 6 L-13 -22 Z" fill="#CBD5E1" transform="rotate(-24 -16 -8)" />
             <path d="M16 -24 Q26 -8 18 8 L13 6 L13 -22 Z" fill="#CBD5E1" transform="rotate(24 16 -8)" />
           </g>
-          <rect x="150" y="34" width="98" height="24" rx="6" fill="rgba(44,230,255,0.16)" stroke="#2CE6FF" strokeWidth="1.2" />
-          <text x="158" y="49" fill="#2CE6FF" fontSize="10" fontFamily="JetBrains Mono, monospace" fontWeight="700">PRESS [F] POP!</text>
-          <text x="150" y="72" fill="#38E59B" fontSize="8.5" fontFamily="Inter, sans-serif">Unlocks Parachute [P]</text>
+          <rect x="148" y="34" width="102" height="24" rx="6" fill="rgba(44,230,255,0.16)" stroke="#2CE6FF" strokeWidth="1.2" />
+          <text x="155" y="49" fill="#2CE6FF" fontSize="9.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+            {ru ? 'НАЖМИТЕ [F]!' : 'PRESS [F] POP!'}
+          </text>
+          <text x="148" y="72" fill="#38E59B" fontSize="8.5" fontFamily="Inter, sans-serif">
+            {ru ? 'Откроет парашют [P]' : 'Unlocks Parachute [P]'}
+          </text>
         </svg>
       );
 
@@ -309,27 +468,29 @@ function renderLessonIllustration(lessonId: string) {
       return (
         <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
-          {/* Mini Glass Globe */}
-          <g transform="translate(64, 56)">
+          <g transform="translate(60, 56)">
             <circle cx="0" cy="0" r="42" fill="#0D162E" stroke="#38E59B" strokeWidth="3.5" />
             <ellipse cx="0" cy="0" rx="38" ry="14" fill="none" stroke="rgba(44,230,255,0.22)" />
             <ellipse cx="0" cy="0" rx="14" ry="38" fill="none" stroke="rgba(44,230,255,0.22)" />
-            {/* Crosshair */}
             <line x1="-8" y1="0" x2="8" y2="0" stroke="#F4F1EA" strokeWidth="1.4" />
             <line x1="0" y1="-8" x2="0" y2="8" stroke="#F4F1EA" strokeWidth="1.4" />
-            {/* Cyan dot in front */}
             <line x1="0" y1="0" x2="18" y2="-16" stroke="#2CE6FF" strokeWidth="1.2" strokeDasharray="2 2" />
             <circle cx="18" cy="-16" r="5" fill="#2CE6FF" stroke="#F4F1EA" strokeWidth="1" />
-            {/* Amber rim arrow */}
             <g transform="translate(-31, 22) rotate(145)">
               <polygon points="6,0 -5,-5 -2,0 -5,5" fill="#0A1122" stroke="#FFB020" strokeWidth="1.8" />
             </g>
           </g>
-          <circle cx="132" cy="28" r="5" fill="#2CE6FF" stroke="#F4F1EA" strokeWidth="1" />
-          <text x="144" y="31" fill="#2CE6FF" fontSize="9.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">IN FRONT (Steer here)</text>
-          <polygon points="137,56 127,51 130,56 127,61" fill="#0A1122" stroke="#FFB020" strokeWidth="1.6" />
-          <text x="144" y="59" fill="#FFB020" fontSize="9.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">BEHIND (Turn toward)</text>
-          <text x="128" y="86" fill="#38E59B" fontSize="9" fontFamily="JetBrains Mono, monospace">+ CENTER = LOCKED ON!</text>
+          <circle cx="122" cy="28" r="5" fill="#2CE6FF" stroke="#F4F1EA" strokeWidth="1" />
+          <text x="132" y="31" fill="#2CE6FF" fontSize="9" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+            {ru ? 'ВПЕРЕДИ (рули сюда)' : 'IN FRONT (Steer here)'}
+          </text>
+          <polygon points="127,56 117,51 120,56 117,61" fill="#0A1122" stroke="#FFB020" strokeWidth="1.6" />
+          <text x="132" y="59" fill="#FFB020" fontSize="9" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+            {ru ? 'СЗАДИ (поверни туда)' : 'BEHIND (Turn toward)'}
+          </text>
+          <text x="118" y="86" fill="#38E59B" fontSize="8.8" fontFamily="JetBrains Mono, monospace">
+            {ru ? '+ ЦЕНТР = ЗАХВАТ ЦЕЛИ!' : '+ CENTER = LOCKED ON!'}
+          </text>
         </svg>
       );
 
@@ -337,24 +498,24 @@ function renderLessonIllustration(lessonId: string) {
       return (
         <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
-          {/* 4-color Braking Ring Arc */}
-          <g transform="translate(60, 56)">
+          <g transform="translate(56, 56)">
             <circle cx="0" cy="0" r="36" fill="#0D162E" stroke="#1E2942" strokeWidth="7" />
             <path d="M0 -36 A36 36 0 0 1 36 0" fill="none" stroke="#38E59B" strokeWidth="6" />
             <path d="M36 0 A36 36 0 0 1 0 36" fill="none" stroke="#FFB020" strokeWidth="6" />
             <path d="M0 36 A36 36 0 0 1 -36 0" fill="none" stroke="#FF5A26" strokeWidth="6" />
             <path d="M-36 0 A36 36 0 0 1 0 -36" fill="none" stroke="#FF4757" strokeWidth="6" />
-            {/* Retrograde X-Ring */}
             <circle cx="0" cy="0" r="10" fill="rgba(255,138,56,0.18)" stroke="#FF8A38" strokeWidth="2" />
             <line x1="-6" y1="-6" x2="6" y2="6" stroke="#FFB020" strokeWidth="2" />
             <line x1="6" y1="-6" x2="-6" y2="6" stroke="#FFB020" strokeWidth="2" />
           </g>
-          <g fontFamily="JetBrains Mono, monospace" fontSize="9" fontWeight="700">
-            <text x="116" y="25" fill="#38E59B">● GREEN: Cruise Safely</text>
-            <text x="116" y="45" fill="#FFB020">● AMBER: Prepare to Brake</text>
-            <text x="116" y="65" fill="#FF5A26">● ORANGE: HOLD [B] NOW!</text>
-            <text x="116" y="85" fill="#FF4757">● RED: Overshoot! Max Burn</text>
-            <text x="116" y="102" fill="#9EB0CC" fontSize="8" fontFamily="Inter, sans-serif">⊗ = Reverse braking direction</text>
+          <g fontFamily="JetBrains Mono, monospace" fontSize="8.5" fontWeight="700">
+            <text x="108" y="25" fill="#38E59B">{ru ? '● ЗЕЛЁНЫЙ: Крейсер' : '● GREEN: Cruise Safely'}</text>
+            <text x="108" y="45" fill="#FFB020">{ru ? '● ЖЁЛТЫЙ: Приготовься' : '● AMBER: Prepare to Brake'}</text>
+            <text x="108" y="65" fill="#FF5A26">{ru ? '● ОРАНЖ: ЗАЖМИ [B]!' : '● ORANGE: HOLD [B] NOW!'}</text>
+            <text x="108" y="85" fill="#FF4757">{ru ? '● КРАСНЫЙ: Перелёт!' : '● RED: Overshoot! Max Burn'}</text>
+            <text x="108" y="102" fill="#9EB0CC" fontSize="8" fontFamily="Inter, sans-serif">
+              {ru ? '⊗ = направление торможения' : '⊗ = Reverse braking direction'}
+            </text>
           </g>
         </svg>
       );
@@ -363,16 +524,16 @@ function renderLessonIllustration(lessonId: string) {
       return (
         <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
-          {/* Hot reentry shockwave around rocket */}
-          <path d="M32 76 Q 68 24, 104 76" fill="none" stroke="#FF5A26" strokeWidth="4" opacity="0.85" />
-          <path d="M40 82 Q 68 38, 96 82" fill="none" stroke="#FFB020" strokeWidth="2.5" />
-          <g transform="translate(68, 66)">
+          <path d="M30 76 Q 66 24, 102 76" fill="none" stroke="#FF5A26" strokeWidth="4" opacity="0.85" />
+          <path d="M38 82 Q 66 38, 94 82" fill="none" stroke="#FFB020" strokeWidth="2.5" />
+          <g transform="translate(66, 66)">
             <path d="M0 -18 L8 -4 L8 14 L-8 14 L-8 -4 Z" fill="#F4F1EA" />
           </g>
-          {/* Heat gauge */}
-          <text x="122" y="26" fill="#FF4757" fontSize="9.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">SHIP HEAT WARNING</text>
-          <rect x="122" y="33" width="122" height="10" rx="5" fill="#182238" stroke="#4D6491" />
-          <rect x="122" y="33" width="98" height="10" rx="5" fill="url(#wtHeatBar)" />
+          <text x="118" y="26" fill="#FF4757" fontSize="9" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+            {ru ? 'ПЕРЕГРЕВ КОРАБЛЯ' : 'SHIP HEAT WARNING'}
+          </text>
+          <rect x="118" y="33" width="128" height="10" rx="5" fill="#182238" stroke="#4D6491" />
+          <rect x="118" y="33" width="102" height="10" rx="5" fill="url(#wtHeatBar)" />
           <defs>
             <linearGradient id="wtHeatBar" x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#38E59B" />
@@ -380,9 +541,15 @@ function renderLessonIllustration(lessonId: string) {
               <stop offset="100%" stopColor="#FF4757" />
             </linearGradient>
           </defs>
-          <text x="122" y="61" fill="#FF8A5B" fontSize="8.5" fontFamily="Inter, sans-serif">• Mars: Dust crosswinds</text>
-          <text x="122" y="76" fill="#FFD972" fontSize="8.5" fontFamily="Inter, sans-serif">• Venus: 740K scorching heat</text>
-          <text x="122" y="91" fill="#2CE6FF" fontSize="8.5" fontFamily="Inter, sans-serif">• Upgrade Heat Shield in Hangar!</text>
+          <text x="118" y="61" fill="#FF8A5B" fontSize="8.5" fontFamily="Inter, sans-serif">
+            {ru ? '• Марс: пыльные бури' : '• Mars: Dust crosswinds'}
+          </text>
+          <text x="118" y="76" fill="#FFD972" fontSize="8.5" fontFamily="Inter, sans-serif">
+            {ru ? '• Венера: пекло 740K' : '• Venus: 740K scorching heat'}
+          </text>
+          <text x="118" y="91" fill="#2CE6FF" fontSize="8.5" fontFamily="Inter, sans-serif">
+            {ru ? '• Улучши теплозащиту в Ангаре!' : '• Upgrade Heat Shield in Hangar!'}
+          </text>
         </svg>
       );
 
@@ -390,8 +557,9 @@ function renderLessonIllustration(lessonId: string) {
       return (
         <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
-          {/* Left: Atmosphere landing with parachute */}
-          <text x="18" y="18" fill="#38E59B" fontSize="9" fontFamily="JetBrains Mono, monospace" fontWeight="700">WITH AIR (Mars/Titan)</text>
+          <text x="12" y="18" fill="#38E59B" fontSize="8.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+            {ru ? 'ЕСТЬ ВОЗДУХ (Марс)' : 'WITH AIR (Mars/Titan)'}
+          </text>
           <path d="M40 44 A22 20 0 0 1 84 44 Z" fill="#FF5A26" stroke="#F4F1EA" strokeWidth="1.2" />
           <line x1="44" y1="44" x2="62" y2="66" stroke="#CBD5E1" strokeWidth="1" />
           <line x1="80" y1="44" x2="62" y2="66" stroke="#CBD5E1" strokeWidth="1" />
@@ -399,13 +567,15 @@ function renderLessonIllustration(lessonId: string) {
           <line x1="57" y1="80" x2="51" y2="90" stroke="#38E59B" strokeWidth="2" />
           <line x1="67" y1="80" x2="73" y2="90" stroke="#38E59B" strokeWidth="2" />
           <line x1="16" y1="92" x2="112" y2="92" stroke="#38E59B" strokeWidth="1.5" />
-          <text x="20" y="105" fill="#9EB0CC" fontSize="8.5" fontFamily="JetBrains Mono, monospace">[P] Chute + [G] Legs</text>
+          <text x="14" y="105" fill="#9EB0CC" fontSize="8" fontFamily="JetBrains Mono, monospace">
+            {ru ? '[P] Купол + [G] Опоры' : '[P] Chute + [G] Legs'}
+          </text>
 
-          {/* Divider */}
           <line x1="130" y1="12" x2="130" y2="104" stroke="#283859" strokeWidth="1.2" strokeDasharray="3 3" />
 
-          {/* Right: Vacuum Moon/Mercury */}
-          <text x="142" y="18" fill="#FFB020" fontSize="9" fontFamily="JetBrains Mono, monospace" fontWeight="700">NO AIR (Moon/Merc)</text>
+          <text x="138" y="18" fill="#FFB020" fontSize="8.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+            {ru ? 'ВАКУУМ (Луна/Мерк)' : 'NO AIR (Moon/Merc)'}
+          </text>
           <g transform="translate(194, 58)">
             <rect x="-6" y="-12" width="12" height="20" rx="2" fill="#F4F1EA" />
             <line x1="-6" y1="6" x2="-12" y2="16" stroke="#2CE6FF" strokeWidth="2" />
@@ -413,7 +583,9 @@ function renderLessonIllustration(lessonId: string) {
             <polygon points="-4,8 4,8 0,24" fill="#FFB020" />
           </g>
           <line x1="144" y1="92" x2="244" y2="92" stroke="#94A3B8" strokeWidth="1.5" />
-          <text x="146" y="105" fill="#FFB020" fontSize="8.5" fontFamily="JetBrains Mono, monospace">ROCKETS ONLY! &lt;8 m/s</text>
+          <text x="142" y="105" fill="#FFB020" fontSize="8" fontFamily="JetBrains Mono, monospace">
+            {ru ? 'ТОЛЬКО ДВИГАТЕЛИ! <8 м/с' : 'ROCKETS ONLY! <8 m/s'}
+          </text>
         </svg>
       );
 
@@ -423,29 +595,31 @@ function renderLessonIllustration(lessonId: string) {
         <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
           <path d="M0 92 Q 130 82, 260 92 L260 112 L0 112 Z" fill="#1E2942" />
-          {/* Astronaut */}
-          <g transform="translate(52, 68)">
+          <g transform="translate(48, 68)">
             <circle cx="0" cy="-14" r="7" fill="#F4F1EA" stroke="#2CE6FF" strokeWidth="1.4" />
             <rect x="-5" y="-6" width="10" height="14" rx="3" fill="#F4F1EA" />
             <rect x="-9" y="-5" width="4" height="10" rx="1" fill="#FF5A26" />
             <polygon points="-8,5 -6,5 -7,14" fill="#2CE6FF" />
           </g>
-          {/* Glowing Crystal */}
-          <g transform="translate(114, 78)">
+          <g transform="translate(110, 78)">
             <polygon points="0,-18 8,-4 5,10 -5,10 -8,-4" fill="#2CE6FF" stroke="#F4F1EA" strokeWidth="1.2" />
-            <text x="-16" y="-24" fill="#2CE6FF" fontSize="8.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">[E] MINE</text>
+            <text x="-20" y="-24" fill="#2CE6FF" fontSize="8" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+              {ru ? '[E] ДОБЫТЬ' : '[E] MINE'}
+            </text>
           </g>
-          {/* Flag */}
           <g transform="translate(166, 66)">
             <line x1="0" y1="-16" x2="0" y2="20" stroke="#F4F1EA" strokeWidth="2" />
             <rect x="0" y="-16" width="18" height="11" fill="#FF5A26" />
-            <text x="-10" y="-22" fill="#FFB020" fontSize="8.5" fontFamily="JetBrains Mono, monospace">[F] FLAG</text>
+            <text x="-12" y="-22" fill="#FFB020" fontSize="8" fontFamily="JetBrains Mono, monospace">
+              {ru ? '[F] ФЛАГ' : '[F] FLAG'}
+            </text>
           </g>
-          {/* Outpost Dome */}
           <g transform="translate(222, 86)">
             <path d="M-20 0 A20 18 0 0 1 20 0 Z" fill="#243B64" stroke="#38E59B" strokeWidth="1.8" />
             <rect x="-5" y="-9" width="10" height="9" rx="1" fill="#38E59B" opacity="0.7" />
-            <text x="-28" y="-24" fill="#38E59B" fontSize="8.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">[O] OUTPOST</text>
+            <text x="-24" y="-24" fill="#38E59B" fontSize="8" fontFamily="JetBrains Mono, monospace" fontWeight="700">
+              {ru ? '[O] БАЗА' : '[O] OUTPOST'}
+            </text>
           </g>
         </svg>
       );
@@ -458,8 +632,9 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({
   onClose,
   onSpotlightChange,
 }) => {
+  const { lang, t } = useI18n();
   const [lessonIndex, setLessonIndex] = useState(0);
-  const lessons = buildLessons(difficulty);
+  const lessons = buildLessons(difficulty, lang);
   const currentLesson = lessons[lessonIndex] ?? lessons[0];
 
   useEffect(() => {
@@ -501,7 +676,6 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({
 
   return (
     <>
-      {/* Soft framing scrim that lets spotlighted live HUD controls shine right through */}
       <div className="walkthrough-scrim" aria-hidden="true" />
 
       <div
@@ -511,12 +685,11 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({
         aria-labelledby="walkthrough-lesson-title"
       >
         <div className="walkthrough-card">
-          {/* Header */}
           <div className="wt-header">
             <div className="wt-header-left">
               <span className="wt-kicker mono">
                 <GraduationCap size={13} />
-                INTERACTIVE FLIGHT SCHOOL · LESSON {lessonIndex + 1} / {lessons.length}
+                {t('wt.kicker', { n: lessonIndex + 1, total: lessons.length })}
               </span>
               <h2 id="walkthrough-lesson-title" className="wt-title">
                 {currentLesson.title}
@@ -527,13 +700,12 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({
               className="wt-close-btn"
               onClick={onClose}
               aria-label="Close Flight School Walkthrough"
-              title="Close Flight School [Esc]"
+              title="Esc"
             >
               <X size={16} />
             </button>
           </div>
 
-          {/* Clickable 9-Lesson Step Tabs */}
           <div className="wt-step-tabs" role="tablist" aria-label="Flight School Topics">
             {lessons.map((lesson, idx) => (
               <button
@@ -552,52 +724,47 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({
             ))}
           </div>
 
-          {/* Scrollable Lesson Body */}
           <div className="wt-body">
-            {/* Spotlight Beacon Bar */}
             <div className="wt-spotlight-callout">
               <Sparkles size={13} className="wt-spotlight-icon" />
               <span>{currentLesson.spotlightHint}</span>
             </div>
 
-            {/* Visual SVG Diagram Stage */}
             <div className="wt-visual-stage">
-              {renderLessonIllustration(currentLesson.id)}
+              {renderLessonIllustration(currentLesson.id, lang)}
             </div>
 
-            {/* 4 Structured Mini-Blocks */}
             <div className="wt-blocks-grid">
               <div className="wt-mini-block">
                 <span className="wt-block-kicker kicker-cyan">
-                  <HelpCircle size={12} /> WHAT IT IS
+                  <HelpCircle size={12} /> {t('wt.whatItIs')}
                 </span>
                 <p>{currentLesson.whatItIs}</p>
               </div>
 
               <div className="wt-mini-block">
                 <span className="wt-block-kicker kicker-mint">
-                  <Wrench size={12} /> HOW IT WORKS
+                  <Wrench size={12} /> {t('wt.howItWorks')}
                 </span>
                 <p>{currentLesson.howItWorks}</p>
               </div>
 
               <div className="wt-mini-block wt-block-full">
                 <span className="wt-block-kicker kicker-orange">
-                  <Clock size={12} /> WHEN IT&apos;S IMPORTANT
+                  <Clock size={12} /> {t('wt.whenImportant')}
                 </span>
                 <p>{currentLesson.whenImportant}</p>
               </div>
 
               <div className="wt-keep-in-mind wt-block-full">
                 <span className="wt-keep-kicker">
-                  <AlertTriangle size={13} /> KEEP IN MIND...
+                  <AlertTriangle size={13} /> {t('wt.keepInMind')}
                 </span>
                 <p>{currentLesson.keepInMind}</p>
               </div>
             </div>
           </div>
 
-          {/* Footer Navigation */}
           <div className="wt-footer">
             <button
               type="button"
@@ -606,11 +773,11 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({
               onClick={() => setLessonIndex((i) => Math.max(0, i - 1))}
             >
               <ChevronLeft size={15} />
-              <span>BACK</span>
+              <span>{t('wt.back')}</span>
             </button>
 
             <span className="wt-footer-hint mono">
-              <BookOpen size={12} /> GAME PAUSED WHILE LEARNING
+              <BookOpen size={12} /> {t('wt.pausedHint')}
             </span>
 
             {isLast ? (
@@ -620,7 +787,7 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({
                 onClick={onClose}
               >
                 <Play size={14} />
-                <span>READY TO FLY!</span>
+                <span>{t('wt.readyToFly')}</span>
               </button>
             ) : (
               <button
@@ -628,7 +795,7 @@ export const WalkthroughModal: React.FC<WalkthroughModalProps> = ({
                 className="wt-next-btn"
                 onClick={() => setLessonIndex((i) => Math.min(lessons.length - 1, i + 1))}
               >
-                <span>NEXT</span>
+                <span>{t('wt.next')}</span>
                 <ChevronRight size={15} />
               </button>
             )}

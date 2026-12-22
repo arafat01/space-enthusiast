@@ -16,8 +16,8 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { DIFFICULTIES } from '../data/difficulty';
-import { PLANETS, RESOURCE_META } from '../data/planets';
+import { PLANETS } from '../data/planets';
+import { LanguageSwitcher, useI18n } from '../i18n/i18n';
 import type {
   DifficultyId,
   FailureReport,
@@ -52,6 +52,8 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   onOpenGuide,
   onResetProgress,
 }) => {
+  const { t, difficultyLabel, difficultySubtitle, planetOutpostName } = useI18n();
+
   const isReturning =
     hasSavedExpedition ??
     (progress.totalLandings > 0 ||
@@ -62,27 +64,29 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
     <div className="title-overlay-shell" role="dialog" aria-label="Space Enthusiast Mission Start">
       <div className="title-console-card">
         <div className="title-emblem-row">
-          <span className="nasa-patch-pill mono">SPACE ENTHUSIAST · 3D AVIONICS</span>
-          {isReturning && (
-            <span className="save-status-pill mono">
-              {progress.discoveredPlanets.length}/6 WORLDS · {progress.outposts.length} OUTPOSTS
-            </span>
-          )}
+          <span className="nasa-patch-pill mono">{t('title.kicker')}</span>
+          <LanguageSwitcher />
         </div>
 
-        <h1 className="title-main-heading">SPACE ENTHUSIAST</h1>
-        <p className="title-tagline">
-          Launch multi-stage rockets from Earth across the Moon, Mars, Venus, Mercury, and Titan.
-          Navigate with the 3D Glass-Globe Radar, brave planetary weather, mine exotic crystals,
-          and build deep-space Outposts.
-        </p>
+        {isReturning && (
+          <div className="title-save-row">
+            <span className="save-status-pill mono">
+              {t('title.worldsStats', {
+                worlds: progress.discoveredPlanets.length,
+                outposts: progress.outposts.length,
+              })}
+            </span>
+          </div>
+        )}
+
+        <h1 className="title-main-heading">{t('title.heading')}</h1>
+        <p className="title-tagline">{t('title.tagline')}</p>
 
         {/* Difficulty Selector */}
         <div className="title-diff-section">
-          <span className="title-section-kicker">SELECT FLIGHT DIFFICULTY</span>
-          <div className="diff-card-list" role="radiogroup" aria-label="Difficulty Selection">
+          <span className="title-section-kicker">{t('title.selectDiff')}</span>
+          <div className="diff-card-list" role="radiogroup" aria-label={t('title.selectDiff')}>
             {DIFF_ORDER.map((id) => {
-              const cfg = DIFFICULTIES[id];
               const selected = difficulty === id;
               return (
                 <button
@@ -95,9 +99,9 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                 >
                   <div className="diff-card-head">
                     <span className="diff-radio-dot" />
-                    <strong>{cfg.label}</strong>
+                    <strong>{difficultyLabel(id)}</strong>
                   </div>
-                  <p>{cfg.subtitle}</p>
+                  <p>{difficultySubtitle(id)}</p>
                 </button>
               );
             })}
@@ -113,7 +117,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               onClick={onStartMission}
             >
               <Play size={18} />
-              <span>{isReturning ? 'CONTINUE MISSION' : 'LAUNCH MISSION'}</span>
+              <span>{isReturning ? t('title.continueMission') : t('title.launchMission')}</span>
             </button>
 
             {onStartWalkthrough && (
@@ -123,15 +127,13 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                 onClick={onStartWalkthrough}
               >
                 <GraduationCap size={17} />
-                <span>FLIGHT SCHOOL WALKTHROUGH</span>
+                <span>{t('title.walkthroughBtn')}</span>
               </button>
             )}
           </div>
 
           {onStartWalkthrough && (
-            <p className="title-walkthrough-note">
-              New to spaceflight? Take the 1-minute visual tour while safely paused!
-            </p>
+            <p className="title-walkthrough-note">{t('title.walkthroughNote')}</p>
           )}
 
           <button
@@ -140,21 +142,23 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
             onClick={onOpenGuide}
           >
             <HelpCircle size={17} />
-            <span>HOW TO READ 3D RADAR</span>
+            <span>{t('title.radarGuideBtn')}</span>
           </button>
         </div>
 
         {isReturning && onResetProgress && (
           <div className="title-footer-meta">
             <span className="mono">
-              ACTIVE PAD: {PLANETS[progress.currentLaunchpad]?.outpostName.toUpperCase()}
+              {t('title.activePad', {
+                pad: planetOutpostName(progress.currentLaunchpad).toUpperCase(),
+              })}
             </span>
             <button
               type="button"
               className="btn-reset-link"
               onClick={onResetProgress}
             >
-              Reset Save
+              {t('title.resetSave')}
             </button>
           </div>
         )}
@@ -182,7 +186,21 @@ export const FailureModal: React.FC<FailureModalProps> = ({
   onRelaunchOutpost,
   onOpenHangar,
 }) => {
+  const { t, lang, planetOutpostName, translateFailure } = useI18n();
   if (!report) return null;
+
+  const localizedReport = translateFailure(report);
+
+  // Translate matching English outpost name when in Russian
+  let localizedPad = launchpadName;
+  if (lang === 'ru') {
+    for (const id of Object.keys(PLANETS) as PlanetId[]) {
+      if (PLANETS[id].outpostName.toLowerCase() === launchpadName.toLowerCase()) {
+        localizedPad = planetOutpostName(id);
+        break;
+      }
+    }
+  }
 
   return (
     <div
@@ -194,48 +212,46 @@ export const FailureModal: React.FC<FailureModalProps> = ({
       <div className="retro-modal failure-modal">
         <div className="modal-header failure-header">
           <div className="modal-title-group">
-            <span className="modal-kicker kicker-danger">
-              TELEMETRY LOSS · POST-MORTEM ANALYSIS
-            </span>
+            <span className="modal-kicker kicker-danger">{t('fail.kicker')}</span>
             <h2 id="failure-modal-title" className="modal-title title-danger">
               <AlertOctagon size={22} />
-              {report.title}
+              {localizedReport.title}
             </h2>
           </div>
         </div>
 
         <div className="modal-body failure-body">
-          <p className="failure-detail-text">{report.detail}</p>
+          <p className="failure-detail-text">{localizedReport.detail}</p>
 
           {/* Post-Mortem Telemetry Strip */}
-          {(report.impactSpeed !== undefined ||
-            report.tiltDeg !== undefined ||
-            report.temperature !== undefined) && (
+          {(localizedReport.impactSpeed !== undefined ||
+            localizedReport.tiltDeg !== undefined ||
+            localizedReport.temperature !== undefined) && (
             <div className="failure-telemetry-grid">
-              {report.impactSpeed !== undefined && (
+              {localizedReport.impactSpeed !== undefined && (
                 <div className="fail-stat-card">
                   <Gauge size={16} className="fail-stat-icon" />
-                  <span className="fail-stat-label">IMPACT SPEED</span>
+                  <span className="fail-stat-label">{t('fail.impactSpeed')}</span>
                   <span className="fail-stat-val mono">
-                    {report.impactSpeed.toFixed(1)} m/s
+                    {localizedReport.impactSpeed.toFixed(1)} {t('unit.ms')}
                   </span>
                 </div>
               )}
-              {report.tiltDeg !== undefined && (
+              {localizedReport.tiltDeg !== undefined && (
                 <div className="fail-stat-card">
                   <Compass size={16} className="fail-stat-icon" />
-                  <span className="fail-stat-label">LANDING TILT</span>
+                  <span className="fail-stat-label">{t('fail.landingTilt')}</span>
                   <span className="fail-stat-val mono">
-                    {Math.round(report.tiltDeg)}°
+                    {Math.round(localizedReport.tiltDeg)}°
                   </span>
                 </div>
               )}
-              {report.temperature !== undefined && (
+              {localizedReport.temperature !== undefined && (
                 <div className="fail-stat-card">
                   <Flame size={16} className="fail-stat-icon" />
-                  <span className="fail-stat-label">PEAK HULL TEMP</span>
+                  <span className="fail-stat-label">{t('fail.peakTemp')}</span>
                   <span className="fail-stat-val mono">
-                    {Math.round(report.temperature)} K
+                    {Math.round(localizedReport.temperature)} K
                   </span>
                 </div>
               )}
@@ -246,25 +262,23 @@ export const FailureModal: React.FC<FailureModalProps> = ({
           <div className="failure-tip-box">
             <ShieldAlert size={18} className="tip-icon" />
             <div>
-              <span className="tip-kicker">FLIGHT DIRECTOR TIP</span>
-              <p>{report.tip}</p>
+              <span className="tip-kicker">{t('fail.tipKicker')}</span>
+              <p>{localizedReport.tip}</p>
             </div>
           </div>
 
-          <p className="failure-reassurance">
-            Your collected resources, upgrades, and built Outposts are safely preserved.
-          </p>
+          <p className="failure-reassurance">{t('fail.reassurance')}</p>
         </div>
 
         <div className="modal-footer failure-footer">
-          {report.canRetryCheckpoint && (
+          {localizedReport.canRetryCheckpoint && (
             <button
               type="button"
               className="btn-retry-checkpoint"
               onClick={onRetryCheckpoint}
             >
               <RotateCcw size={16} />
-              <span>RETRY APPROACH CHECKPOINT</span>
+              <span>{t('fail.retryCheckpoint')}</span>
             </button>
           )}
           <button
@@ -273,7 +287,7 @@ export const FailureModal: React.FC<FailureModalProps> = ({
             onClick={onRelaunchOutpost}
           >
             <Rocket size={16} />
-            <span>FREE RELAUNCH ({launchpadName.toUpperCase()})</span>
+            <span>{t('fail.relaunchOutpost', { pad: localizedPad.toUpperCase() })}</span>
           </button>
           <button
             type="button"
@@ -281,7 +295,7 @@ export const FailureModal: React.FC<FailureModalProps> = ({
             onClick={onOpenHangar}
           >
             <Wrench size={15} />
-            <span>HANGAR</span>
+            <span>{t('fail.hangar')}</span>
           </button>
         </div>
       </div>
@@ -306,15 +320,21 @@ export const DiscoveryBanner: React.FC<DiscoveryBannerProps> = ({
   bonusText,
   onDismiss,
 }) => {
+  const { t, lang, planetName, planetSubtitle, planetWeather, resourceName } = useI18n();
   if (!planetId) return null;
+
   const planet = PLANETS[planetId];
-  const resMeta = planet.resource ? RESOURCE_META[planet.resource] : null;
+  const localizedPlanetName = planetName(planetId).toUpperCase();
 
   const rewardLabel =
-    bonusText ??
-    (resMeta
-      ? `+5 ${resMeta.short} First Discovery Science Bonus!`
-      : '+5 Expedition Science Bonus!');
+    lang === 'ru'
+      ? planet.resource
+        ? t('disc.defaultBonus', { res: resourceName(planet.resource) })
+        : t('disc.genericBonus')
+      : bonusText ??
+        (planet.resource
+          ? t('disc.defaultBonus', { res: resourceName(planet.resource) })
+          : t('disc.genericBonus'));
 
   return (
     <div
@@ -331,21 +351,21 @@ export const DiscoveryBanner: React.FC<DiscoveryBannerProps> = ({
           <span className="discovery-kicker">
             {isVictory ? (
               <>
-                <Sparkles size={12} /> SPACE ENTHUSIAST EXPEDITION COMPLETE · TITAN CONQUERED
+                <Sparkles size={12} /> {t('disc.victoryKicker')}
               </>
             ) : (
-              <>FIRST PLANETARY LANDING DISCOVERY</>
+              <>{t('disc.firstKicker')}</>
             )}
           </span>
           <h3 className="discovery-title">
             {isVictory
-              ? `VICTORY ON ${planet.name.toUpperCase()}!`
-              : `WELCOME TO ${planet.name.toUpperCase()}`}
+              ? t('disc.victoryTitle', { planet: localizedPlanetName })
+              : t('disc.welcomeTitle', { planet: localizedPlanetName })}
           </h3>
           <p className="discovery-sub">
             {isVictory
-              ? 'You mastered every world from Earth to Saturn’s hazy methane moon! Continue free-roam exploration, plant flags, or max out every Tier 4 upgrade.'
-              : `${planet.subtitle} — ${planet.weatherLabel}`}
+              ? t('disc.victorySub')
+              : `${planetSubtitle(planetId)} — ${planetWeather(planetId)}`}
           </p>
           <div className="discovery-reward-pill mono">{rewardLabel}</div>
         </div>

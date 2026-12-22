@@ -24,6 +24,8 @@ import type {
 } from '../types/game';
 import { createInitialEvaState, spawnPlanetCrystals, stepEvaPhysics } from './evaPhysics';
 import {
+  BOOSTER_FUEL_MAX,
+  BOOSTER_THRUST,
   computeShipMass,
   createInitialShipState,
   FIXED_DT,
@@ -510,7 +512,7 @@ export class GameController {
       ...this.ship,
       coreFuel: specs.fuel.mass,
       maxCoreFuel: specs.fuel.mass,
-      boosterFuel: 16.0,
+      boosterFuel: BOOSTER_FUEL_MAX,
       boostersAttached: true,
       boostersIgnited: false,
       fairingAttached: true,
@@ -893,14 +895,14 @@ export class GameController {
     const boostersReady = this.ship.boostersAttached && this.ship.boosterFuel > 0;
     const shipMass = computeShipMass(this.ship);
     const padWeight = shipMass * originPlanet.surfaceGravity;
-    // Target a safe, steady TWR ~1.35 liftoff (paired with the smooth ascent speed limiter)
+    // Target a calm, steady TWR ~1.28 liftoff (paired with the smooth ascent speed limiter)
     // so tilting 25-35° keeps climbing cleanly instead of sinking back toward the ground
-    const desiredTotalThrust = Math.max(padWeight * 1.35, shipMass * 3.5);
-    const initialBoosterThrust = boostersReady ? 440 * 0.76 : 0;
+    const desiredTotalThrust = Math.max(padWeight * 1.28, shipMass * 3.0);
+    const initialBoosterThrust = boostersReady ? BOOSTER_THRUST * 0.76 : 0;
     const neededMainThrust = Math.max(0, desiredTotalThrust - initialBoosterThrust);
     const calmThrottle = Math.min(
       1.0,
-      Math.max(boostersReady ? 0.35 : 0.45, neededMainThrust / Math.max(1, specs.engines.thrust))
+      Math.max(boostersReady ? 0.3 : 0.42, neededMainThrust / Math.max(1, specs.engines.thrust))
     );
 
     this.ship = {
