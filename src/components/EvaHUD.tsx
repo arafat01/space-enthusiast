@@ -27,6 +27,7 @@ export interface EvaHUDProps {
   crystals: CrystalNode[];
   resources: ResourceInventory;
   outposts: PlanetId[];
+  pointerLocked?: boolean;
   onMineHold: (active: boolean) => void;
   onBoardShip: () => void;
   onPlantFlag: () => void;
@@ -42,6 +43,7 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
   crystals,
   resources,
   outposts,
+  pointerLocked = false,
   onMineHold,
   onBoardShip,
   onPlantFlag,
@@ -131,6 +133,33 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
           <span className="mining-hint">{t('eva.miningHint')}</span>
         </div>
       )}
+
+      {/* TINY GTA/CS2 CENTER AIM DOT WHEN MOUSE-LOOK IS LOCKED */}
+      {pointerLocked && <div className="eva-center-dot" aria-hidden="true" />}
+
+      {/* BOTTOM-CENTER EVA CONTROLS STRIP */}
+      <div
+        className={`eva-controls-strip ${pointerLocked ? 'is-locked' : ''}`}
+        aria-label="EVA Controls"
+      >
+        {pointerLocked ? (
+          <>
+            <span className="eva-ctrl-active-badge mono">{t('eva.ctrlMouseLookActive')}</span>
+            <span><kbd>ESC</kbd> {t('eva.ctrlEscCursor')}</span>
+            <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {t('eva.ctrlMove')}</span>
+            <span><kbd>Shift</kbd> {t('eva.ctrlSprint')}</span>
+            <span><kbd>Space</kbd> {t('eva.ctrlJetpackShort')}</span>
+          </>
+        ) : (
+          <>
+            <span className="eva-ctrl-mouse-cue">{t('eva.ctrlClickLook')}</span>
+            <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {t('eva.ctrlWalk')}</span>
+            <span><kbd>Shift</kbd> {t('eva.ctrlSprint')}</span>
+            <span><kbd>Space</kbd> {t('eva.ctrlJumpJet')}</span>
+            <span><kbd>E</kbd> {t('eva.ctrlMineBoard')}</span>
+          </>
+        )}
+      </div>
 
       {/* BOTTOM EVA CONSOLE */}
       <div className="eva-bottom-dock">

@@ -229,6 +229,8 @@ export interface ControlInput {
   evaMoveX: number;     // -1..1
   evaMoveZ: number;     // -1..1
   evaJumpHold: boolean;
+  evaCameraYaw: number; // radians, camera heading in local east/north tangent frame
+  evaSprint: boolean;   // Shift key sprint on foot
 }
 
 export interface SaveProgress {

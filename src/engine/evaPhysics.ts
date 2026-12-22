@@ -10,7 +10,8 @@ import type {
   Vec3Tuple,
 } from '../types/game';
 
-const EVA_WALK_SPEED = 6.5;
+const EVA_WALK_SPEED = 6.8;
+const EVA_SPRINT_SPEED = 10.5;
 const EVA_CRYSTAL_COUNT = 7;
 const EVA_MINING_RADIUS = 4.2;
 const EVA_MINING_TIME_S = 1.0;
@@ -23,7 +24,13 @@ function toTuple(v: Vector3): Vec3Tuple {
   return { x: v.x, y: v.y, z: v.z };
 }
 
-function buildTangentBasis(up: Vector3): { east: Vector3; north: Vector3 } {
+function lerpAngle(current: number, target: number, alpha: number): number {
+  let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return current + diff * MathUtils.clamp(alpha, 0, 1);
+}
+
+export function buildEvaTangentBasis(up: Vector3): { east: Vector3; north: Vector3 } {
   const ref = Math.abs(up.z) < 0.92 ? new Vector3(0, 0, -1) : new Vector3(0, 1, 0);
   const east = new Vector3().crossVectors(ref, up).normalize();
   const north = new Vector3().crossVectors(up, east).normalize();
@@ -64,7 +71,7 @@ export function spawnPlanetCrystals(
     up.normalize();
   }
 
-  const { east, north } = buildTangentBasis(up);
+  const { east, north } = buildEvaTangentBasis(up);
   const seed = hashSeed(
     `${planetId}:${Math.round(anchorPos.x)}:${Math.round(anchorPos.y)}:${Math.round(anchorPos.z)}`
   );
@@ -126,7 +133,7 @@ export function createInitialEvaState(
     up.normalize();
   }
 
-  const { east } = buildTangentBasis(up);
+  const { east } = buildEvaTangentBasis(up);
   const offsetDist = 5.5;
   const arcRad = offsetDist / planet.radius;
 
@@ -187,13 +194,22 @@ export function stepEvaPhysics(
   const relPos = pos.clone().sub(center);
   const currentRadius = relPos.length();
   const up = currentRadius > 1e-5 ? relPos.clone().divideScalar(currentRadius) : new Vector3(0, 1, 0);
-  const { east, north } = buildTangentBasis(up);
+  const { east, north } = buildEvaTangentBasis(up);
 
   // Decompose velocity into radial and tangent components
   let vRad = vel.dot(up);
   const vTan = vel.clone().addScaledVector(up, -vRad);
 
-  // Tangent movement input (evaMoveX: +right/east, evaMoveZ: +forward/north)
+  // Camera-relative GTA / Outer-Wilds locomotion on the spherical surface tangent plane
+  const camYaw = Number.isFinite(input.evaCameraYaw) ? input.evaCameraYaw : 0;
+  const camFwd = east
+    .clone()
+    .multiplyScalar(Math.sin(camYaw))
+    .addScaledVector(north, Math.cos(camYaw))
+    .normalize();
+  const camRight = new Vector3().crossVectors(camFwd, up).normalize();
+
+  // Tangent movement input (evaMoveX: +right, evaMoveZ: +forward relative to camera)
   let mx = MathUtils.clamp(input.evaMoveX, -1, 1);
   let mz = MathUtils.clamp(input.evaMoveZ, -1, 1);
   const moveLen = Math.hypot(mx, mz);
@@ -208,15 +224,18 @@ export function stepEvaPhysics(
   let jetpackFiring = false;
   const events: string[] = [];
 
+  const moveSpeed = input.evaSprint ? EVA_SPRINT_SPEED : EVA_WALK_SPEED;
   const desiredTanVel = new Vector3();
   if (moveLen > 0.05) {
     desiredTanVel
-      .addScaledVector(east, mx * EVA_WALK_SPEED)
-      .addScaledVector(north, mz * EVA_WALK_SPEED);
-    headingYaw = Math.atan2(mx, mz);
+      .addScaledVector(camFwd, mz * moveSpeed)
+      .addScaledVector(camRight, mx * moveSpeed);
+    const targetHeading = Math.atan2(desiredTanVel.dot(east), desiredTanVel.dot(north));
+    headingYaw = lerpAngle(headingYaw, targetHeading, 12 * dt);
   }
 
-  const tanLerp = grounded ? (moveLen > 0.05 ? 14 : 15) : moveLen > 0.05 ? 5.5 : 1.5;
+  // Crisp ground traction so walking & low-g lunar hopping feel snappy and never icy
+  const tanLerp = grounded ? 16 : moveLen > 0.05 ? 6.5 : 1.5;
   vTan.lerp(desiredTanVel, Math.min(1, tanLerp * dt));
 
   const walking = grounded && moveLen > 0.1;

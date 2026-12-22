@@ -280,6 +280,10 @@ const DICT: Record<Lang, Record<string, string>> = {
     'ctrl.cut0': 'Cut 0%',
     'ctrl.hitBrakes': 'Hit Brakes',
     'ctrl.cockpit': 'Cockpit',
+    'ctrl.clickSkyMouse': 'Click Sky: Mouse Steer',
+    'ctrl.mouseToggle': 'Toggle',
+    'hud.mouseSteer': 'MOUSE [M]',
+    'hud.mouseActivePill': 'MOUSE ACTIVE · PRESS [ESC] FOR CURSOR',
 
     // Telemetry Cluster
     'inst.power': 'POWER',
@@ -300,6 +304,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'tip.hangar': 'Open Rocket Hangar to upgrade Fuel, Engines, Radar & Heat Shield',
     'tip.camera': 'Switch between Chase View and Inside Cockpit View [C]',
     'tip.touch': 'Toggle On-Screen Touch Controls',
+    'tip.mouseSteer': 'Toggle Mouse Flight Steering — click 3D sky to lock mouse, ESC to unlock',
     'tip.mute': 'Mute Audio',
     'tip.unmute': 'Unmute Audio',
     'tip.radarGuide': 'Quick Reference: How to Read the 3D Radar [H]',
@@ -395,6 +400,15 @@ const DICT: Record<Lang, Record<string, string>> = {
     'eva.walkCloser': 'WALK CLOSER',
     'eva.openHangar': 'OPEN HANGAR',
     'eva.upgrades': 'UPGRADES',
+    'eva.ctrlClickLook': 'Click Screen: Mouse-Look (GTA/CS2)',
+    'eva.ctrlWalk': 'Walk',
+    'eva.ctrlSprint': 'Sprint',
+    'eva.ctrlJumpJet': 'Jump / Jetpack',
+    'eva.ctrlMineBoard': 'Mine / Board',
+    'eva.ctrlMouseLookActive': 'MOUSE-LOOK ACTIVE',
+    'eva.ctrlEscCursor': 'FOR CURSOR',
+    'eva.ctrlMove': 'Move',
+    'eva.ctrlJetpackShort': 'Jetpack',
 
     // Hangar Modal
     'hangar.kicker': 'VEHICLE ASSEMBLY & OUTPOST BAY',
@@ -585,6 +599,10 @@ const DICT: Record<Lang, Record<string, string>> = {
     'ctrl.cut0': 'Стоп 0%',
     'ctrl.hitBrakes': 'Тормоз',
     'ctrl.cockpit': 'Кабина',
+    'ctrl.clickSkyMouse': 'Клик по небу: мышь',
+    'ctrl.mouseToggle': 'Мышь',
+    'hud.mouseSteer': 'МЫШЬ [M]',
+    'hud.mouseActivePill': 'МЫШЬ АКТИВНА · [ESC] — КУРСОР',
 
     // Telemetry Cluster
     'inst.power': 'МОЩНОСТЬ',
@@ -605,6 +623,7 @@ const DICT: Record<Lang, Record<string, string>> = {
     'tip.hangar': 'Открыть Ангар для улучшения баков, двигателей, радара и теплозащиты',
     'tip.camera': 'Переключить вид снаружи / из кабины [C]',
     'tip.touch': 'Показать или скрыть сенсорное управление',
+    'tip.mouseSteer': 'Управление полётом мышью — кликните по небу для захвата мыши, ESC чтобы освободить',
     'tip.mute': 'Выключить звук',
     'tip.unmute': 'Включить звук',
     'tip.radarGuide': 'Справка: как читать 3D-радар [H]',
@@ -700,6 +719,15 @@ const DICT: Record<Lang, Record<string, string>> = {
     'eva.walkCloser': 'ПОДОЙДИТЕ БЛИЖЕ',
     'eva.openHangar': 'ОТКРЫТЬ АНГАР',
     'eva.upgrades': 'УЛУЧШЕНИЯ',
+    'eva.ctrlClickLook': 'Клик по экрану: обзор мышью (GTA/CS2)',
+    'eva.ctrlWalk': 'Ходьба',
+    'eva.ctrlSprint': 'Бег',
+    'eva.ctrlJumpJet': 'Прыжок / Ранец',
+    'eva.ctrlMineBoard': 'Добыть / В ракету',
+    'eva.ctrlMouseLookActive': 'ОБЗОР МЫШЬЮ АКТИВЕН',
+    'eva.ctrlEscCursor': 'КУРСОР',
+    'eva.ctrlMove': 'Движение',
+    'eva.ctrlJetpackShort': 'Ранец',
 
     // Hangar Modal
     'hangar.kicker': 'СБОРОЧНЫЙ ЦЕХ И КОСМИЧЕСКИЕ БАЗЫ',

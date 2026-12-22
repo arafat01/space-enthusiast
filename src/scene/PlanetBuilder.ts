@@ -260,11 +260,18 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
     ad[idx + 3] = 255;
 
     // Write 512x256 bump map cleanly (for 1024x512 Earth, sample every even x/y coordinate)
+    // Smoothly flatten bump values right at extreme poles (v < 0.06 || v > 0.94) so
+    // equirectangular UV bump derivatives never produce radial spokes at the pole!
     if (w === bw || ((x & 1) === 0 && (y & 1) === 0)) {
       const bx = w === bw ? x : x >> 1;
       const by = h === bh ? y : y >> 1;
       const bIdx = (by * bw + bx) * 4;
-      const bv = THREE.MathUtils.clamp(Math.round(bumpVal), 0, 255);
+      const vNorm = by / (bh - 1);
+      const poleFlat = Math.min(
+        THREE.MathUtils.smoothstep(vNorm, 0.0, 0.075),
+        THREE.MathUtils.smoothstep(1.0 - vNorm, 0.0, 0.075)
+      );
+      const bv = THREE.MathUtils.clamp(Math.round(THREE.MathUtils.lerp(128, bumpVal, poleFlat)), 0, 255);
       bd[bIdx] = bv;
       bd[bIdx + 1] = bv;
       bd[bIdx + 2] = bv;
@@ -714,6 +721,200 @@ function generatePlanetTextures(id: PlanetId): PlanetTextureBundle {
   return { map, bumpMap, cloudMap, highCloudMap: cloudMap };
 }
 
+const PLANET_TYPE_INDEX: Record<PlanetId, number> = {
+  earth: 0,
+  moon: 1,
+  mars: 2,
+  venus: 3,
+  mercury: 4,
+  titan: 5,
+};
+
+/**
+ * Injects a lightweight 3D object-space procedural detail shader into every planet's
+ * MeshStandardMaterial via `onBeforeCompile`:
+ * - Completely eliminates polar UV radial pinching by replacing polar samples
+ *   (`smoothstep(0.72, 0.94, abs(nObj.y))`) with crisp 3D procedural terrain + circular 3D craters.
+ * - Adds subtle high-frequency 3D micro-grain & roughness variation across the entire sphere
+ *   so ground surfaces look razor-sharp right under the astronaut's boots at any latitude!
+ * - Preserves Three.js PBR lighting, fog, and `#include <logdepthbuf_*>` intact.
+ */
+function applyPlanetTriplanarDetail(
+  mat: THREE.MeshStandardMaterial,
+  id: PlanetId,
+  radius: number
+): void {
+  const planetType = PLANET_TYPE_INDEX[id];
+  mat.customProgramCacheKey = () => 'planet-triplanar-detail-v1';
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uPlanetType = { value: planetType };
+    shader.uniforms.uPlanetRadius = { value: radius };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vObjPos;
+        varying vec3 vObjNormal;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vObjPos = position;
+        vObjNormal = normalize(normal);`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uPlanetType;
+        uniform float uPlanetRadius;
+        varying vec3 vObjPos;
+        varying vec3 vObjNormal;
+
+        float hash31(vec3 p) {
+          p = fract(p * 0.1031);
+          p += dot(p, p.yzx + 33.33);
+          return fract((p.x + p.y) * p.z);
+        }
+
+        vec3 hash33(vec3 p) {
+          p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+          p += dot(p, p.yxz + 33.33);
+          return fract((p.xxy + p.yxx) * p.zyx);
+        }
+
+        float noise3(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          vec3 u = f * f * (3.0 - 2.0 * f);
+          float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+          float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+          float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+          float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+          float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+          float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+          float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+          float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+          float nx00 = mix(n000, n100, u.x);
+          float nx10 = mix(n010, n110, u.x);
+          float nx01 = mix(n001, n101, u.x);
+          float nx11 = mix(n011, n111, u.x);
+          return mix(mix(nx00, nx10, u.y), mix(nx01, nx11, u.y), u.z);
+        }
+
+        float fbm3(vec3 p) {
+          float s = 0.0;
+          float a = 0.52;
+          s += noise3(p) * a; p = p * 2.07 + vec3(13.7, -9.2, 5.4); a *= 0.5;
+          s += noise3(p) * a; p = p * 2.05 + vec3(-7.1, 11.3, -8.6); a *= 0.5;
+          s += noise3(p) * a;
+          return s / 0.91;
+        }
+
+        // Fast 3D circular crater field (returns vec2(bowlDepth, rimHighlight))
+        vec2 craterField3(vec3 p) {
+          vec3 ip = floor(p);
+          vec3 fp = fract(p);
+          float minD = 2.0;
+          for (int dz = -1; dz <= 1; dz++) {
+            for (int dy = -1; dy <= 1; dy++) {
+              for (int dx = -1; dx <= 1; dx++) {
+                vec3 cell = vec3(float(dx), float(dy), float(dz));
+                vec3 jitter = hash33(ip + cell) * 0.78 + 0.11;
+                vec3 diff = cell + jitter - fp;
+                minD = min(minD, dot(diff, diff));
+              }
+            }
+          }
+          float d = sqrt(minD);
+          float bowl = smoothstep(0.42, 0.10, d);
+          float rim = exp(-pow((d - 0.44) * 7.5, 2.0));
+          return vec2(bowl, rim);
+        }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        vec3 triNorm = normalize(vObjNormal);
+        float poleMask = smoothstep(0.72, 0.94, abs(triNorm.y));
+        float rScale = 14.0 / max(uPlanetRadius, 1.0);
+        float fMacro = fbm3(vObjPos * rScale);
+        float fMid = fbm3(vObjPos * 0.075);
+        float triGrain = noise3(vObjPos * 0.48) * 0.65 + noise3(vObjPos * 1.35) * 0.35;
+
+        if (poleMask > 0.001) {
+          vec3 poleCol = diffuseColor.rgb;
+          if (uPlanetType < 0.5) {
+            // Earth: lush green coastal continent at +Y spaceport pole; snowy ice at -Y pole
+            if (triNorm.y < 0.0) {
+              poleCol = mix(vec3(0.72, 0.80, 0.88), vec3(0.90, 0.94, 0.98), fMid);
+            } else {
+              vec3 meadow = vec3(0.11, 0.34, 0.13);
+              vec3 highland = vec3(0.24, 0.45, 0.18);
+              vec3 warmSoil = vec3(0.32, 0.30, 0.18);
+              poleCol = mix(meadow, highland, smoothstep(0.28, 0.76, fMacro * 0.6 + fMid * 0.4));
+              poleCol = mix(poleCol, warmSoil, smoothstep(0.68, 0.88, fMid) * 0.36);
+            }
+          } else if (uPlanetType < 1.5) {
+            // The Moon: crisp dark/light lunar regolith, multi-scale circular 3D craters & ejecta
+            vec2 cLarge = craterField3(vObjPos * 0.022);
+            vec2 cSmall = craterField3(vObjPos * 0.085);
+            float regolith = clamp(fMacro * 0.6 + fMid * 0.4, 0.0, 1.0);
+            vec3 mare = vec3(0.15, 0.17, 0.21);
+            vec3 highland = vec3(0.42, 0.46, 0.52);
+            poleCol = mix(mare, highland, smoothstep(0.24, 0.78, regolith));
+            poleCol *= (1.0 - cLarge.x * 0.36 - cSmall.x * 0.28);
+            poleCol += vec3(0.17, 0.18, 0.20) * (cLarge.y * 0.72 + cSmall.y * 0.48);
+          } else if (uPlanetType < 2.5) {
+            // Mars: dusty terracotta rocks, wind sand ripples & shallow craters
+            vec2 cMars = craterField3(vObjPos * 0.032);
+            float ripple = 0.5 + 0.5 * sin(vObjPos.x * 0.38 + vObjPos.z * 0.26 + fMid * 5.0);
+            vec3 deepRust = vec3(0.24, 0.06, 0.025);
+            vec3 ochre = vec3(0.64, 0.22, 0.09);
+            poleCol = mix(deepRust, ochre, clamp(fMacro * 0.65 + ripple * 0.25 + fMid * 0.2, 0.0, 1.0));
+            poleCol *= (1.0 - cMars.x * 0.30);
+            poleCol += vec3(0.14, 0.06, 0.03) * cMars.y;
+          } else if (uPlanetType < 3.5) {
+            // Venus: cracked dark volcanic basalt & glowing amber sulfur veins
+            float crack = abs(fMid - 0.5) * 2.0;
+            float vein = 1.0 - smoothstep(0.0, 0.14, crack);
+            vec3 basalt = vec3(0.16, 0.09, 0.045);
+            vec3 sulfur = vec3(0.66, 0.34, 0.07);
+            poleCol = mix(basalt, vec3(0.36, 0.20, 0.08), fMacro);
+            poleCol = mix(poleCol, sulfur, vein * 0.8);
+          } else if (uPlanetType < 4.5) {
+            // Mercury: dark sun-scorched metallic pitted rock & titanium crater rims
+            vec2 cMerc = craterField3(vObjPos * 0.042);
+            vec3 darkRock = vec3(0.08, 0.075, 0.07);
+            vec3 tiRock = vec3(0.26, 0.24, 0.22);
+            poleCol = mix(darkRock, tiRock, smoothstep(0.25, 0.78, fMacro * 0.6 + fMid * 0.4));
+            poleCol *= (1.0 - cMerc.x * 0.38);
+            poleCol += vec3(0.14, 0.13, 0.12) * cMerc.y;
+          } else {
+            // Titan: moody burnt-amber cryo-gravel & damp hydrocarbon shoreline grain
+            vec3 darkShore = vec3(0.10, 0.12, 0.13);
+            vec3 amberDune = vec3(0.50, 0.21, 0.06);
+            poleCol = mix(vec3(0.24, 0.10, 0.035), amberDune, fMacro * 0.65 + fMid * 0.35);
+            poleCol = mix(poleCol, darkShore, smoothstep(0.72, 0.90, fMid) * 0.42);
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, poleCol, poleMask);
+        }
+
+        // Subtle high-frequency 3D micro-grain across the entire sphere for boots-level crispness
+        float grainStrength = mix(0.12, 0.24, poleMask);
+        diffuseColor.rgb *= (1.0 - grainStrength * 0.5 + grainStrength * triGrain);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + (triGrain - 0.5) * 0.18, 0.08, 0.98);`
+      );
+  };
+}
+
 function createFresnelAtmosphereMaterial(
   colorHex: string,
   power: number,
@@ -1083,7 +1284,7 @@ function createOutpostMesh(planetId: PlanetId): { group: THREE.Group; dish: THRE
 function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
   const group = new THREE.Group();
   const radius = cfg.radius;
-  const maxSpread = Math.min(155, radius * 0.44);
+  const maxSpread = Math.min(260, radius * 0.44);
   const seedMap: Record<PlanetId, number> = {
     earth: 1101,
     moon: 2202,
@@ -1101,25 +1302,29 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
   const col = new THREE.Color();
 
   const pickRingCoords = (minR: number, maxR: number, avoidSpaceport = false): [number, number] => {
-    for (let attempt = 0; attempt < 16; attempt++) {
+    const safeMin = Math.max(12, minR);
+    const safeMax = Math.max(safeMin + 6, maxR);
+    for (let attempt = 0; attempt < 20; attempt++) {
       const ang = rand() * Math.PI * 2;
-      const dist = minR + Math.sqrt(rand()) * Math.max(4, maxR - minR);
+      const dist = safeMin + Math.sqrt(rand()) * (safeMax - safeMin);
       const x = Math.cos(ang) * dist;
       const z = Math.sin(ang) * dist;
+      // Always keep a clean 11.5 u landing/launch pad clearing around (0, 0)
+      if (dist < 11.5) continue;
       // Keep clear of Earth's auxiliary buildings (dome at 21,-7; dish at 24,11; tanks at -22,9.5)
       if (avoidSpaceport) {
-        if (Math.hypot(x - 21, z + 7) < 11) continue;
-        if (Math.hypot(x - 24, z - 11) < 9) continue;
-        if (Math.hypot(x + 22, z - 9.5) < 10) continue;
+        if (Math.hypot(x - 21, z + 7) < 11.5) continue;
+        if (Math.hypot(x - 24, z - 11) < 9.5) continue;
+        if (Math.hypot(x + 22, z - 9.5) < 10.5) continue;
       }
       return [x, z];
     }
-    return [minR, 0];
+    return [safeMin, 0];
   };
 
   if (cfg.id === 'earth') {
-    // 1. Rolling stylized low-poly green hills & distant coastal ridges (26 mounds)
-    const hillCount = 26;
+    // 1. Rolling stylized low-poly green hills & distant coastal ridges (36 mounds)
+    const hillCount = 36;
     const hillGeo = new THREE.DodecahedronGeometry(1.0, 1);
     const hillMat = new THREE.MeshStandardMaterial({
       color: '#FFFFFF',
@@ -1133,8 +1338,8 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     for (let i = 0; i < hillCount; i++) {
       const [x, z] = pickRingCoords(36, maxSpread, true);
       const distRatio = Math.hypot(x, z) / Math.max(maxSpread, 1);
-      const w = 11 + rand() * 19 + distRatio * 8;
-      const h = 3.2 + rand() * 6.8 + distRatio * 4.5;
+      const w = 12 + rand() * 22 + distRatio * 12;
+      const h = 3.5 + rand() * 7.5 + distRatio * 6.0;
       computeSpherePlacement(radius, x, z, -h * 0.35, rand() * Math.PI * 2, pos, quat);
       scale.set(w, h, w * (0.72 + rand() * 0.5));
       mat4.compose(pos, quat, scale);
@@ -1146,8 +1351,8 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     if (hillInst.instanceColor) hillInst.instanceColor.needsUpdate = true;
     group.add(hillInst);
 
-    // 2. Stylized Pixar conifer trees (54 trees: trunks + 2-tier low-poly canopies)
-    const treeCount = 54;
+    // 2. Stylized Pixar pine/conifer trees (80 trees: trunks + 2-tier low-poly canopies)
+    const treeCount = 80;
     const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 1.5, 6);
     trunkGeo.translate(0, 0.75, 0);
     const trunkMat = new THREE.MeshStandardMaterial({ color: '#6E4A32', roughness: 0.9, flatShading: true });
@@ -1168,8 +1373,8 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     const treeColors = ['#2C7847', '#358951', '#23663D', '#3E9656'];
 
     for (let i = 0; i < treeCount; i++) {
-      const [x, z] = pickRingCoords(26, Math.min(125, maxSpread * 0.85), true);
-      const s = 0.85 + rand() * 0.95;
+      const [x, z] = pickRingCoords(24, Math.min(220, maxSpread * 0.88), true);
+      const s = 0.85 + rand() * 1.05;
       computeSpherePlacement(radius, x, z, -0.25, rand() * Math.PI * 2, pos, quat);
       scale.set(s, s * (0.9 + rand() * 0.35), s);
       mat4.compose(pos, quat, scale);
@@ -1188,8 +1393,8 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     if (crownTopInst.instanceColor) crownTopInst.instanceColor.needsUpdate = true;
     group.add(trunkInst, crownLowInst, crownTopInst);
 
-    // 3. Coastal rocky outcrops (26 rocks)
-    const rockCount = 26;
+    // 3. Coastal rocky outcrops, boulders & pebbles (70 rocks)
+    const rockCount = 70;
     const rockGeo = new THREE.DodecahedronGeometry(1.0, 0);
     const rockMat = new THREE.MeshStandardMaterial({
       color: '#828C96',
@@ -1199,10 +1404,11 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     });
     const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     for (let i = 0; i < rockCount; i++) {
-      const [x, z] = pickRingCoords(24, Math.min(130, maxSpread), true);
-      const s = 1.1 + rand() * 2.8;
+      const isPebble = i >= 32;
+      const [x, z] = pickRingCoords(isPebble ? 14 : 24, isPebble ? 130 : Math.min(210, maxSpread), true);
+      const s = isPebble ? 0.25 + rand() * 0.55 : 1.0 + rand() * 2.8;
       computeSpherePlacement(radius, x, z, -s * 0.25, rand() * Math.PI * 2, pos, quat);
-      scale.set(s * 1.2, s * 0.72, s);
+      scale.set(s * 1.2, s * 0.68, s);
       mat4.compose(pos, quat, scale);
       rockInst.setMatrixAt(i, mat4);
     }
@@ -1212,29 +1418,36 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
   }
 
   if (cfg.id === 'moon') {
-    // Chunky crater rims (14 raised rings) + scattered lunar regolith boulders (44)
-    const rimCount = 14;
-    const rimGeo = new THREE.TorusGeometry(1.0, 0.26, 7, 16);
+    // 1. 36 sculpted 3D multi-scale raised lunar crater rings/rims (3 u to 26 u wide)
+    const rimCount = 36;
+    const rimGeo = new THREE.TorusGeometry(1.0, 0.22, 7, 18);
     rimGeo.rotateX(Math.PI / 2);
     const rimMat = new THREE.MeshStandardMaterial({
-      color: '#8B95A4',
-      roughness: 0.9,
-      metalness: 0.06,
+      color: '#FFFFFF',
+      roughness: 0.91,
+      metalness: 0.05,
       flatShading: true,
     });
     const rimInst = new THREE.InstancedMesh(rimGeo, rimMat, rimCount);
     for (let i = 0; i < rimCount; i++) {
-      const [x, z] = pickRingCoords(32, maxSpread);
-      const r = 5.5 + rand() * 12.5;
-      computeSpherePlacement(radius, x, z, -r * 0.05, rand() * Math.PI * 2, pos, quat);
-      scale.set(r, r * 0.45, r * (0.85 + rand() * 0.3));
+      const isNear = i < 12;
+      const [x, z] = pickRingCoords(isNear ? 18 : 42, isNear ? 110 : maxSpread);
+      const r = isNear ? 3.0 + rand() * 6.5 : 7.5 + rand() * 18.5;
+      computeSpherePlacement(radius, x, z, -r * 0.03, rand() * Math.PI * 2, pos, quat);
+      // Low-profile authentic lunar crater rims
+      scale.set(r, Math.min(2.6, 0.35 + r * 0.14), r * (0.88 + rand() * 0.24));
       mat4.compose(pos, quat, scale);
       rimInst.setMatrixAt(i, mat4);
+      const g = 0.52 + rand() * 0.22;
+      col.setRGB(g * 0.96, g, g * 1.05);
+      rimInst.setColorAt(i, col);
     }
     rimInst.instanceMatrix.needsUpdate = true;
+    if (rimInst.instanceColor) rimInst.instanceColor.needsUpdate = true;
     group.add(rimInst);
 
-    const boulderCount = 44;
+    // 2. 90 medium angular lunar rocks & regolith boulders
+    const boulderCount = 90;
     const boulderGeo = new THREE.DodecahedronGeometry(1.0, 0);
     const boulderMat = new THREE.MeshStandardMaterial({
       color: '#FFFFFF',
@@ -1244,25 +1457,50 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     });
     const boulderInst = new THREE.InstancedMesh(boulderGeo, boulderMat, boulderCount);
     for (let i = 0; i < boulderCount; i++) {
-      const [x, z] = pickRingCoords(22, maxSpread * 0.92);
-      const s = 0.8 + Math.pow(rand(), 1.5) * 3.8;
-      computeSpherePlacement(radius, x, z, -s * 0.22, rand() * Math.PI * 2, pos, quat);
-      scale.set(s * 1.15, s * (0.6 + rand() * 0.5), s);
+      const [x, z] = pickRingCoords(13, maxSpread * 0.94);
+      const s = 0.55 + Math.pow(rand(), 1.6) * 3.8;
+      computeSpherePlacement(radius, x, z, -s * 0.24, rand() * Math.PI * 2, pos, quat);
+      scale.set(s * (0.9 + rand() * 0.5), s * (0.5 + rand() * 0.45), s * (0.85 + rand() * 0.35));
       mat4.compose(pos, quat, scale);
       boulderInst.setMatrixAt(i, mat4);
-      const g = 0.48 + rand() * 0.26;
-      col.setRGB(g * 0.96, g, g * 1.07);
+      const g = 0.44 + rand() * 0.3;
+      col.setRGB(g * 0.96, g, g * 1.06);
       boulderInst.setColorAt(i, col);
     }
     boulderInst.instanceMatrix.needsUpdate = true;
     if (boulderInst.instanceColor) boulderInst.instanceColor.needsUpdate = true;
     group.add(boulderInst);
+
+    // 3. 140 small surface pebbles & cobbles right in the astronaut's EVA walking zone (12–110 u)
+    const pebbleCount = 140;
+    const pebbleGeo = new THREE.IcosahedronGeometry(1.0, 0);
+    const pebbleMat = new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      roughness: 0.92,
+      metalness: 0.06,
+      flatShading: true,
+    });
+    const pebbleInst = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleCount);
+    for (let i = 0; i < pebbleCount; i++) {
+      const [x, z] = pickRingCoords(12, Math.min(110, maxSpread * 0.7));
+      const s = 0.14 + Math.pow(rand(), 1.4) * 0.48;
+      computeSpherePlacement(radius, x, z, -s * 0.28, rand() * Math.PI * 2, pos, quat);
+      scale.set(s * 1.25, s * 0.55, s);
+      mat4.compose(pos, quat, scale);
+      pebbleInst.setMatrixAt(i, mat4);
+      const g = 0.42 + rand() * 0.32;
+      col.setRGB(g * 0.96, g, g * 1.05);
+      pebbleInst.setColorAt(i, col);
+    }
+    pebbleInst.instanceMatrix.needsUpdate = true;
+    if (pebbleInst.instanceColor) pebbleInst.instanceColor.needsUpdate = true;
+    group.add(pebbleInst);
     return group;
   }
 
   if (cfg.id === 'mars') {
-    // Rusty terracotta flat-topped mesas & canyon ridges (18) + red boulders (42)
-    const mesaCount = 18;
+    // 1. 28 layered terracotta flat-topped mesas & canyon buttes
+    const mesaCount = 28;
     const mesaGeo = new THREE.CylinderGeometry(0.68, 1.08, 1.0, 7);
     mesaGeo.translate(0, 0.42, 0);
     const mesaMat = new THREE.MeshStandardMaterial({
@@ -1276,8 +1514,8 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
 
     for (let i = 0; i < mesaCount; i++) {
       const [x, z] = pickRingCoords(34, maxSpread);
-      const w = 6.5 + rand() * 14.0;
-      const h = 4.5 + rand() * 12.5;
+      const w = 6.5 + rand() * 16.0;
+      const h = 4.5 + rand() * 14.5;
       computeSpherePlacement(radius, x, z, -1.2, rand() * Math.PI * 2, pos, quat);
       scale.set(w, h, w * (0.68 + rand() * 0.55));
       mat4.compose(pos, quat, scale);
@@ -1289,7 +1527,8 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     if (mesaInst.instanceColor) mesaInst.instanceColor.needsUpdate = true;
     group.add(mesaInst);
 
-    const rockCount = 42;
+    // 2. 90 rusty boulders
+    const rockCount = 90;
     const rockGeo = new THREE.DodecahedronGeometry(1.0, 0);
     const rockMat = new THREE.MeshStandardMaterial({
       color: '#B54B2E',
@@ -1299,8 +1538,8 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     });
     const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
     for (let i = 0; i < rockCount; i++) {
-      const [x, z] = pickRingCoords(22, maxSpread * 0.92);
-      const s = 0.85 + Math.pow(rand(), 1.5) * 3.4;
+      const [x, z] = pickRingCoords(14, maxSpread * 0.92);
+      const s = 0.6 + Math.pow(rand(), 1.5) * 3.4;
       computeSpherePlacement(radius, x, z, -s * 0.25, rand() * Math.PI * 2, pos, quat);
       scale.set(s * 1.25, s * 0.65, s);
       mat4.compose(pos, quat, scale);
@@ -1308,12 +1547,33 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     }
     rockInst.instanceMatrix.needsUpdate = true;
     group.add(rockInst);
+
+    // 3. 120 terracotta scree pebbles in walking zone (12–120 u)
+    const pebbleCount = 120;
+    const pebbleGeo = new THREE.IcosahedronGeometry(1.0, 0);
+    const pebbleMat = new THREE.MeshStandardMaterial({
+      color: '#C7613E',
+      roughness: 0.9,
+      metalness: 0.04,
+      flatShading: true,
+    });
+    const pebbleInst = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleCount);
+    for (let i = 0; i < pebbleCount; i++) {
+      const [x, z] = pickRingCoords(12, Math.min(120, maxSpread * 0.72));
+      const s = 0.15 + Math.pow(rand(), 1.4) * 0.45;
+      computeSpherePlacement(radius, x, z, -s * 0.26, rand() * Math.PI * 2, pos, quat);
+      scale.set(s * 1.3, s * 0.55, s);
+      mat4.compose(pos, quat, scale);
+      pebbleInst.setMatrixAt(i, mat4);
+    }
+    pebbleInst.instanceMatrix.needsUpdate = true;
+    group.add(pebbleInst);
     return group;
   }
 
   if (cfg.id === 'venus') {
-    // Dark volcanic basalt spires (22) + glowing amber sulfur vents (16)
-    const spireCount = 22;
+    // 1. 30 dark volcanic basalt spires
+    const spireCount = 30;
     const spireGeo = new THREE.ConeGeometry(1.0, 2.4, 6);
     spireGeo.translate(0, 1.0, 0);
     const spireMat = new THREE.MeshStandardMaterial({
@@ -1324,9 +1584,9 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     });
     const spireInst = new THREE.InstancedMesh(spireGeo, spireMat, spireCount);
     for (let i = 0; i < spireCount; i++) {
-      const [x, z] = pickRingCoords(30, maxSpread);
-      const w = 2.6 + rand() * 5.2;
-      const h = 4.2 + rand() * 9.5;
+      const [x, z] = pickRingCoords(28, maxSpread);
+      const w = 2.6 + rand() * 5.8;
+      const h = 4.2 + rand() * 11.0;
       computeSpherePlacement(radius, x, z, -1.0, rand() * Math.PI * 2, pos, quat);
       scale.set(w, h, w * (0.75 + rand() * 0.45));
       mat4.compose(pos, quat, scale);
@@ -1335,7 +1595,8 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     spireInst.instanceMatrix.needsUpdate = true;
     group.add(spireInst);
 
-    const ventCount = 16;
+    // 2. 24 glowing amber sulfur vents
+    const ventCount = 24;
     const ventConeGeo = new THREE.CylinderGeometry(0.55, 1.45, 1.2, 8);
     ventConeGeo.translate(0, 0.5, 0);
     const ventBaseMat = new THREE.MeshStandardMaterial({
@@ -1351,8 +1612,8 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     const ventGlowInst = new THREE.InstancedMesh(ventGlowGeo, ventGlowMat, ventCount);
 
     for (let i = 0; i < ventCount; i++) {
-      const [x, z] = pickRingCoords(26, maxSpread * 0.88);
-      const s = 1.4 + rand() * 2.4;
+      const [x, z] = pickRingCoords(24, Math.min(220, maxSpread * 0.9));
+      const s = 1.4 + rand() * 2.5;
       computeSpherePlacement(radius, x, z, -0.45, rand() * Math.PI * 2, pos, quat);
       scale.set(s, s * 0.85, s);
       mat4.compose(pos, quat, scale);
@@ -1362,12 +1623,33 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     ventBaseInst.instanceMatrix.needsUpdate = true;
     ventGlowInst.instanceMatrix.needsUpdate = true;
     group.add(ventBaseInst, ventGlowInst);
+
+    // 3. 90 jagged volcanic rocks
+    const rockCount = 90;
+    const rockGeo = new THREE.DodecahedronGeometry(1.0, 0);
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: '#4B3A2F',
+      roughness: 0.82,
+      metalness: 0.16,
+      flatShading: true,
+    });
+    const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+    for (let i = 0; i < rockCount; i++) {
+      const [x, z] = pickRingCoords(13, Math.min(190, maxSpread * 0.88));
+      const s = 0.3 + Math.pow(rand(), 1.5) * 2.5;
+      computeSpherePlacement(radius, x, z, -s * 0.25, rand() * Math.PI * 2, pos, quat);
+      scale.set(s * 1.2, s * 0.65, s);
+      mat4.compose(pos, quat, scale);
+      rockInst.setMatrixAt(i, mat4);
+    }
+    rockInst.instanceMatrix.needsUpdate = true;
+    group.add(rockInst);
     return group;
   }
 
   if (cfg.id === 'mercury') {
-    // Sharp sun-scorched dark crater ridges (18) + metallic boulders (40)
-    const ridgeCount = 18;
+    // 1. 30 sharp sun-scorched dark crater ridges
+    const ridgeCount = 30;
     const ridgeGeo = new THREE.ConeGeometry(1.1, 1.8, 5);
     ridgeGeo.translate(0, 0.72, 0);
     const ridgeMat = new THREE.MeshStandardMaterial({
@@ -1378,9 +1660,9 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     });
     const ridgeInst = new THREE.InstancedMesh(ridgeGeo, ridgeMat, ridgeCount);
     for (let i = 0; i < ridgeCount; i++) {
-      const [x, z] = pickRingCoords(30, maxSpread);
-      const w = 4.2 + rand() * 9.0;
-      const h = 3.2 + rand() * 7.8;
+      const [x, z] = pickRingCoords(28, maxSpread);
+      const w = 4.2 + rand() * 10.0;
+      const h = 3.2 + rand() * 8.5;
       computeSpherePlacement(radius, x, z, -0.8, rand() * Math.PI * 2, pos, quat);
       scale.set(w * 1.4, h, w * 0.62);
       mat4.compose(pos, quat, scale);
@@ -1389,7 +1671,8 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     ridgeInst.instanceMatrix.needsUpdate = true;
     group.add(ridgeInst);
 
-    const boulderCount = 40;
+    // 2. 110 dark metallic boulders & pebbles
+    const boulderCount = 110;
     const boulderGeo = new THREE.OctahedronGeometry(1.0, 0);
     const boulderMat = new THREE.MeshStandardMaterial({
       color: '#8D8781',
@@ -1399,10 +1682,11 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     });
     const boulderInst = new THREE.InstancedMesh(boulderGeo, boulderMat, boulderCount);
     for (let i = 0; i < boulderCount; i++) {
-      const [x, z] = pickRingCoords(22, maxSpread * 0.9);
-      const s = 0.8 + Math.pow(rand(), 1.5) * 3.2;
-      computeSpherePlacement(radius, x, z, -s * 0.22, rand() * Math.PI * 2, pos, quat);
-      scale.set(s * 1.15, s * 0.8, s);
+      const isPebble = i >= 55;
+      const [x, z] = pickRingCoords(12, isPebble ? 115 : Math.min(210, maxSpread * 0.9));
+      const s = isPebble ? 0.16 + rand() * 0.48 : 0.65 + Math.pow(rand(), 1.5) * 3.2;
+      computeSpherePlacement(radius, x, z, -s * 0.24, rand() * Math.PI * 2, pos, quat);
+      scale.set(s * 1.15, s * 0.72, s);
       mat4.compose(pos, quat, scale);
       boulderInst.setMatrixAt(i, mat4);
     }
@@ -1411,8 +1695,8 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
     return group;
   }
 
-  // Titan: Dark amber cryo-rock ridges (22) + glistening hydrocarbon shore pools (10)
-  const ridgeCount = 22;
+  // Titan: 28 dark amber cryo-rock ridges + 16 glossy hydrocarbon pools + 100 icy pebbles
+  const ridgeCount = 28;
   const ridgeGeo = new THREE.DodecahedronGeometry(1.0, 0);
   const ridgeMat = new THREE.MeshStandardMaterial({
     color: '#FFFFFF',
@@ -1423,9 +1707,9 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
   const ridgeInst = new THREE.InstancedMesh(ridgeGeo, ridgeMat, ridgeCount);
   const titanPalette = ['#7D4A22', '#9C5C2A', '#623819', '#B36B30'];
   for (let i = 0; i < ridgeCount; i++) {
-    const [x, z] = pickRingCoords(30, maxSpread);
-    const w = 5.0 + rand() * 11.5;
-    const h = 3.2 + rand() * 8.5;
+    const [x, z] = pickRingCoords(28, maxSpread);
+    const w = 5.0 + rand() * 13.0;
+    const h = 3.2 + rand() * 9.5;
     computeSpherePlacement(radius, x, z, -h * 0.3, rand() * Math.PI * 2, pos, quat);
     scale.set(w * 1.25, h, w * 0.72);
     mat4.compose(pos, quat, scale);
@@ -1437,7 +1721,7 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
   if (ridgeInst.instanceColor) ridgeInst.instanceColor.needsUpdate = true;
   group.add(ridgeInst);
 
-  const poolCount = 10;
+  const poolCount = 16;
   const poolGeo = new THREE.CylinderGeometry(1.0, 1.05, 0.25, 18);
   const poolMat = new THREE.MeshStandardMaterial({
     color: '#193542',
@@ -1448,8 +1732,8 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
   });
   const poolInst = new THREE.InstancedMesh(poolGeo, poolMat, poolCount);
   for (let i = 0; i < poolCount; i++) {
-    const [x, z] = pickRingCoords(28, maxSpread * 0.85);
-    const r = 6.5 + rand() * 13.0;
+    const [x, z] = pickRingCoords(24, Math.min(230, maxSpread * 0.9));
+    const r = 6.5 + rand() * 14.5;
     computeSpherePlacement(radius, x, z, 0.02, rand() * Math.PI * 2, pos, quat);
     scale.set(r, 1.0, r * (0.65 + rand() * 0.55));
     mat4.compose(pos, quat, scale);
@@ -1457,6 +1741,26 @@ function createPlanetSurfaceProps(cfg: PlanetConfig): THREE.Group {
   }
   poolInst.instanceMatrix.needsUpdate = true;
   group.add(poolInst);
+
+  const icePebbleCount = 100;
+  const icePebbleGeo = new THREE.IcosahedronGeometry(1.0, 0);
+  const icePebbleMat = new THREE.MeshStandardMaterial({
+    color: '#A96734',
+    roughness: 0.65,
+    metalness: 0.18,
+    flatShading: true,
+  });
+  const icePebbleInst = new THREE.InstancedMesh(icePebbleGeo, icePebbleMat, icePebbleCount);
+  for (let i = 0; i < icePebbleCount; i++) {
+    const [x, z] = pickRingCoords(12, Math.min(120, maxSpread * 0.72));
+    const s = 0.15 + Math.pow(rand(), 1.4) * 0.5;
+    computeSpherePlacement(radius, x, z, -s * 0.25, rand() * Math.PI * 2, pos, quat);
+    scale.set(s * 1.2, s * 0.6, s);
+    mat4.compose(pos, quat, scale);
+    icePebbleInst.setMatrixAt(i, mat4);
+  }
+  icePebbleInst.instanceMatrix.needsUpdate = true;
+  group.add(icePebbleInst);
   return group;
 }
 
@@ -1802,6 +2106,7 @@ export class SolarSystemWorld {
   private readonly skyDome: THREE.Mesh;
   private readonly skyDomeMat: THREE.MeshBasicMaterial;
   private readonly skyTexture: THREE.CanvasTexture;
+  private readonly starField: THREE.Points;
   private readonly starMat: THREE.ShaderMaterial;
   private readonly saturnTextures: { planetMap: THREE.CanvasTexture; ringMap: THREE.CanvasTexture };
 
@@ -1848,7 +2153,7 @@ export class SolarSystemWorld {
       depthWrite: false,
       fog: false,
     });
-    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(58000, 32, 20), this.skyDomeMat);
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(96000, 32, 20), this.skyDomeMat);
     this.skyDome.renderOrder = -2;
     this.group.add(this.skyDome);
 
@@ -1872,7 +2177,7 @@ export class SolarSystemWorld {
       const v = starRand();
       const theta = 2 * Math.PI * u;
       const phi = Math.acos(2 * v - 1);
-      const r = 46000 + starRand() * 8000;
+      const r = 78000 + starRand() * 12000;
 
       starPositions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       starPositions[i * 3 + 1] = r * Math.cos(phi);
@@ -1936,10 +2241,10 @@ export class SolarSystemWorld {
       `,
     });
 
-    const starField = new THREE.Points(starGeo, this.starMat);
-    starField.frustumCulled = false;
-    starField.renderOrder = -1;
-    this.group.add(starField);
+    this.starField = new THREE.Points(starGeo, this.starMat);
+    this.starField.frustumCulled = false;
+    this.starField.renderOrder = -1;
+    this.group.add(this.starField);
 
     // =========================================================================
     // 2. RADIANT SUN AT (0, 0, 0) WITH ANIMATED CORONA HALO & POINT SUNLIGHT
@@ -2086,8 +2391,11 @@ export class SolarSystemWorld {
         surfaceMat.emissiveIntensity = 1.15;
       }
 
-      // High-subdivision smooth horizon sphere (silky curved horizon even at radius 420 u!)
-      const sphere = new THREE.Mesh(new THREE.SphereGeometry(cfg.radius, 80, 56), surfaceMat);
+      // 3D object-space triplanar detail shader eliminates polar UV pinching completely
+      applyPlanetTriplanarDetail(surfaceMat, id, cfg.radius);
+
+      // High-subdivision smooth horizon sphere (silky curved horizon even at radius 620–1050 u!)
+      const sphere = new THREE.Mesh(new THREE.SphereGeometry(cfg.radius, 96, 64), surfaceMat);
       pGroup.add(sphere);
 
       // Stylized 3D surface landscape props around the +Y launch/landing basin
@@ -2254,6 +2562,10 @@ export class SolarSystemWorld {
    * based on live camera altitude so flying from ground -> through clouds -> orbit is seamless!
    */
   public updateAtmosphereCamera(cameraPos: THREE.Vector3): void {
+    // Keep sky dome & starfield centered on camera so space remains infinitely deep across 45,000+ u
+    this.skyDome.position.copy(cameraPos);
+    this.starField.position.copy(cameraPos);
+
     for (const entry of this.planetEntries.values()) {
       const cfg = entry.config;
       if (cfg.atmoHeight <= 0) continue;

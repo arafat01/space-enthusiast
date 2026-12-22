@@ -304,6 +304,8 @@ export function createEmptyControlInput(): ControlInput {
     evaMoveX: 0,
     evaMoveZ: 0,
     evaJumpHold: false,
+    evaCameraYaw: 0,
+    evaSprint: false,
   };
 }
 

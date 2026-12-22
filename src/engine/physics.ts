@@ -139,10 +139,10 @@ function computeGravityAccel(pos: Vector3): {
     }
   }
 
-  // Sun danger zone gravity (r_sun < 2000 u)
+  // Sun danger zone gravity (r_sun < dangerRadius)
   const sunDist = pos.length();
   if (sunDist < SUN_CONFIG.dangerRadius && sunDist > 1e-5) {
-    const sunFade = hermiteFade(sunDist, 1600, SUN_CONFIG.dangerRadius);
+    const sunFade = hermiteFade(sunDist, SUN_CONFIG.dangerRadius * 0.78, SUN_CONFIG.dangerRadius);
     const rEff = Math.max(sunDist, SUN_CONFIG.radius);
     const gSun = (SUN_CONFIG.mu / (rEff * rEff)) * sunFade;
     accel.addScaledVector(pos, -gSun / sunDist);
@@ -889,7 +889,7 @@ export function stepShipPhysics(
       throttle = 0;
     }
 
-    const nearPlanetLanding = domPlanet !== null && altitude < 220;
+    const nearPlanetLanding = domPlanet !== null && altitude < 260;
 
     if (diff.brakeMode === 'AUTO_RETROGRADE') {
       brakingActive = true;
@@ -1067,12 +1067,12 @@ export function stepShipPhysics(
   // Cruise speed governor & booster Ascent Speed Limiter prevent runaway acceleration while preserving lift
   const maxCruiseSpeed =
     difficulty === 'easy'
-      ? 65 + (upgrades.engines - 1) * 14
+      ? 92 + (upgrades.engines - 1) * 18
       : difficulty === 'normal'
-      ? 95 + (upgrades.engines - 1) * 18
-      : 175 + (upgrades.engines - 1) * 24;
+      ? 135 + (upgrades.engines - 1) * 24
+      : 230 + (upgrades.engines - 1) * 30;
   const maxAscentSpeed =
-    difficulty === 'easy' ? 28 : difficulty === 'normal' ? 42 : 76;
+    difficulty === 'easy' ? 36 : difficulty === 'normal' ? 52 : 88;
   const boostersActiveNow = ship.boostersAttached && boostersIgnited && boosterFuel > 0;
   const activeSpeedCap = boostersActiveNow ? maxAscentSpeed : maxCruiseSpeed;
   const forwardSpeedAlongNose = vel.dot(noseAfter);

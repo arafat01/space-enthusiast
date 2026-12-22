@@ -36,10 +36,10 @@ export const SHIELD_STATS = [
 ] as const;
 
 export const RADAR_STATS = [
-  { tier: 1, range: 8500, hazeLidar: false, showBrakingBar: true },
-  { tier: 2, range: 12500, hazeLidar: false, showBrakingBar: true },
-  { tier: 3, range: 18500, hazeLidar: true, showBrakingBar: true },
-  { tier: 4, range: 30000, hazeLidar: true, showBrakingBar: true },
+  { tier: 1, range: 14000, hazeLidar: false, showBrakingBar: true },
+  { tier: 2, range: 20000, hazeLidar: false, showBrakingBar: true },
+  { tier: 3, range: 28000, hazeLidar: true, showBrakingBar: true },
+  { tier: 4, range: 45000, hazeLidar: true, showBrakingBar: true },
 ] as const;
 
 export const LANDING_STATS = [
@@ -88,10 +88,10 @@ export const UPGRADE_CATALOG: UpgradeCategorySpec[] = [
     title: 'Radar & Nav Computer',
     description: 'Extends deep-space target lock range and unlocks haze-penetrating Lidar.',
     tiers: [
-      { tier: 1, name: 'Optical Nav Scope', summary: '8.5 km lock (Moon, Mars, Venus)', cost: {} },
-      { tier: 2, name: 'Deep-Space Doppler', summary: '12.5 km lock (Unlocks Mercury)', cost: { he3: 6, feIce: 10 } },
-      { tier: 3, name: 'Haze-Penetrating Lidar', summary: '18.5 km lock (Direct Titan lock)', cost: { sul: 10, ti: 12 } },
-      { tier: 4, name: 'Quantum Predictive Suite', summary: '30 km system-wide lock', cost: { ti: 12, ch4: 16 } },
+      { tier: 1, name: 'Optical Nav Scope', summary: '14 km lock (Moon, Mars, Venus)', cost: {} },
+      { tier: 2, name: 'Deep-Space Doppler', summary: '20 km lock (Unlocks Mercury)', cost: { he3: 6, feIce: 10 } },
+      { tier: 3, name: 'Haze-Penetrating Lidar', summary: '28 km lock (Direct Titan lock)', cost: { sul: 10, ti: 12 } },
+      { tier: 4, name: 'Quantum Predictive Suite', summary: '45 km system-wide lock', cost: { ti: 12, ch4: 16 } },
     ],
   },
   {

@@ -60,6 +60,14 @@ export default function App() {
     detectTouchDevice()
   );
   const [spotlightTarget, setSpotlightTarget] = useState<SpotlightTarget>(null);
+  const [mouseSteerEnabled, setMouseSteerEnabled] = useState(false);
+  const [pointerLocked, setPointerLocked] = useState(false);
+  const [mouseReticle, setMouseReticle] = useState<{ x: number; y: number; active: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+  });
+  const mouseSteerEnabledRef = useRef(false);
 
   // Live zero-allocation input refs
   const keysRef = useRef<Set<string>>(new Set());
@@ -151,6 +159,10 @@ export default function App() {
 
     const renderer = new SolarSystemRenderer(container);
     rendererRef.current = renderer;
+    renderer.setMouseSteerEnabled(mouseSteerEnabledRef.current);
+    const unsubPointerLock = renderer.onPointerLockChange((locked) => {
+      setPointerLocked(locked);
+    });
 
     const handleResize = () => renderer.resize();
     window.addEventListener('resize', handleResize);
@@ -178,7 +190,19 @@ export default function App() {
       const snapBefore = controller.getSnapshot();
       const inEva = snapBefore.eva.active;
 
-      // Keyboard + Touch stick merging
+      // Auto-release pointer lock if any modal/menu/failure is open
+      if (
+        renderer.isPointerLocked() &&
+        (snapBefore.screen !== 'PLAYING' ||
+          snapBefore.hangarOpen ||
+          snapBefore.radarGuideOpen ||
+          snapBefore.walkthroughOpen ||
+          snapBefore.failure !== null)
+      ) {
+        renderer.exitPointerLock();
+      }
+
+      // Keyboard + Touch stick + Mouse Flight Steer merging
       const keyPitch =
         (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
         (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -189,8 +213,12 @@ export default function App() {
         (keys.has('KeyE') && !inEva && !snapBefore.ship.landedPlanet ? 1 : 0) -
         (keys.has('KeyQ') ? 1 : 0);
 
-      input.pitch = Math.max(-1, Math.min(1, keyPitch - stick.y));
-      input.yaw = Math.max(-1, Math.min(1, keyYaw + stick.x));
+      const mouseSteer = renderer.getMouseFlightSteer();
+      const mPitch = !inEva && mouseSteer.locked ? mouseSteer.pitch : 0;
+      const mYaw = !inEva && mouseSteer.locked ? mouseSteer.yaw : 0;
+
+      input.pitch = Math.max(-1, Math.min(1, keyPitch - stick.y + mPitch));
+      input.yaw = Math.max(-1, Math.min(1, keyYaw + stick.x + mYaw));
       input.roll = keyRoll;
 
       input.throttleUp =
@@ -203,6 +231,8 @@ export default function App() {
       input.evaMoveX = Math.max(-1, Math.min(1, keyYaw + stick.x));
       input.evaMoveZ = Math.max(-1, Math.min(1, keyPitch - stick.y));
       input.evaJumpHold = keys.has('Space') || uiJetpackHoldRef.current;
+      input.evaCameraYaw = renderer.getEvaCameraYaw();
+      input.evaSprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
 
       const interactHold = keys.has('KeyE') || uiMineHoldRef.current;
 
@@ -251,6 +281,11 @@ export default function App() {
         const allMarkers = renderer.getPlanetMarkers();
         setSnapshot(snap);
         setScreenMarker({ ...marker });
+        setMouseReticle({
+          x: mouseSteer.reticleX,
+          y: mouseSteer.reticleY,
+          active: !snap.eva.active && mouseSteer.locked,
+        });
         setPlanetMarkers({
           earth: { ...allMarkers.earth },
           moon: { ...allMarkers.moon },
@@ -267,6 +302,7 @@ export default function App() {
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleResize);
+      unsubPointerLock();
       renderer.dispose();
       rendererRef.current = null;
     };
@@ -346,6 +382,16 @@ export default function App() {
           e.preventDefault();
           controller.cycleTarget(e.shiftKey ? -1 : 1);
           break;
+        case 'KeyM': {
+          const next = !mouseSteerEnabledRef.current;
+          mouseSteerEnabledRef.current = next;
+          setMouseSteerEnabled(next);
+          rendererRef.current?.setMouseSteerEnabled(next);
+          if (!next && rendererRef.current?.isPointerLocked()) {
+            rendererRef.current.exitPointerLock();
+          }
+          break;
+        }
         case 'KeyZ':
           controller.cutThrottle();
           break;
@@ -413,6 +459,17 @@ export default function App() {
     const next = !sound.isMuted();
     sound.setMuted(next);
     setMuted(next);
+  }, []);
+
+  const handleToggleMouseSteer = useCallback(() => {
+    soundRef.current?.unlock();
+    const next = !mouseSteerEnabledRef.current;
+    mouseSteerEnabledRef.current = next;
+    setMouseSteerEnabled(next);
+    rendererRef.current?.setMouseSteerEnabled(next);
+    if (!next && rendererRef.current?.isPointerLocked()) {
+      rendererRef.current.exitPointerLock();
+    }
   }, []);
 
   const handleStartMission = useCallback(() => {
@@ -504,6 +561,10 @@ export default function App() {
           showTouchControls={showTouchControls}
           spotlightTarget={snapshot.walkthroughOpen ? spotlightTarget : null}
           isPaused={snapshot.paused || snapshot.walkthroughOpen}
+          mouseSteerEnabled={mouseSteerEnabled}
+          pointerLocked={pointerLocked}
+          mouseReticle={mouseReticle}
+          onToggleMouseSteer={handleToggleMouseSteer}
           onLaunch={handleLaunch}
           onDropBoosters={() => controllerRef.current!.dropBoosters()}
           onShedFairing={() => controllerRef.current!.shedFairing()}
@@ -534,6 +595,7 @@ export default function App() {
           crystals={snapshot.crystals}
           resources={snapshot.resources}
           outposts={snapshot.outposts}
+          pointerLocked={pointerLocked}
           onMineHold={(active) => {
             uiMineHoldRef.current = active;
           }}

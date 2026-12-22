@@ -43,13 +43,12 @@ export class AstronautModel {
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpPlanetPos = new THREE.Vector3();
   private readonly tmpNormal = new THREE.Vector3();
-  private readonly tmpUp = new THREE.Vector3(0, 1, 0);
-  private readonly tmpAxisX = new THREE.Vector3(1, 0, 0);
-  private readonly tmpQuatUp = new THREE.Quaternion();
-  private readonly tmpQuatYaw = new THREE.Quaternion();
-  private readonly tmpVel = new THREE.Vector3();
-  private readonly tmpLocalVel = new THREE.Vector3();
-  private readonly tmpInvQuat = new THREE.Quaternion();
+  private readonly tmpRef = new THREE.Vector3();
+  private readonly tmpEast = new THREE.Vector3();
+  private readonly tmpNorth = new THREE.Vector3();
+  private readonly tmpForward = new THREE.Vector3();
+  private readonly tmpBasisX = new THREE.Vector3();
+  private readonly tmpBasisMat = new THREE.Matrix4();
 
   constructor() {
     this.group = new THREE.Group();
@@ -424,27 +423,19 @@ export class AstronautModel {
 
     this.group.position.copy(this.tmpPos);
 
-    if (this.tmpNormal.y < -0.9999) {
-      this.tmpQuatUp.setFromAxisAngle(this.tmpAxisX, Math.PI);
+    // Canonical spherical tangent basis (shared identically with SolarSystemRenderer & EVA physics):
+    // ref = Math.abs(up.z) < 0.92 ? (0, 0, -1) : (0, 1, 0)
+    // east = cross(ref, up).normalize()
+    // north = cross(up, east).normalize()
+    if (Math.abs(this.tmpNormal.z) < 0.92) {
+      this.tmpRef.set(0, 0, -1);
     } else {
-      this.tmpQuatUp.setFromUnitVectors(this.tmpUp, this.tmpNormal);
+      this.tmpRef.set(0, 1, 0);
     }
+    this.tmpEast.crossVectors(this.tmpRef, this.tmpNormal).normalize();
+    this.tmpNorth.crossVectors(this.tmpNormal, this.tmpEast).normalize();
 
-    // Determine target yaw: follow actual tangential velocity when striding so astronaut always faces movement,
-    // otherwise smoothly respect eva.headingYaw!
-    let targetYaw = eva.headingYaw;
-    this.tmpVel.set(eva.velocity.x, eva.velocity.y, eva.velocity.z);
-    // Project velocity onto tangent plane and rotate into up-aligned local frame
-    const radialSpd = this.tmpVel.dot(this.tmpNormal);
-    this.tmpVel.addScaledVector(this.tmpNormal, -radialSpd);
-    const tangentSpeedSq = this.tmpVel.lengthSq();
-
-    if (eva.walking && tangentSpeedSq > 0.25) {
-      this.tmpInvQuat.copy(this.tmpQuatUp).invert();
-      this.tmpLocalVel.copy(this.tmpVel).applyQuaternion(this.tmpInvQuat);
-      targetYaw = Math.atan2(this.tmpLocalVel.x, this.tmpLocalVel.z);
-    }
-
+    const targetYaw = eva.headingYaw;
     if (!this.hasInitYaw) {
       this.smoothYaw = targetYaw;
       this.hasInitYaw = true;
@@ -453,11 +444,19 @@ export class AstronautModel {
       let delta = targetYaw - this.smoothYaw;
       while (delta > Math.PI) delta -= Math.PI * 2;
       while (delta < -Math.PI) delta += Math.PI * 2;
-      this.smoothYaw += delta * (1 - Math.exp(-safeDt * 12));
+      this.smoothYaw += delta * (1 - Math.exp(-safeDt * 14));
     }
 
-    this.tmpQuatYaw.setFromAxisAngle(this.tmpUp, this.smoothYaw);
-    this.group.quaternion.copy(this.tmpQuatUp).multiply(this.tmpQuatYaw);
+    // forward = east * sin(headingYaw) + north * cos(headingYaw)
+    // Astronaut visor/chest/scanner face +Z -> +forward; jetpack faces -Z -> -forward.
+    this.tmpForward
+      .copy(this.tmpEast)
+      .multiplyScalar(Math.sin(this.smoothYaw))
+      .addScaledVector(this.tmpNorth, Math.cos(this.smoothYaw))
+      .normalize();
+    this.tmpBasisX.crossVectors(this.tmpNormal, this.tmpForward).normalize();
+    this.tmpBasisMat.makeBasis(this.tmpBasisX, this.tmpNormal, this.tmpForward);
+    this.group.quaternion.setFromRotationMatrix(this.tmpBasisMat);
 
     // 2. Walk / Low-G Hop / Mining Pose Animation
     const isMining = eva.miningNodeId !== null;

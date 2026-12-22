@@ -14,6 +14,7 @@ import {
   HelpCircle,
   Home,
   Info,
+  Mouse,
   Pause,
   Rocket,
   Sparkles,
@@ -60,6 +61,10 @@ export interface FlightHUDProps {
   isPaused?: boolean;
   planetMarkers?: Record<PlanetId, SkyPlanetMarker>;
   onSelectTarget?: (planetId: PlanetId) => void;
+  mouseSteerEnabled?: boolean;
+  pointerLocked?: boolean;
+  mouseReticle?: { x: number; y: number; active: boolean };
+  onToggleMouseSteer?: () => void;
   onLaunch: () => void;
   onDropBoosters: () => void;
   onShedFairing: () => void;
@@ -151,6 +156,10 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   isPaused = false,
   planetMarkers,
   onSelectTarget,
+  mouseSteerEnabled = false,
+  pointerLocked = false,
+  mouseReticle,
+  onToggleMouseSteer,
   onLaunch,
   onDropBoosters,
   onShedFairing,
@@ -413,10 +422,58 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
     });
   };
 
+  const showMouseReticle =
+    mouseSteerEnabled && pointerLocked && Boolean(mouseReticle?.active);
+  const reticleDx = showMouseReticle && mouseReticle ? mouseReticle.x * 110 : 0;
+  const reticleDy = showMouseReticle && mouseReticle ? mouseReticle.y * 110 : 0;
+
   const hasSpotlight = spotlightTarget !== null;
 
   return (
     <div className={`flight-hud-layer ${hasSpotlight ? 'has-walkthrough-spotlight' : ''}`}>
+      {/* Virtual Mouse-Steer Reticle (War Thunder / No Man's Sky style) */}
+      {showMouseReticle && (
+        <div className="mouse-reticle-overlay" aria-hidden="true">
+          <svg className="mouse-reticle-svg" viewBox="-150 -150 300 300">
+            <line
+              x1={0}
+              y1={0}
+              x2={reticleDx}
+              y2={reticleDy}
+              stroke="rgba(44, 230, 255, 0.55)"
+              strokeWidth="1.4"
+              strokeDasharray="3 3"
+            />
+            {/* Tiny center reference crosshair dot */}
+            <circle cx={0} cy={0} r={2.4} fill="#F4F1EA" opacity="0.9" />
+            <line x1={-7} y1={0} x2={-3.5} y2={0} stroke="rgba(244,241,234,0.65)" strokeWidth="1.1" />
+            <line x1={3.5} y1={0} x2={7} y2={0} stroke="rgba(244,241,234,0.65)" strokeWidth="1.1" />
+            <line x1={0} y1={-7} x2={0} y2={-3.5} stroke="rgba(244,241,234,0.65)" strokeWidth="1.1" />
+            <line x1={0} y1={3.5} x2={0} y2={7} stroke="rgba(244,241,234,0.65)" strokeWidth="1.1" />
+            {/* Glowing cyan aiming ring */}
+            <g transform={`translate(${reticleDx}, ${reticleDy})`}>
+              <circle
+                cx={0}
+                cy={0}
+                r={14}
+                fill="rgba(44, 230, 255, 0.08)"
+                stroke="#2CE6FF"
+                strokeWidth="1.8"
+              />
+              <circle cx={0} cy={0} r={2} fill="#2CE6FF" />
+            </g>
+          </svg>
+        </div>
+      )}
+
+      {/* Pointer-Lock Active Pill */}
+      {pointerLocked && (
+        <div className="pointer-lock-pill mono" role="status">
+          <Mouse size={12} />
+          <span>{t('hud.mouseActivePill')}</span>
+        </div>
+      )}
+
       {/* All-Planet Subtle Clickable Sky Labels */}
       {renderAmbientPlanetLabels()}
 
@@ -519,6 +576,18 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
             <Camera size={14} />
             <span>{cameraMode === 'COCKPIT' ? t('hud.cockpit') : t('hud.chase')} [C]</span>
           </button>
+          {onToggleMouseSteer && (
+            <button
+              type="button"
+              className={`hud-bar-btn ${mouseSteerEnabled ? 'btn-mouse-active' : ''}`}
+              onClick={onToggleMouseSteer}
+              title={t('tip.mouseSteer')}
+              aria-pressed={mouseSteerEnabled}
+            >
+              <Mouse size={14} />
+              <span>{t('hud.mouseSteer')}</span>
+            </button>
+          )}
           <button
             type="button"
             className={`hud-bar-btn icon-only ${showTouchControls ? 'is-active' : ''}`}
@@ -647,6 +716,11 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
           <span><kbd>Z</kbd> {t('ctrl.cut0')}</span>
           <span><kbd>B</kbd> {t('ctrl.hitBrakes')}</span>
           <span><kbd>C</kbd> {t('ctrl.cockpit')}</span>
+          {mouseSteerEnabled && !pointerLocked && (
+            <span className="ctrl-mouse-hint">
+              {t('ctrl.clickSkyMouse')} · <kbd>M</kbd> {t('ctrl.mouseToggle')}
+            </span>
+          )}
         </div>
       )}
 

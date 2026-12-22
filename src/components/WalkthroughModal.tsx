@@ -83,11 +83,11 @@ function buildLessons(difficulty: DifficultyId, lang: Lang): WalkthroughLesson[]
         whatItIs:
           'Ракета поворачивается в трёхмерном пространстве с помощью маневровых сопел и поворотного двигателя.',
         howItWorks:
-          'Клавиши [W]/[S] наклоняют нос вверх и вниз, а [A]/[D] поворачивают влево и вправо в сторону голубой точки планеты на радаре.',
+          'Клавиши [W]/[S] наклоняют нос вверх и вниз, а [A]/[D] поворачивают влево и вправо. Можно также включить МЫШЬ [M] в верхней панели и кликнуть по небу, чтобы плавно рулить мышью (ESC освобождает курсор).',
         whenImportant:
           'Поднявшись на пару сотен метров от старта, плавно направьте нос ракеты к ромбу выбранной планеты в небе и совместите точку с центром радара.',
         keepInMind:
-          'Делайте короткие мягкие нажатия вместо того, чтобы зажимать клавиши! На лёгком и среднем режимах бортовой компьютер помогает стабилизировать и плавно доводить курс.',
+          'Делайте короткие мягкие нажатия клавиш или включите МЫШЬ [M] для плавного наведения по прицелу! На лёгком и среднем режимах бортовой компьютер помогает стабилизировать курс.',
       },
       {
         id: 'boosters',
@@ -187,7 +187,7 @@ function buildLessons(difficulty: DifficultyId, lang: Lang): WalkthroughLesson[]
         whatItIs:
           'EVA (внекорабельная деятельность) — выход космонавта наружу на поверхность планеты!',
         howItWorks:
-          'После мягкой посадки нажмите [E], чтобы выйти. Ходите на [WASD], подлетайте на ранце [ПРОБЕЛ], удерживайте [E] у кристаллов для добычи, [F] — флаг, [O] — построить базу.',
+          'После посадки нажмите [E], чтобы выйти. Кликните по экрану для обзора мышью (как в GTA/CS2; ESC вернёт курсор), ходите на [WASD], бегите [Shift], подлетайте на ранце [ПРОБЕЛ], удерживайте [E] для добычи, [F] — флаг, [O] — база.',
         whenImportant:
           'Кристаллы нужны для улучшений в Ангаре, а построенные базы открывают новые стартовые площадки на далёких планетах!',
         keepInMind:
@@ -228,11 +228,11 @@ function buildLessons(difficulty: DifficultyId, lang: Lang): WalkthroughLesson[]
       whatItIs:
         'Your rocket tilts and turns in 3D space using steering thrusters and engine gimbals.',
       howItWorks:
-        'Tap [W]/[S] to pitch your nose Up/Down, and [A]/[D] to turn Left/Right toward the glowing cyan planet dot on your radar.',
+        'Tap [W]/[S] to pitch Up/Down and [A]/[D] to turn Left/Right — OR enable MOUSE [M] in the top bar and click the 3D sky to smoothly mouse-steer (press ESC anytime to release your cursor).',
       whenImportant:
         'After climbing a few hundred meters off the pad, gently steer toward your target diamond in the sky and center it on the radar.',
       keepInMind:
-        'Use gentle short taps instead of holding keys down! On Easy & Normal, your flight computer helps steady and curve your ship toward wherever you point.',
+        'Use gentle short keyboard taps or toggle MOUSE [M] for intuitive aim-to-steer flight! On Easy & Normal, your flight computer helps steady and curve your ship toward wherever you point.',
     },
     {
       id: 'boosters',
@@ -332,7 +332,7 @@ function buildLessons(difficulty: DifficultyId, lang: Lang): WalkthroughLesson[]
       whatItIs:
         'EVA stands for Extra-Vehicular Activity — stepping outside your landed rocket as the astronaut to explore on foot!',
       howItWorks:
-        'After safe touchdown, press [E] to step outside. Walk with [WASD], jetpack-hop with [SPACE], hold [E] near glowing crystals to mine, press [F] to plant your flag, and [O] to build an Outpost.',
+        'After touchdown, press [E] to step outside. Click the screen for smooth GTA/CS2-style Mouse-Look (press ESC for cursor), walk with [WASD], sprint with [Shift], jetpack with [SPACE], hold [E] near crystals to mine, [F] flag, [O] Outpost.',
       whenImportant:
         'Mining crystals and building Outposts lets you upgrade your rocket and launch freshly assembled rockets directly from distant worlds!',
       keepInMind:

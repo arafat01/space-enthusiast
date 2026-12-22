@@ -103,7 +103,7 @@ export class SolarSystemRenderer {
     titan: { x: 0.5, y: 0.5, visible: false, inFront: false, distance: 0 },
   };
 
-  // Orbital pointer-drag camera offsets (CHASE & EVA modes)
+  // Orbital pointer-drag camera offsets (CHASE mode) + independent GTA/CS2 EVA camera
   private isDragging = false;
   private activePointerId: number | null = null;
   private lastPointerX = 0;
@@ -111,8 +111,16 @@ export class SolarSystemRenderer {
   private orbitYaw = 0;
   private orbitPitch = 0.22;
   private chaseDistance = 19.5;
-  private evaOrbitYaw = 0;
-  private evaOrbitPitch = 0.22;
+  private evaCameraYaw = 0;
+  private evaCameraPitch = 0.28;
+
+  // GTA / CS2-style Pointer Lock & optional virtual flight stick mouse-steer state
+  private pointerLocked = false;
+  private mouseSteerEnabled = false;
+  private mouseAimX = 0;
+  private mouseAimY = 0;
+  private lastMouseSteerTime = 0;
+  private readonly pointerLockListeners = new Set<(locked: boolean) => void>();
 
   // Smooth camera tracking state
   private cameraInitialized = false;
@@ -136,17 +144,18 @@ export class SolarSystemRenderer {
   private readonly tmpDesiredLook = new THREE.Vector3();
   private readonly tmpDesiredUp = new THREE.Vector3();
   private readonly tmpOffset = new THREE.Vector3();
+  private readonly tmpRef = new THREE.Vector3();
+  private readonly tmpEast = new THREE.Vector3();
+  private readonly tmpNorth = new THREE.Vector3();
   private readonly tmpTangentFwd = new THREE.Vector3();
   private readonly tmpTangentRight = new THREE.Vector3();
   private readonly tmpAstroPos = new THREE.Vector3();
-  private readonly tmpAstroFwd = new THREE.Vector3();
   private readonly tmpShake = new THREE.Vector3();
   private readonly tmpProject = new THREE.Vector3();
   private readonly tmpCamSpace = new THREE.Vector3();
   private readonly tmpCockpitQuat = new THREE.Quaternion();
   private readonly tmpCockpitOffset = new THREE.Vector3();
   private readonly tmpInvCamMatrix = new THREE.Matrix4();
-  private readonly tmpRotQuat = new THREE.Quaternion();
   private readonly worldZ = new THREE.Vector3(0, 0, 1);
   private readonly worldX = new THREE.Vector3(1, 0, 0);
 
@@ -177,7 +186,7 @@ export class SolarSystemRenderer {
 
     const width = Math.max(1, container.clientWidth || window.innerWidth);
     const height = Math.max(1, container.clientHeight || window.innerHeight);
-    this.camera = new THREE.PerspectiveCamera(60, width / height, 0.2, 65000);
+    this.camera = new THREE.PerspectiveCamera(60, width / height, 0.2, 110000);
     this.renderer.setSize(width, height, false);
 
     // Rich Pixar-meets-Outer-Wilds ambient & rim fill complementing SolarSystemWorld's radial Sun PointLight
@@ -203,16 +212,71 @@ export class SolarSystemRenderer {
     this.astronaut.group.visible = false;
     this.scene.add(this.astronaut.group);
 
-    // Bind pointer-drag orbital camera controls
+    // Bind Pointer Lock + mouse-drag orbital camera controls
     dom.addEventListener('pointerdown', this.onPointerDown);
+    dom.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
     window.addEventListener('pointercancel', this.onPointerUp);
+    window.addEventListener('mousemove', this.onMouseMove);
+    document.addEventListener('pointerlockchange', this.onDocPointerLockChange);
     dom.addEventListener('wheel', this.onWheel, { passive: true });
   }
 
+  private readonly onContextMenu = (e: MouseEvent): void => {
+    if (this.pointerLocked || this.mouseSteerEnabled || this.lastWasEva) {
+      e.preventDefault();
+    }
+  };
+
+  private readonly onDocPointerLockChange = (): void => {
+    const locked = document.pointerLockElement === this.renderer.domElement;
+    if (this.pointerLocked === locked) return;
+    this.pointerLocked = locked;
+    if (!locked) {
+      this.mouseAimX = 0;
+      this.mouseAimY = 0;
+    }
+    for (const cb of this.pointerLockListeners) {
+      cb(locked);
+    }
+  };
+
+  private readonly onMouseMove = (e: MouseEvent): void => {
+    if (!this.pointerLocked) return;
+    // Guard against occasional OS/browser pointer-lock first-frame delta spikes
+    const mx = THREE.MathUtils.clamp(e.movementX, -140, 140);
+    const my = THREE.MathUtils.clamp(e.movementY, -140, 140);
+
+    if (this.lastWasEva) {
+      this.evaCameraYaw += mx * 0.0026;
+      this.evaCameraPitch = THREE.MathUtils.clamp(this.evaCameraPitch + my * 0.0022, -0.12, 1.08);
+    } else if (this.mouseSteerEnabled) {
+      this.mouseAimX = THREE.MathUtils.clamp(this.mouseAimX + mx * 0.0028, -1, 1);
+      this.mouseAimY = THREE.MathUtils.clamp(this.mouseAimY + my * 0.0028, -1, 1);
+      this.lastMouseSteerTime = performance.now() * 0.001;
+    }
+  };
+
   private readonly onPointerDown = (e: PointerEvent): void => {
     if (e.button !== 0 && e.button !== 2) return;
+
+    // Right-click in flight mouse-steer mode recenters virtual flight stick immediately
+    if (e.button === 2 && !this.lastWasEva && this.mouseSteerEnabled) {
+      this.mouseAimX = 0;
+      this.mouseAimY = 0;
+      return;
+    }
+
+    // Request GTA / CS2-style Pointer Lock on left-click in EVA or active Flight Mouse-Steer mode
+    if (e.button === 0 && !this.pointerLocked && (this.lastWasEva || this.mouseSteerEnabled)) {
+      try {
+        this.renderer.domElement.requestPointerLock?.();
+      } catch {
+        // Fallback smoothly to drag look if Pointer Lock is disallowed by environment
+      }
+    }
+
     this.isDragging = true;
     this.activePointerId = e.pointerId;
     this.lastPointerX = e.clientX;
@@ -220,6 +284,7 @@ export class SolarSystemRenderer {
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {
+    if (this.pointerLocked) return;
     if (!this.isDragging || (this.activePointerId !== null && e.pointerId !== this.activePointerId)) {
       return;
     }
@@ -230,8 +295,8 @@ export class SolarSystemRenderer {
 
     const sens = 0.0062;
     if (this.lastWasEva) {
-      this.evaOrbitYaw -= dx * sens;
-      this.evaOrbitPitch = THREE.MathUtils.clamp(this.evaOrbitPitch + dy * sens, -0.35, 1.15);
+      this.evaCameraYaw += dx * sens;
+      this.evaCameraPitch = THREE.MathUtils.clamp(this.evaCameraPitch + dy * sens, -0.12, 1.08);
     } else {
       this.orbitYaw -= dx * sens;
       this.orbitPitch = THREE.MathUtils.clamp(this.orbitPitch + dy * sens, -1.05, 1.2);
@@ -249,11 +314,74 @@ export class SolarSystemRenderer {
     this.chaseDistance = THREE.MathUtils.clamp(this.chaseDistance + e.deltaY * 0.012, 11.5, 42);
   };
 
+  public getEvaCameraYaw(): number {
+    return this.evaCameraYaw;
+  }
+
+  public setMouseSteerEnabled(enabled: boolean): void {
+    this.mouseSteerEnabled = enabled;
+    if (!enabled) {
+      this.mouseAimX = 0;
+      this.mouseAimY = 0;
+      if (this.pointerLocked && !this.lastWasEva) {
+        this.exitPointerLock();
+      }
+    }
+  }
+
+  public getMouseFlightSteer(): {
+    pitch: number;
+    yaw: number;
+    reticleX: number;
+    reticleY: number;
+    locked: boolean;
+  } {
+    const active = this.pointerLocked && this.mouseSteerEnabled && !this.lastWasEva;
+    if (!active) {
+      return { pitch: 0, yaw: 0, reticleX: 0, reticleY: 0, locked: false };
+    }
+    const applyDeadzone = (v: number): number => {
+      const a = Math.abs(v);
+      if (a <= 0.06) return 0;
+      return Math.sign(v) * ((a - 0.06) / (1 - 0.06));
+    };
+    return {
+      pitch: -applyDeadzone(this.mouseAimY),
+      yaw: applyDeadzone(this.mouseAimX),
+      reticleX: this.mouseAimX,
+      reticleY: this.mouseAimY,
+      locked: true,
+    };
+  }
+
+  public isPointerLocked(): boolean {
+    return this.pointerLocked;
+  }
+
+  public exitPointerLock(): void {
+    if (document.pointerLockElement === this.renderer.domElement) {
+      try {
+        document.exitPointerLock?.();
+      } catch {
+        // Ignore browser exit errors
+      }
+    }
+  }
+
+  public onPointerLockChange(cb: (locked: boolean) => void): () => void {
+    this.pointerLockListeners.add(cb);
+    return () => {
+      this.pointerLockListeners.delete(cb);
+    };
+  }
+
   public resetCameraOrbit(): void {
     this.orbitYaw = 0;
     this.orbitPitch = 0.22;
-    this.evaOrbitYaw = 0;
-    this.evaOrbitPitch = 0.22;
+    this.evaCameraYaw = 0;
+    this.evaCameraPitch = 0.28;
+    this.mouseAimX = 0;
+    this.mouseAimY = 0;
     this.chaseDistance = 19.5;
   }
 
@@ -358,56 +486,65 @@ export class SolarSystemRenderer {
     elapsedTime: number
   ): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.1);
-    const modeChanged = this.lastCameraMode !== cameraMode || this.lastWasEva !== eva.active;
+    const wasEva = this.lastWasEva;
+    const modeChanged = this.lastCameraMode !== cameraMode || wasEva !== eva.active;
     this.lastCameraMode = cameraMode;
     this.lastWasEva = eva.active;
+
+    if (wasEva && !eva.active && !this.mouseSteerEnabled && this.pointerLocked) {
+      this.exitPointerLock();
+    }
 
     this.computeShakeOffset(ship, eva, safeDt, elapsedTime);
 
     // =========================================================================
-    // CASE A: EVA 3RD-PERSON OVER-THE-SHOULDER SPHERICAL CAMERA
+    // CASE A: DECOUPLED GTA / CS2-STYLE EVA 3RD-PERSON SPHERICAL CAMERA
     // =========================================================================
     if (eva.active && eva.planetId) {
       this.rocket.setCockpitMode(false);
       this.cockpit.group.visible = false;
 
+      // On first frame entering EVA from rocket, start behind astronaut's initial heading;
+      // thereafter evaCameraYaw is 100% independent and NEVER auto-recenters while walking!
+      if (modeChanged && !wasEva) {
+        this.evaCameraYaw = eva.headingYaw;
+        this.evaCameraPitch = 0.28;
+      }
+
       const planet = PLANETS[eva.planetId];
       this.tmpPlanetPos.set(planet.position.x, planet.position.y, planet.position.z);
       this.tmpAstroPos.set(eva.position.x, eva.position.y, eva.position.z);
 
-      // Local spherical surface up normal
+      // Canonical spherical tangent basis (identical to AstronautModel & EVA physics)
       this.tmpSurfaceNormal.copy(this.tmpAstroPos).sub(this.tmpPlanetPos).normalize();
-      this.astronaut.getWorldForward(this.tmpAstroFwd);
-      // Ensure forward is orthogonal to surface normal
-      this.tmpAstroFwd
-        .addScaledVector(this.tmpSurfaceNormal, -this.tmpAstroFwd.dot(this.tmpSurfaceNormal));
-      if (this.tmpAstroFwd.lengthSq() < 1e-5) {
-        this.tmpAstroFwd
-          .copy(Math.abs(this.tmpSurfaceNormal.z) < 0.9 ? this.worldZ : this.worldX)
-          .cross(this.tmpSurfaceNormal);
+      if (Math.abs(this.tmpSurfaceNormal.z) < 0.92) {
+        this.tmpRef.set(0, 0, -1);
+      } else {
+        this.tmpRef.set(0, 1, 0);
       }
-      this.tmpAstroFwd.normalize();
+      this.tmpEast.crossVectors(this.tmpRef, this.tmpSurfaceNormal).normalize();
+      this.tmpNorth.crossVectors(this.tmpSurfaceNormal, this.tmpEast).normalize();
 
-      // Apply user EVA mouse-drag orbit yaw around surface normal
-      if (!this.isDragging && eva.walking) {
-        this.evaOrbitYaw *= Math.exp(-safeDt * 1.2);
-      }
-      this.tmpRotQuat.setFromAxisAngle(this.tmpSurfaceNormal, this.evaOrbitYaw);
-      this.tmpTangentFwd.copy(this.tmpAstroFwd).applyQuaternion(this.tmpRotQuat).normalize();
+      // camFwd = east * sin(evaCameraYaw) + north * cos(evaCameraYaw)
+      this.tmpTangentFwd
+        .copy(this.tmpEast)
+        .multiplyScalar(Math.sin(this.evaCameraYaw))
+        .addScaledVector(this.tmpNorth, Math.cos(this.evaCameraYaw))
+        .normalize();
       this.tmpTangentRight.crossVectors(this.tmpTangentFwd, this.tmpSurfaceNormal).normalize();
 
-      const camBack = 6.4 * Math.cos(this.evaOrbitPitch);
-      const camHeight = 2.25 + 5.2 * Math.sin(this.evaOrbitPitch);
+      const camBack = 6.4 * Math.cos(this.evaCameraPitch);
+      const camHeight = 2.1 + 5.2 * Math.sin(this.evaCameraPitch);
 
       this.tmpDesiredPos
         .copy(this.tmpAstroPos)
         .addScaledVector(this.tmpTangentFwd, -camBack)
         .addScaledVector(this.tmpSurfaceNormal, camHeight)
-        .addScaledVector(this.tmpTangentRight, 0.72); // over-the-right-shoulder framing!
+        .addScaledVector(this.tmpTangentRight, 0.65);
 
       // Prevent camera from clipping below planet surface
       const distFromCenter = this.tmpDesiredPos.distanceTo(this.tmpPlanetPos);
-      const minSurfaceR = planet.radius + 1.2;
+      const minSurfaceR = planet.radius + 1.25;
       if (distFromCenter < minSurfaceR) {
         this.tmpDesiredPos
           .sub(this.tmpPlanetPos)
@@ -418,10 +555,10 @@ export class SolarSystemRenderer {
 
       this.tmpDesiredLook
         .copy(this.tmpAstroPos)
-        .addScaledVector(this.tmpSurfaceNormal, 1.55)
-        .addScaledVector(this.tmpTangentFwd, 1.8);
+        .addScaledVector(this.tmpSurfaceNormal, 1.65)
+        .addScaledVector(this.tmpTangentFwd, 4.0);
 
-      const lerpAlpha = !this.cameraInitialized || modeChanged ? 1.0 : 1 - Math.exp(-safeDt * 8.5);
+      const lerpAlpha = !this.cameraInitialized || modeChanged ? 1.0 : 1 - Math.exp(-safeDt * 12.0);
       this.smoothCamPos.lerp(this.tmpDesiredPos, lerpAlpha);
       this.smoothCamLook.lerp(this.tmpDesiredLook, lerpAlpha);
       this.smoothCamUp.lerp(this.tmpSurfaceNormal, lerpAlpha).normalize();
@@ -728,6 +865,19 @@ export class SolarSystemRenderer {
       this.cockpit.update(ship, radar, elapsedTime);
     }
 
+    // Smoothly decay virtual flight mouse-steer stick toward center when mouse stops moving
+    const safeDt = Math.min(Math.max(dt, 0.001), 0.1);
+    if (!eva.active && this.mouseSteerEnabled && this.pointerLocked) {
+      if (performance.now() * 0.001 - this.lastMouseSteerTime > 0.15) {
+        const decay = Math.exp(-safeDt * 2.2);
+        this.mouseAimX *= decay;
+        this.mouseAimY *= decay;
+      }
+    } else {
+      this.mouseAimX = 0;
+      this.mouseAimY = 0;
+    }
+
     // 6. Apply seamless sky-to-space atmospheric background, fog, star fade, and cloud shell LOD
     this.updateAtmosphericSky();
 
@@ -749,11 +899,17 @@ export class SolarSystemRenderer {
   }
 
   public dispose(): void {
+    this.exitPointerLock();
+    this.pointerLockListeners.clear();
+
     const dom = this.renderer.domElement;
     dom.removeEventListener('pointerdown', this.onPointerDown);
+    dom.removeEventListener('contextmenu', this.onContextMenu);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('mousemove', this.onMouseMove);
+    document.removeEventListener('pointerlockchange', this.onDocPointerLockChange);
     dom.removeEventListener('wheel', this.onWheel);
 
     for (const mesh of this.detachedMeshes.values()) {
