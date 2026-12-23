@@ -13,6 +13,7 @@ import type {
   PlanetId,
   RadarTelemetry,
   ShipPhysicsState,
+  StationLocation,
   UpgradeLevels,
   Vec3Tuple,
 } from '../types/game';
@@ -193,7 +194,8 @@ export function createInitialShipState(
   originPlanet: PlanetId,
   upgrades: UpgradeLevels,
   lockedTarget: PlanetId | null,
-  stationPerks?: AggregatedStationPerks
+  stationPerks?: AggregatedStationPerks,
+  stationLocation?: StationLocation
 ): ShipPhysicsState {
   const planet = PLANETS[originPlanet];
   const specs = getShipSpecs(upgrades);
@@ -208,14 +210,44 @@ export function createInitialShipState(
     fairingAttached: true,
   });
 
+  let spawnPos: Vec3Tuple = {
+    x: planet.position.x,
+    y: planet.position.y + planet.radius + SHIP_HALF_HEIGHT,
+    z: planet.position.z,
+  };
+  let spawnQuat: [number, number, number, number] = [0, 0, 0, 1];
+
+  if (stationLocation) {
+    const up = new Vector3(
+      stationLocation.normal.x,
+      stationLocation.normal.y,
+      stationLocation.normal.z
+    );
+    if (up.lengthSq() < 1e-6) {
+      up.set(0, 1, 0);
+    } else {
+      up.normalize();
+    }
+    const q = new Quaternion();
+    if (up.y < -0.9999) {
+      q.setFromAxisAngle(LOCAL_RIGHT, Math.PI);
+    } else {
+      q.setFromUnitVectors(LOCAL_UP, up);
+    }
+    spawnQuat = [q.x, q.y, q.z, q.w];
+    // Stand flush on top of the built station's circular launchpad deck
+    const padDeckOffset = SHIP_HALF_HEIGHT + 0.55;
+    spawnPos = {
+      x: stationLocation.position.x + up.x * padDeckOffset,
+      y: stationLocation.position.y + up.y * padDeckOffset,
+      z: stationLocation.position.z + up.z * padDeckOffset,
+    };
+  }
+
   return {
-    position: {
-      x: planet.position.x,
-      y: planet.position.y + planet.radius + SHIP_HALF_HEIGHT,
-      z: planet.position.z,
-    },
+    position: spawnPos,
     velocity: { x: 0, y: 0, z: 0 },
-    quaternion: [0, 0, 0, 1],
+    quaternion: spawnQuat,
     angularVelocity: { x: 0, y: 0, z: 0 },
     coreFuel,
     maxCoreFuel,

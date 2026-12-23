@@ -914,7 +914,8 @@ export class GameController {
       this.currentLaunchpad,
       this.upgrades,
       initialTarget,
-      perks
+      perks,
+      this.stationLocations[this.currentLaunchpad]
     );
     this.applyDifficultySpecToShip();
     this.radar = computeRadarTelemetry(
@@ -1408,7 +1409,13 @@ export class GameController {
       );
     } else {
       const target = pickDefaultTarget(this.currentLaunchpad);
-      this.ship = createInitialShipState(this.currentLaunchpad, this.upgrades, target, perks);
+      this.ship = createInitialShipState(
+        this.currentLaunchpad,
+        this.upgrades,
+        target,
+        perks,
+        this.stationLocations[this.currentLaunchpad]
+      );
       this.applyDifficultySpecToShip();
     }
 
@@ -2513,7 +2520,13 @@ export class GameController {
         ? this.ship.lockedTarget
         : pickDefaultTarget(targetPad);
 
-    this.ship = createInitialShipState(targetPad, this.upgrades, lockedTarget, perks);
+    this.ship = createInitialShipState(
+      targetPad,
+      this.upgrades,
+      lockedTarget,
+      perks,
+      this.stationLocations[targetPad]
+    );
     this.applyDifficultySpecToShip();
     this.radar = computeRadarTelemetry(
       this.ship,

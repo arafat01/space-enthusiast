@@ -799,7 +799,6 @@ export default function App() {
             ctrl.startGame(ctrl.getSnapshot().difficulty);
           }
           ctrl.selectLaunchpad(planetId);
-          ctrl.relaunchFromPad(planetId);
           ctrl.setStationsModalOpen(false);
         }}
         onClose={() => controllerRef.current!.setStationsModalOpen(false)}
