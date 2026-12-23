@@ -1,5 +1,6 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { PLANETS } from '../data/planets';
+import type { AggregatedStationPerks } from '../data/stations';
 import { getShipSpecs } from '../data/upgrades';
 import type {
   BrakingZone,
@@ -32,10 +33,11 @@ export function computeRadarTelemetry(
   ship: ShipPhysicsState,
   upgrades: UpgradeLevels,
   difficulty: DifficultyId,
-  targetId: PlanetId | null
+  targetId: PlanetId | null,
+  stationPerks?: AggregatedStationPerks
 ): RadarTelemetry {
   const specs = getShipSpecs(upgrades);
-  const maxRadarRange = specs.radar.range;
+  const maxRadarRange = Math.round(specs.radar.range * (stationPerks?.radarRangeMult ?? 1));
 
   const qShip = new Quaternion(
     ship.quaternion[0],
@@ -130,8 +132,8 @@ export function computeRadarTelemetry(
     gRadialTowardTarget = (target.mu / (rEff * rEff)) * fade;
   }
 
-  // Active braking thrust based on difficulty preset and ship alignment
-  const fMain: number = specs.engines.thrust;
+  // Active braking thrust based on difficulty preset, ship alignment, and station perks
+  const fMain: number = specs.engines.thrust * (stationPerks?.thrustMult ?? 1);
   let fBrakeActive: number = fMain;
   if (difficulty === 'normal') {
     fBrakeActive = uLocal.y < -0.5 ? fMain : 0.6 * fMain;

@@ -163,6 +163,9 @@ export function createInitialEvaState(
     flagPlanted: alreadyFlagged,
     flagPosition: null,
     flagNormal: null,
+    activeEmote: null,
+    emoteTimer: 0,
+    emoteElapsed: 0,
   };
 }
 
@@ -179,7 +182,8 @@ export function stepEvaPhysics(
   crystals: CrystalNode[],
   input: ControlInput,
   interactHold: boolean,
-  dt: number
+  dt: number,
+  jetpackMult = 1
 ): StepEvaResult {
   if (!eva.active || !eva.planetId) {
     return { eva, crystals, collected: null, events: [] };
@@ -234,15 +238,30 @@ export function stepEvaPhysics(
     headingYaw = lerpAngle(headingYaw, targetHeading, 12 * dt);
   }
 
+  let activeEmote = eva.activeEmote;
+  let emoteTimer = eva.emoteTimer;
+  let emoteElapsed = eva.emoteElapsed;
+
+  // Moonwalk emote glides gently backwards when idle on the ground
+  if (moveLen <= 0.05 && grounded && activeEmote === 'moonwalk') {
+    const facingDir = east
+      .clone()
+      .multiplyScalar(Math.sin(headingYaw))
+      .addScaledVector(north, Math.cos(headingYaw))
+      .normalize();
+    desiredTanVel.addScaledVector(facingDir, -1.1);
+  }
+
   // Crisp ground traction so walking & low-g lunar hopping feel snappy and never icy
   const tanLerp = grounded ? 16 : moveLen > 0.05 ? 6.5 : 1.5;
   vTan.lerp(desiredTanVel, Math.min(1, tanLerp * dt));
 
   const walking = grounded && moveLen > 0.1;
 
-  // Local gravity & jetpack vertical propulsion: a_jetpack = 1.65 * g + 2.8
+  // Local gravity & jetpack vertical propulsion boosted by Mercury Solar Forge (jetpackMult)
+  const effectiveJetpackMult = Math.max(1, jetpackMult);
   const g = planet.surfaceGravity;
-  const aJetpack = 1.65 * g + 2.8;
+  const aJetpack = (1.65 * g + 2.8) * Math.min(1.5, 1 + (effectiveJetpackMult - 1) * 0.6);
 
   if (input.evaJumpHold && jetpackFuel > 0.5) {
     if (grounded) {
@@ -252,14 +271,37 @@ export function stepEvaPhysics(
       events.push('EVA_JUMP');
     }
     vRad += (aJetpack - g) * dt;
-    jetpackFuel = Math.max(0, jetpackFuel - EVA_JETPACK_DRAIN_PER_S * dt);
+    jetpackFuel = Math.max(
+      0,
+      jetpackFuel - (EVA_JETPACK_DRAIN_PER_S / effectiveJetpackMult) * dt
+    );
     jetpackFiring = true;
   } else {
     if (!grounded) {
       vRad -= g * dt;
     } else {
       vRad = Math.max(0, vRad);
-      jetpackFuel = Math.min(100, jetpackFuel + EVA_JETPACK_REGEN_PER_S * dt);
+      jetpackFuel = Math.min(
+        100,
+        jetpackFuel + EVA_JETPACK_REGEN_PER_S * effectiveJetpackMult * dt
+      );
+    }
+  }
+
+  // Tick active emote and cancel promptly on jetpack or non-moonwalk walking
+  if (activeEmote !== null) {
+    if (jetpackFiring || (activeEmote !== 'moonwalk' && moveLen > 0.25)) {
+      activeEmote = null;
+      emoteTimer = 0;
+      emoteElapsed = 0;
+    } else {
+      emoteElapsed += dt;
+      emoteTimer = Math.max(0, emoteTimer - dt);
+      if (emoteTimer <= 0) {
+        activeEmote = null;
+        emoteTimer = 0;
+        emoteElapsed = 0;
+      }
     }
   }
 
@@ -354,6 +396,9 @@ export function stepEvaPhysics(
     nearbyNodeId,
     nearShip,
     distanceToShip,
+    activeEmote,
+    emoteTimer,
+    emoteElapsed,
   };
 
   return {

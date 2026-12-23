@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import { PLANETS, PLANET_ORDER, RESOURCE_META, SATURN_BACKDROP, SUN_CONFIG } from '../data/planets';
-import type { CrystalNode, EvaState, PlanetConfig, PlanetId, ShipPhysicsState, Vec3Tuple } from '../types/game';
+import type {
+  CrystalNode,
+  EvaState,
+  PlanetConfig,
+  PlanetId,
+  ShipPhysicsState,
+  StationConstructionState,
+  StationLocation,
+  Vec3Tuple,
+} from '../types/game';
+import { createSpaceStationModel, type SpaceStationHandle } from './StationFactory';
 
 const COLOR_CERAMIC = '#F4F1EA';
 const COLOR_ORANGE = '#FF5A26';
@@ -1263,96 +1273,6 @@ function createEarthSpaceportMesh(
   return { group, beaconMat, radarDish };
 }
 
-function createOutpostMesh(planetId: PlanetId): { group: THREE.Group; dish: THREE.Object3D } {
-  const group = new THREE.Group();
-
-  const padMat = new THREE.MeshStandardMaterial({ color: '#2B3650', roughness: 0.65, metalness: 0.4 });
-  const ceramicMat = new THREE.MeshStandardMaterial({ color: COLOR_CERAMIC, roughness: 0.38, metalness: 0.14 });
-  const orangeMat = new THREE.MeshStandardMaterial({ color: COLOR_ORANGE, roughness: 0.38, metalness: 0.12 });
-  const titaniumMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.32, metalness: 0.8 });
-  const cyanMat = new THREE.MeshBasicMaterial({ color: COLOR_CYAN });
-  const windowMat = new THREE.MeshBasicMaterial({ color: '#FFD27A' });
-  const solarMat = new THREE.MeshStandardMaterial({
-    color: '#1D4ED8',
-    emissive: '#0C2461',
-    emissiveIntensity: 0.4,
-    roughness: 0.22,
-    metalness: 0.72,
-  });
-
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 10.5, 1.2, 24), padMat);
-  pad.position.y = -0.5;
-  group.add(pad);
-
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(7.2, 0.22, 10, 32), cyanMat);
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.15;
-  group.add(ring);
-
-  const hab = new THREE.Group();
-  hab.position.set(11.5, 0, -2.5);
-  group.add(hab);
-
-  const domeBase = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 1.1, 20), titaniumMat);
-  domeBase.position.y = 0.45;
-  hab.add(domeBase);
-
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(3.1, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55),
-    ceramicMat
-  );
-  dome.position.y = 0.85;
-  hab.add(dome);
-
-  const domeStripe = new THREE.Mesh(new THREE.TorusGeometry(2.92, 0.14, 8, 24), orangeMat);
-  domeStripe.rotation.x = Math.PI / 2;
-  domeStripe.position.y = 1.65;
-  hab.add(domeStripe);
-
-  for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2 + 0.4;
-    const win = new THREE.Mesh(new THREE.CircleGeometry(0.42, 12), windowMat);
-    win.position.set(Math.cos(a) * 3.05, 1.55, Math.sin(a) * 3.05);
-    win.lookAt(Math.cos(a) * 6, 1.55, Math.sin(a) * 6);
-    hab.add(win);
-  }
-
-  const wingMat = planetId === 'titan' ? orangeMat : solarMat;
-  for (const side of [-1, 1]) {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 4.2), wingMat);
-    wing.position.set(0, 1.8, side * 5.2);
-    wing.rotation.z = 0.35;
-    hab.add(wing);
-
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.2, 8), titaniumMat);
-    mast.rotation.x = Math.PI / 2;
-    mast.position.set(0, 1.6, side * 3.6);
-    hab.add(mast);
-  }
-
-  const dishPivot = new THREE.Group();
-  dishPivot.position.set(0, 4.05, 0);
-  hab.add(dishPivot);
-
-  const dishStem = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.9, 8), titaniumMat);
-  dishPivot.add(dishStem);
-
-  const dishCone = new THREE.Mesh(
-    new THREE.SphereGeometry(1.15, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.38),
-    ceramicMat
-  );
-  dishCone.position.set(0, 0.72, 0.25);
-  dishCone.rotation.x = Math.PI * 0.65;
-  dishPivot.add(dishCone);
-
-  const dishTip = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), cyanMat);
-  dishTip.position.set(0, 0.95, 0.78);
-  dishPivot.add(dishTip);
-
-  group.visible = false;
-  return { group, dish: dishPivot };
-}
-
 /**
  * Generates stylized 3D surface landscape props (hills, conifers, crater rims, mesas,
  * basalt spires, sulfur vents, hydrocarbon pools) projected flush onto each planet's
@@ -2015,8 +1935,17 @@ interface CrystalVisual {
   shardsGroup: THREE.Group;
   beaconRing: THREE.Mesh;
   shardMat: THREE.MeshStandardMaterial;
+  vaporPuffs?: THREE.Mesh[];
 }
 
+/**
+ * Builds distinct, realistic planet-specific 3D geological mineral specimens for all 5 resources:
+ * - `he3`: Craggy grey basalt rock embedded with glassy icy-cyan impact nodules
+ * - `feIce`: Stratified reddish-ochre sandstone shelves with metallic hematite veins & frosted ice seams
+ * - `sul`: Jagged volcanic dark-basalt fumarole chimney encrusted in yellow orthorhombic sulfur + amber vapor
+ * - `ti`: Scorched charcoal meteorite chunks split open revealing gleaming silver-titanium & golden-alloy facets
+ * - `ch4`: Dark frozen permafrost boulder bed sprouting translucent faceted hexagonal teal-emerald methane spires
+ */
 function createCrystalClusterVisual(node: CrystalNode): CrystalVisual {
   const meta = RESOURCE_META[node.resource];
   const color = new THREE.Color(meta.color);
@@ -2032,60 +1961,267 @@ function createCrystalClusterVisual(node: CrystalNode): CrystalVisual {
     group.quaternion.setFromUnitVectors(up, norm);
   }
 
-  const baseMat = new THREE.MeshStandardMaterial({
-    color: '#283044',
-    roughness: 0.85,
-    metalness: 0.18,
-  });
-  const baseRock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.82, 0), baseMat);
-  baseRock.scale.set(1.2, 0.45, 1.2);
-  baseRock.position.y = 0.14;
-  group.add(baseRock);
-
   const shardsGroup = new THREE.Group();
   group.add(shardsGroup);
 
-  const shardMat = new THREE.MeshStandardMaterial({
-    color,
-    emissive: color,
-    emissiveIntensity: 1.2,
-    roughness: 0.16,
-    metalness: 0.2,
-    transparent: true,
-    opacity: 0.92,
-  });
+  let shardMat: THREE.MeshStandardMaterial;
+  let vaporPuffs: THREE.Mesh[] | undefined;
 
-  const shardSpecs: Array<[number, number, number, number, number, number]> = [
-    [0, 1.15, 0, 0.28, 2.35, 0.04],
-    [0.42, 0.78, 0.25, 0.2, 1.65, 0.34],
-    [-0.38, 0.85, 0.28, 0.22, 1.75, -0.32],
-    [0.18, 0.68, -0.44, 0.18, 1.45, 0.28],
-    [-0.34, 0.62, -0.32, 0.17, 1.32, -0.4],
-  ];
+  if (node.resource === 'he3') {
+    // Moon — Helium-3 Regolith Glass: craggy grey basalt cluster + glossy icy-cyan impact nodules
+    const basaltMat = new THREE.MeshStandardMaterial({
+      color: '#5B6472',
+      roughness: 0.9,
+      metalness: 0.08,
+      flatShading: true,
+    });
+    for (const [rx, ry, rz, rsx, rsy, rsz] of [
+      [0, 0.35, 0, 1.15, 0.58, 1.05],
+      [0.58, 0.24, 0.34, 0.62, 0.42, 0.58],
+      [-0.54, 0.28, -0.28, 0.68, 0.48, 0.62],
+    ]) {
+      const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85, 0), basaltMat);
+      rock.scale.set(rsx, rsy, rsz);
+      rock.position.set(rx, ry, rz);
+      rock.rotation.set(rx * 1.1, rz * 1.3, ry * 0.7);
+      group.add(rock);
+    }
 
-  for (let i = 0; i < shardSpecs.length; i++) {
-    const [sx, sy, sz, rad, h, tilt] = shardSpecs[i];
-    const shard = new THREE.Mesh(new THREE.ConeGeometry(rad, h, 6), shardMat);
-    shard.position.set(sx, sy, sz);
-    shard.rotation.z = tilt;
-    shard.rotation.x = i % 2 === 0 ? tilt * 0.6 : -tilt * 0.6;
-    shardsGroup.add(shard);
+    shardMat = new THREE.MeshStandardMaterial({
+      color: '#88F4FF',
+      emissive: '#2CE6FF',
+      emissiveIntensity: 0.95,
+      roughness: 0.12,
+      metalness: 0.18,
+      transparent: true,
+      opacity: 0.88,
+      flatShading: true,
+    });
+
+    for (const [nx, ny, nz, nr] of [
+      [0, 0.86, 0.08, 0.38],
+      [0.44, 0.62, 0.22, 0.27],
+      [-0.38, 0.68, 0.26, 0.29],
+      [0.18, 0.58, -0.40, 0.25],
+      [-0.22, 0.52, -0.34, 0.22],
+      [0.12, 1.14, -0.06, 0.21],
+    ]) {
+      const nodule = new THREE.Mesh(new THREE.IcosahedronGeometry(nr, 1), shardMat);
+      nodule.scale.set(1.0, 1.15, 0.92);
+      nodule.position.set(nx, ny, nz);
+      shardsGroup.add(nodule);
+    }
+  } else if (node.resource === 'feIce') {
+    // Mars — Iron-Ice Cores: stratified reddish-ochre sandstone shelves + specular hematite & frosted ice seams
+    const sandstoneMat = new THREE.MeshStandardMaterial({
+      color: '#A94D30',
+      roughness: 0.88,
+      metalness: 0.05,
+      flatShading: true,
+    });
+    const hematiteMat = new THREE.MeshStandardMaterial({
+      color: '#343A46',
+      roughness: 0.26,
+      metalness: 0.88,
+      flatShading: true,
+    });
+    shardMat = new THREE.MeshStandardMaterial({
+      color: '#E6F7FF',
+      emissive: '#8ED8FF',
+      emissiveIntensity: 0.85,
+      roughness: 0.18,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.92,
+    });
+
+    // Stratified stepped sandstone shelves
+    for (const [sy, sx, sz, ry] of [
+      [0.22, 1.35, 1.15, 0.2],
+      [0.54, 1.05, 0.92, 0.7],
+      [0.86, 0.78, 0.68, 1.2],
+    ]) {
+      const slab = new THREE.Mesh(new THREE.CylinderGeometry(sx * 0.86, sx, 0.32, 7), sandstoneMat);
+      slab.scale.set(1.0, 1.0, sz / sx);
+      slab.position.y = sy;
+      slab.rotation.y = ry;
+      group.add(slab);
+    }
+
+    // Metallic specular hematite veins + frosted icy-white crystalline seams
+    for (let i = 0; i < 4; i++) {
+      const ang = (i / 4) * Math.PI * 2 + 0.3;
+      const vein = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.42), hematiteMat);
+      vein.position.set(Math.cos(ang) * 0.45, 0.65 + (i % 2) * 0.18, Math.sin(ang) * 0.45);
+      vein.rotation.set(0.25, -ang, 0.2);
+      shardsGroup.add(vein);
+
+      const iceSeam = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), shardMat);
+      iceSeam.scale.set(0.6, 1.85, 0.6);
+      iceSeam.position.set(Math.cos(ang + 0.4) * 0.34, 0.98 + (i % 2) * 0.24, Math.sin(ang + 0.4) * 0.34);
+      iceSeam.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.22;
+      shardsGroup.add(iceSeam);
+    }
+  } else if (node.resource === 'sul') {
+    // Venus — Sulfur Fumarole: dark basalt vent chimney + bright-yellow orthorhombic sulfur + amber vapor puffs
+    const basaltMat = new THREE.MeshStandardMaterial({
+      color: '#2C2420',
+      roughness: 0.86,
+      metalness: 0.18,
+      flatShading: true,
+    });
+    const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.05, 1.15, 7), basaltMat);
+    chimney.position.y = 0.52;
+    group.add(chimney);
+
+    shardMat = new THREE.MeshStandardMaterial({
+      color: '#FFE047',
+      emissive: '#FFAA18',
+      emissiveIntensity: 0.95,
+      roughness: 0.34,
+      metalness: 0.12,
+      flatShading: true,
+    });
+
+    // Bumpy orthorhombic yellow sulfur crystal clusters encrusting vent rim
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const r = i === 0 ? 0.12 : 0.48 + (i % 2) * 0.22;
+      const h = i === 0 ? 1.18 : 0.62 + (i % 3) * 0.22;
+      const cryst = new THREE.Mesh(new THREE.OctahedronGeometry(0.25 + (i % 2) * 0.08, 0), shardMat);
+      cryst.scale.set(0.85, 1.55, 0.72);
+      cryst.position.set(Math.cos(a) * r, h, Math.sin(a) * r);
+      cryst.rotation.set(0.25 * Math.sin(a), a, 0.28 * Math.cos(a));
+      shardsGroup.add(cryst);
+    }
+
+    // Gentle rising amber vapor puffs above fumarole chimney
+    const puffMat = new THREE.MeshBasicMaterial({
+      color: '#FFC45C',
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+    });
+    vaporPuffs = [];
+    for (let p = 0; p < 3; p++) {
+      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 1), puffMat);
+      puff.position.set(0, 1.3 + p * 0.55, 0);
+      group.add(puff);
+      vaporPuffs.push(puff);
+    }
+  } else if (node.resource === 'ti') {
+    // Mercury — Titanium Meteorite: scorched charcoal meteorite chunks split open revealing gleaming silver & gold facets
+    const scorchedMat = new THREE.MeshStandardMaterial({
+      color: '#2B2826',
+      roughness: 0.84,
+      metalness: 0.45,
+      flatShading: true,
+    });
+    const alloyGoldMat = new THREE.MeshStandardMaterial({
+      color: '#F5BE4F',
+      emissive: '#6E4608',
+      emissiveIntensity: 0.38,
+      roughness: 0.16,
+      metalness: 0.94,
+      flatShading: true,
+    });
+    shardMat = new THREE.MeshStandardMaterial({
+      color: '#E2E8F0',
+      emissive: '#94A3B8',
+      emissiveIntensity: 0.62,
+      roughness: 0.14,
+      metalness: 0.96,
+      flatShading: true,
+    });
+
+    // Split outer scorched meteorite halves
+    for (const side of [-1, 1]) {
+      const half = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), scorchedMat);
+      half.scale.set(0.95, 0.75, 0.85);
+      half.position.set(side * 0.48, 0.46, side * 0.12);
+      half.rotation.set(0.3, side * 0.5, side * -0.42);
+      group.add(half);
+    }
+
+    // Gleaming exposed silver-titanium & golden-alloy geometric crystalline facets
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.56, 0), shardMat);
+    core.scale.set(0.95, 1.45, 0.88);
+    core.position.set(0, 0.92, 0);
+    shardsGroup.add(core);
+
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.5;
+      const facet = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.32, 0),
+        i % 2 === 0 ? shardMat : alloyGoldMat
+      );
+      facet.scale.set(0.75, 1.35, 0.65);
+      facet.position.set(Math.cos(a) * 0.38, 0.76 + (i % 2) * 0.18, Math.sin(a) * 0.38);
+      facet.rotation.set(0.3, a, -0.35);
+      shardsGroup.add(facet);
+    }
+  } else {
+    // Titan — Methane Cryo-Crystals: dark frozen permafrost boulders sprouting faceted hexagonal teal-emerald spires
+    const frostRockMat = new THREE.MeshStandardMaterial({
+      color: '#262C36',
+      roughness: 0.72,
+      metalness: 0.22,
+      flatShading: true,
+    });
+    for (const [bx, by, bz, bs] of [
+      [0, 0.24, 0, 1.05],
+      [0.52, 0.18, 0.3, 0.58],
+      [-0.48, 0.2, -0.32, 0.62],
+    ]) {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.78 * bs, 0), frostRockMat);
+      rock.scale.set(1.2, 0.52, 1.15);
+      rock.position.set(bx, by, bz);
+      group.add(rock);
+    }
+
+    shardMat = new THREE.MeshStandardMaterial({
+      color: '#38E59B',
+      emissive: '#10B981',
+      emissiveIntensity: 1.05,
+      roughness: 0.12,
+      metalness: 0.18,
+      transparent: true,
+      opacity: 0.88,
+      flatShading: true,
+    });
+
+    const spireSpecs: Array<[number, number, number, number, number, number]> = [
+      [0, 1.18, 0, 0.24, 2.25, 0.04],
+      [0.40, 0.82, 0.24, 0.18, 1.68, 0.30],
+      [-0.36, 0.88, 0.26, 0.20, 1.78, -0.28],
+      [0.18, 0.70, -0.40, 0.16, 1.48, 0.25],
+      [-0.32, 0.64, -0.30, 0.15, 1.35, -0.34],
+    ];
+    for (let i = 0; i < spireSpecs.length; i++) {
+      const [sx, sy, sz, rad, h, tilt] = spireSpecs[i];
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.22, rad, h, 6), shardMat);
+      spire.position.set(sx, sy, sz);
+      spire.rotation.z = tilt;
+      spire.rotation.x = i % 2 === 0 ? tilt * 0.55 : -tilt * 0.55;
+      shardsGroup.add(spire);
+    }
   }
 
+  // Hovering holographic resource beacon ring for clear EVA discovery
   const ringMat = new THREE.MeshBasicMaterial({
     color,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.72,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  const beaconRing = new THREE.Mesh(new THREE.TorusGeometry(1.38, 0.05, 8, 28), ringMat);
+  const beaconRing = new THREE.Mesh(new THREE.TorusGeometry(1.38, 0.048, 8, 28), ringMat);
   beaconRing.rotation.x = Math.PI / 2;
-  beaconRing.position.y = 1.45;
+  beaconRing.position.y = 1.48;
   group.add(beaconRing);
 
-  return { group, shardsGroup, beaconRing, shardMat };
+  return { group, shardsGroup, beaconRing, shardMat, vaporPuffs };
 }
 
 function makeFlagTexture(): THREE.CanvasTexture {
@@ -2315,7 +2451,24 @@ export class SolarSystemWorld {
   private readonly planetEntries = new Map<PlanetId, PlanetEntry>();
   private readonly earthBeaconMat: THREE.MeshBasicMaterial;
   private readonly earthRadarDish: THREE.Object3D;
-  private readonly outposts = new Map<PlanetId, { group: THREE.Group; dish: THREE.Object3D }>();
+  private readonly outposts = new Map<PlanetId, SpaceStationHandle>();
+
+  // Active Live 4-Stage Autonomous Drone Construction Site
+  private constructionRig: {
+    planetId: PlanetId;
+    root: THREE.Group;
+    station: SpaceStationHandle;
+    holoRing: THREE.Mesh;
+    drones: Array<{
+      group: THREE.Group;
+      beam: THREE.Mesh;
+      spark: THREE.Mesh;
+      orbitRadius: number;
+      baseHeight: number;
+      speed: number;
+      phase: number;
+    }>;
+  } | null = null;
 
   private readonly crystalMap = new Map<string, CrystalVisual>();
   private readonly flagTexture: THREE.CanvasTexture;
@@ -2704,17 +2857,18 @@ export class SolarSystemWorld {
         textures,
       });
 
-      // Launchpad / Outpost at planet's +Y pole
+      // Launchpad / Bespoke Space Station Outpost (default +Y pole; re-anchored dynamically by stationLocations)
       if (id === 'earth') {
         const spaceport = createEarthSpaceportMesh(cfg.radius);
         pGroup.add(spaceport.group);
         earthBeaconMatRef = spaceport.beaconMat;
         earthRadarDishRef = spaceport.radarDish;
       } else {
-        const outpost = createOutpostMesh(id);
-        outpost.group.position.set(0, cfg.radius, 0);
-        pGroup.add(outpost.group);
-        this.outposts.set(id, outpost);
+        const station = createSpaceStationModel(id);
+        station.group.position.set(cfg.position.x, cfg.position.y + cfg.radius, cfg.position.z);
+        station.group.visible = false;
+        this.group.add(station.group);
+        this.outposts.set(id, station);
       }
     }
 
@@ -3038,10 +3192,215 @@ export class SolarSystemWorld {
     }
   }
 
-  public syncOutposts(outposts: PlanetId[]): void {
+  public syncOutposts(
+    outposts: PlanetId[],
+    stationLocations?: Partial<Record<PlanetId, StationLocation>>
+  ): void {
     const activeSet = new Set<PlanetId>(outposts);
-    for (const [planetId, entry] of this.outposts.entries()) {
-      entry.group.visible = activeSet.has(planetId);
+    for (const [planetId, station] of this.outposts.entries()) {
+      const visible = activeSet.has(planetId);
+      station.group.visible = visible;
+      if (!visible) continue;
+
+      const customLoc = stationLocations?.[planetId];
+      if (customLoc) {
+        station.group.position.set(customLoc.position.x, customLoc.position.y, customLoc.position.z);
+        this.tmpNormal.set(customLoc.normal.x, customLoc.normal.y, customLoc.normal.z).normalize();
+        if (this.tmpNormal.y < -0.9999) {
+          station.group.quaternion.setFromAxisAngle(this.tmpAxisX, Math.PI);
+        } else {
+          station.group.quaternion.setFromUnitVectors(this.tmpUp, this.tmpNormal);
+        }
+      } else {
+        const cfg = PLANETS[planetId];
+        station.group.position.set(cfg.position.x, cfg.position.y + cfg.radius, cfg.position.z);
+        station.group.quaternion.identity();
+      }
+    }
+  }
+
+  private disposeConstructionRig(): void {
+    if (!this.constructionRig) return;
+    this.group.remove(this.constructionRig.root);
+    this.constructionRig.station.dispose();
+    this.disposeObjectTree(this.constructionRig.root);
+    this.constructionRig = null;
+  }
+
+  /**
+   * Renders a live 4-stage autonomous drone construction site at `construction.position` / `normal`:
+   * - Glowing cyan holographic foundation ring + 4 corner laser projector pylons
+   * - Actual target planet's `SpaceStationHandle` rising stage-by-stage via `setBuildProgress`
+   * - 2 autonomous Retro-NASA builder drones orbiting with flickering orange/cyan welding laser beams
+   */
+  public syncConstruction(
+    construction: StationConstructionState | null,
+    elapsedTime: number,
+    dt: number
+  ): void {
+    if (!construction) {
+      if (this.constructionRig) {
+        this.disposeConstructionRig();
+      }
+      return;
+    }
+
+    if (!this.constructionRig || this.constructionRig.planetId !== construction.planetId) {
+      this.disposeConstructionRig();
+
+      const root = new THREE.Group();
+      const station = createSpaceStationModel(construction.planetId);
+      station.setBuildProgress(construction.progress);
+      root.add(station.group);
+
+      // Glowing cyan holographic foundation projection ring + corner laser projector pylons
+      const holoCyanMat = new THREE.MeshBasicMaterial({
+        color: COLOR_CYAN,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const holoRing = new THREE.Mesh(
+        new THREE.TorusGeometry(station.radius * 0.85, 0.16, 8, 40),
+        holoCyanMat
+      );
+      holoRing.rotation.x = Math.PI / 2;
+      holoRing.position.y = 0.25;
+      root.add(holoRing);
+
+      const pylonMat = new THREE.MeshStandardMaterial({ color: '#27344E', roughness: 0.45, metalness: 0.65 });
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: COLOR_CYAN,
+        transparent: true,
+        opacity: 0.32,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+
+      const pylonR = station.radius * 0.92;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        const px = Math.cos(a) * pylonR;
+        const pz = Math.sin(a) * pylonR;
+
+        const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 2.2, 8), pylonMat);
+        pylon.position.set(px, 1.0, pz);
+        root.add(pylon);
+
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), holoCyanMat);
+        cap.position.set(px, 2.2, pz);
+        root.add(cap);
+
+        // Angled laser projector beam shining toward station center
+        const beamLen = pylonR * 0.85;
+        const laser = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.16, beamLen, 8), beamMat);
+        laser.position.set(px * 0.56, 2.5, pz * 0.56);
+        laser.lookAt(0, 3.2, 0);
+        laser.rotateX(Math.PI / 2);
+        root.add(laser);
+      }
+
+      // 2 Autonomous Retro-NASA Builder Drones with flickering welding laser beams & spark orbs
+      const droneBodyMat = new THREE.MeshStandardMaterial({ color: COLOR_CERAMIC, roughness: 0.35, metalness: 0.2 });
+      const droneAccentMat = new THREE.MeshStandardMaterial({ color: COLOR_ORANGE, roughness: 0.35 });
+      const droneSpecs = [
+        { orbitRadius: station.radius * 0.68, baseHeight: 4.8, speed: 0.92, phase: 0, beamHex: '#FF8A2B' },
+        { orbitRadius: station.radius * 0.82, baseHeight: 7.4, speed: -0.74, phase: Math.PI, beamHex: COLOR_CYAN },
+      ];
+
+      const drones = droneSpecs.map((spec) => {
+        const dGroup = new THREE.Group();
+        const hull = new THREE.Mesh(new THREE.SphereGeometry(0.68, 14, 10), droneBodyMat);
+        hull.scale.set(1.15, 0.78, 1.15);
+        const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.1, 6, 18), droneAccentMat);
+        stripe.rotation.x = Math.PI / 2;
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), holoCyanMat);
+        eye.position.set(0, 0, 0.62);
+        dGroup.add(hull, stripe, eye);
+        root.add(dGroup);
+
+        const weldMat = new THREE.MeshBasicMaterial({
+          color: spec.beamHex,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const beamGeo = new THREE.CylinderGeometry(0.045, 0.08, 1.0, 6);
+        beamGeo.translate(0, 0.5, 0);
+        const beam = new THREE.Mesh(beamGeo, weldMat);
+        root.add(beam);
+
+        const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), weldMat);
+        root.add(spark);
+
+        return {
+          group: dGroup,
+          beam,
+          spark,
+          orbitRadius: spec.orbitRadius,
+          baseHeight: spec.baseHeight,
+          speed: spec.speed,
+          phase: spec.phase,
+        };
+      });
+
+      this.group.add(root);
+      this.constructionRig = {
+        planetId: construction.planetId,
+        root,
+        station,
+        holoRing,
+        drones,
+      };
+    }
+
+    const rig = this.constructionRig;
+    rig.root.position.set(construction.position.x, construction.position.y, construction.position.z);
+    this.tmpNormal.set(construction.normal.x, construction.normal.y, construction.normal.z).normalize();
+    if (this.tmpNormal.y < -0.9999) {
+      rig.root.quaternion.setFromAxisAngle(this.tmpAxisX, Math.PI);
+    } else {
+      rig.root.quaternion.setFromUnitVectors(this.tmpUp, this.tmpNormal);
+    }
+
+    rig.station.setBuildProgress(construction.progress);
+    rig.station.update(elapsedTime, dt);
+    rig.holoRing.rotation.z = elapsedTime * 0.55;
+    const ringPulse = 0.96 + 0.05 * Math.sin(elapsedTime * 3.8);
+    rig.holoRing.scale.set(ringPulse, ringPulse, 1);
+
+    // Animate autonomous builder drones & flickering welding beams onto rising station structure
+    const targetY = 1.2 + construction.progress * Math.min(rig.station.height * 0.68, 9.5);
+    for (let i = 0; i < rig.drones.length; i++) {
+      const d = rig.drones[i];
+      const ang = elapsedTime * d.speed + d.phase;
+      const dx = Math.cos(ang) * d.orbitRadius;
+      const dz = Math.sin(ang) * d.orbitRadius;
+      const dy = d.baseHeight + Math.sin(elapsedTime * 2.2 + i * 1.7) * 1.1;
+
+      d.group.position.set(dx, dy, dz);
+      d.group.lookAt(rig.root.localToWorld(this.tmpAnchor.set(0, targetY, -3.5)));
+
+      const tx = Math.cos(ang * 1.3) * 2.4;
+      const tz = -3.5 + Math.sin(ang * 1.3) * 2.4;
+      this.tmpVel.set(tx - dx, targetY - dy, tz - dz);
+      const beamLen = this.tmpVel.length();
+      const beamDir = this.tmpWind.copy(this.tmpVel).divideScalar(Math.max(beamLen, 0.001));
+
+      const weldActive = Math.sin(elapsedTime * 19.0 + i * 3.7) > -0.35;
+      d.beam.visible = weldActive;
+      d.spark.visible = weldActive;
+      if (weldActive) {
+        d.beam.position.set(dx, dy, dz);
+        d.beam.quaternion.setFromUnitVectors(this.tmpUp, beamDir);
+        d.beam.scale.set(1, beamLen, 1);
+        d.spark.position.set(tx, targetY, tz);
+        const s = 0.65 + 0.65 * Math.abs(Math.sin(elapsedTime * 34.0 + i));
+        d.spark.scale.setScalar(s);
+        d.spark.rotation.y = elapsedTime * 9.0;
+      }
     }
   }
 
@@ -3069,12 +3428,26 @@ export class SolarSystemWorld {
       const jitter = harvest > 0.01 ? Math.sin(elapsedTime * 44.0) * 0.08 * harvest : 0;
 
       vis.shardsGroup.scale.set(remainScale + jitter, remainScale, remainScale - jitter);
-      vis.shardMat.emissiveIntensity = 1.15 + 0.35 * Math.sin(elapsedTime * 3.2) + harvest * 2.4;
+      vis.shardMat.emissiveIntensity = 0.95 + 0.3 * Math.sin(elapsedTime * 3.2) + harvest * 2.2;
 
       vis.beaconRing.rotation.z = elapsedTime * (1.2 + harvest * 5.0);
-      vis.beaconRing.position.y = 1.45 + Math.sin(elapsedTime * 2.6) * 0.16;
+      vis.beaconRing.position.y = 1.48 + Math.sin(elapsedTime * 2.6) * 0.16;
       const ringScale = 1.0 + harvest * 0.35;
       vis.beaconRing.scale.set(ringScale, ringScale, 1);
+
+      // Animate Venus fumarole rising amber vapor puffs
+      if (vis.vaporPuffs) {
+        for (let p = 0; p < vis.vaporPuffs.length; p++) {
+          const cycle = (elapsedTime * 0.55 + p / vis.vaporPuffs.length) % 1;
+          const puff = vis.vaporPuffs[p];
+          puff.position.set(
+            Math.sin(elapsedTime * 1.4 + p * 2.1) * 0.22 * cycle,
+            1.15 + cycle * 1.45,
+            Math.cos(elapsedTime * 1.2 + p * 1.7) * 0.22 * cycle
+          );
+          puff.scale.setScalar(0.55 + cycle * 1.15);
+        }
+      }
     }
 
     for (const [id, vis] of this.crystalMap.entries()) {
@@ -3227,7 +3600,9 @@ export class SolarSystemWorld {
     outposts: PlanetId[],
     crystals: CrystalNode[],
     elapsedTime: number,
-    dt: number
+    dt: number,
+    activeConstruction?: StationConstructionState | null,
+    stationLocations?: Partial<Record<PlanetId, StationLocation>>
   ): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.1);
 
@@ -3252,14 +3627,17 @@ export class SolarSystemWorld {
       }
     }
 
-    // Spin outpost communications dishes
-    for (const outpost of this.outposts.values()) {
-      if (outpost.group.visible) {
-        outpost.dish.rotation.y = elapsedTime * 0.65;
+    // Sync bespoke planet stations (custom built locations) & animate their dishes/rings/beacons
+    this.syncOutposts(outposts, stationLocations);
+    for (const station of this.outposts.values()) {
+      if (station.group.visible) {
+        station.update(elapsedTime, safeDt);
       }
     }
 
-    this.syncOutposts(outposts);
+    // Sync live 4-stage autonomous drone construction site
+    this.syncConstruction(activeConstruction ?? null, elapsedTime, safeDt);
+
     this.syncCrystals(crystals, elapsedTime);
 
     if (eva.flagPlanted && eva.planetId && eva.flagPosition && eva.flagNormal) {
@@ -3298,6 +3676,7 @@ export class SolarSystemWorld {
   }
 
   public dispose(): void {
+    this.disposeConstructionRig();
     this.disposeObjectTree(this.group);
     this.skyTexture.dispose();
     this.sunTexture.dispose();
@@ -3316,6 +3695,7 @@ export class SolarSystemWorld {
       }
     }
     this.planetEntries.clear();
+    this.outposts.clear();
     this.crystalMap.clear();
     this.flagMap.clear();
   }

@@ -7,6 +7,8 @@ import { DiscoveryBanner, FailureModal, TitleOverlay } from './components/Missio
 import { MobileControls } from './components/MobileControls';
 import { PilotCustomizerModal } from './components/PilotCustomizerModal';
 import { RadarGuideModal } from './components/RadarGuideModal';
+import { SaveManagerModal } from './components/SaveManagerModal';
+import { StationsModal } from './components/StationsModal';
 import { WalkthroughModal, type SpotlightTarget } from './components/WalkthroughModal';
 import { PLANETS, RESOURCE_META } from './data/planets';
 import {
@@ -199,6 +201,8 @@ export default function App() {
           snapBefore.radarGuideOpen ||
           snapBefore.walkthroughOpen ||
           snapBefore.pilotModalOpen ||
+          snapBefore.stationsModalOpen ||
+          snapBefore.saveManagerOpen ||
           snapBefore.failure !== null)
       ) {
         renderer.exitPointerLock();
@@ -272,6 +276,8 @@ export default function App() {
         outposts: snap.outposts,
         crystals: snap.crystals,
         pilot: snap.pilot,
+        activeConstruction: snap.activeConstruction,
+        stationLocations: snap.stationLocations,
         dt,
         elapsedTime: snap.screen === 'PLAYING' ? snap.elapsedTime : titleElapsed,
       });
@@ -325,14 +331,21 @@ export default function App() {
       const snap = controller.getSnapshot();
 
       if (e.code === 'Escape') {
-        if (snap.pilotModalOpen) controller.setPilotModalOpen(false);
+        if (snap.saveManagerOpen) controller.setSaveManagerOpen(false);
+        else if (snap.stationsModalOpen) controller.setStationsModalOpen(false);
+        else if (snap.pilotModalOpen) controller.setPilotModalOpen(false);
         else if (snap.walkthroughOpen) controller.setWalkthroughOpen(false);
         else if (snap.radarGuideOpen) controller.setRadarGuideOpen(false);
         else if (snap.hangarOpen) controller.setHangarOpen(false);
         return;
       }
 
-      if (isTyping || snap.pilotModalOpen) {
+      if (
+        isTyping ||
+        snap.pilotModalOpen ||
+        snap.stationsModalOpen ||
+        snap.saveManagerOpen
+      ) {
         return;
       }
 
@@ -373,7 +386,17 @@ export default function App() {
       }
 
       if (snap.eva.active) {
-        if (e.code === 'KeyF') {
+        if (e.code === 'Digit1') {
+          controller.triggerEmote('peace');
+        } else if (e.code === 'Digit2') {
+          controller.triggerEmote('dance');
+        } else if (e.code === 'Digit3') {
+          controller.triggerEmote('wave');
+        } else if (e.code === 'Digit4') {
+          controller.triggerEmote('moonwalk');
+        } else if (e.code === 'Digit5') {
+          controller.triggerEmote('flex');
+        } else if (e.code === 'KeyF') {
           controller.plantFlag();
         } else if (e.code === 'KeyO') {
           controller.buildOutpost();
@@ -455,6 +478,7 @@ export default function App() {
   // Derive SaveProgress view for modals
   const saveProgress: SaveProgress = useMemo(
     () => ({
+      mode: snapshot.mode,
       difficulty: snapshot.difficulty,
       resources: snapshot.resources,
       tripCargo: snapshot.tripCargo,
@@ -555,11 +579,26 @@ export default function App() {
           progress={saveProgress}
           hasSavedExpedition={hasSavedExpedition}
           pilot={snapshot.pilot}
+          mode={snapshot.mode}
+          saveSlots={snapshot.saveSlots}
+          activeSlotId={snapshot.activeSlotId}
           onSelectDifficulty={(d) => {
             soundRef.current?.unlock();
             controllerRef.current!.setDifficulty(d);
           }}
           onStartMission={handleStartMission}
+          onResumeGame={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.resumeGame();
+          }}
+          onStartNewCampaign={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.startNewGame('campaign', snapshot.difficulty);
+          }}
+          onStartFreeFlight={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.startNewGame('freeflight', snapshot.difficulty);
+          }}
           onStartWalkthrough={() => {
             soundRef.current?.unlock();
             controllerRef.current!.startGameWithWalkthrough(snapshot.difficulty);
@@ -575,6 +614,14 @@ export default function App() {
           onOpenPilotModal={() => {
             soundRef.current?.unlock();
             controllerRef.current!.setPilotModalOpen(true);
+          }}
+          onOpenStations={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.setStationsModalOpen(true);
+          }}
+          onOpenSaves={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.setSaveManagerOpen(true);
           }}
           onResetProgress={() => {
             soundRef.current?.unlock();
@@ -602,10 +649,18 @@ export default function App() {
           mouseReticle={mouseReticle}
           pilot={snapshot.pilot}
           hudPreferences={snapshot.hudPreferences}
+          mode={snapshot.mode}
+          activeConstruction={snapshot.activeConstruction}
+          outpostsCount={snapshot.outposts.length}
           onUpdateHudPreferences={(patch) =>
             controllerRef.current!.setHudPreferences(patch)
           }
           onOpenPilotModal={() => controllerRef.current!.setPilotModalOpen(true)}
+          onOpenStations={() => controllerRef.current!.setStationsModalOpen(true)}
+          onOpenSaves={() => controllerRef.current!.setSaveManagerOpen(true)}
+          onToggleFastForward={() =>
+            controllerRef.current!.toggleConstructionFastForward()
+          }
           onToggleMouseSteer={handleToggleMouseSteer}
           onLaunch={handleLaunch}
           onDropBoosters={() => controllerRef.current!.dropBoosters()}
@@ -640,10 +695,18 @@ export default function App() {
           pointerLocked={pointerLocked}
           pilot={snapshot.pilot}
           hudPreferences={snapshot.hudPreferences}
+          mode={snapshot.mode}
+          activeConstruction={snapshot.activeConstruction}
           onUpdateHudPreferences={(patch) =>
             controllerRef.current!.setHudPreferences(patch)
           }
           onOpenPilotModal={() => controllerRef.current!.setPilotModalOpen(true)}
+          onOpenStations={() => controllerRef.current!.setStationsModalOpen(true)}
+          onOpenSaves={() => controllerRef.current!.setSaveManagerOpen(true)}
+          onTriggerEmote={(emote) => controllerRef.current!.triggerEmote(emote)}
+          onToggleFastForward={() =>
+            controllerRef.current!.toggleConstructionFastForward()
+          }
           onReturnToMenu={() => controllerRef.current!.returnToTitle()}
           onMineHold={(active) => {
             uiMineHoldRef.current = active;
@@ -662,6 +725,8 @@ export default function App() {
         !snapshot.radarGuideOpen &&
         !snapshot.walkthroughOpen &&
         !snapshot.pilotModalOpen &&
+        !snapshot.stationsModalOpen &&
+        !snapshot.saveManagerOpen &&
         !snapshot.failure && (
           <MobileControls
             mode={snapshot.eva.active ? 'EVA' : 'FLIGHT'}
@@ -688,12 +753,65 @@ export default function App() {
           />
         )}
 
-      {/* Pilot Locker: Nickname, 20 Outfits, 5 Character Sizes */}
+      {/* Pilot Locker: Nickname, 20 Outfits, 5 Character Sizes + Interactive 3D Preview */}
       <PilotCustomizerModal
         open={snapshot.pilotModalOpen}
         pilot={snapshot.pilot}
         onUpdatePilot={(patch) => controllerRef.current!.setPilotProfile(patch)}
         onClose={() => controllerRef.current!.setPilotModalOpen(false)}
+      />
+
+      {/* Space Stations Showcase & Interactive 3D Blueprint Modal */}
+      <StationsModal
+        open={snapshot.stationsModalOpen}
+        outposts={snapshot.outposts}
+        discoveredPlanets={snapshot.discoveredPlanets}
+        resources={snapshot.resources}
+        mode={snapshot.mode}
+        activeConstruction={snapshot.activeConstruction}
+        onSelectTarget={(planetId) => {
+          soundRef.current?.unlock();
+          controllerRef.current!.setTarget(planetId);
+          controllerRef.current!.setStationsModalOpen(false);
+        }}
+        onLaunchFromOutpost={(planetId) => {
+          soundRef.current?.unlock();
+          const ctrl = controllerRef.current!;
+          if (ctrl.getSnapshot().screen !== 'PLAYING') {
+            ctrl.startGame(ctrl.getSnapshot().difficulty);
+          }
+          ctrl.selectLaunchpad(planetId);
+          ctrl.relaunchFromPad(planetId);
+          ctrl.setStationsModalOpen(false);
+        }}
+        onClose={() => controllerRef.current!.setStationsModalOpen(false)}
+      />
+
+      {/* Multi-Slot Expedition Saves & SE2 Save Code Manager */}
+      <SaveManagerModal
+        open={snapshot.saveManagerOpen}
+        saveSlots={snapshot.saveSlots}
+        activeSlotId={snapshot.activeSlotId}
+        onResumeSlot={(slotId) => {
+          soundRef.current?.unlock();
+          controllerRef.current!.resumeGame(slotId);
+          controllerRef.current!.setSaveManagerOpen(false);
+        }}
+        onDeleteSlot={(slotId) => {
+          soundRef.current?.unlock();
+          controllerRef.current!.deleteSaveSlot(slotId);
+        }}
+        onExportCode={(slotId) => controllerRef.current!.exportSaveCode(slotId)}
+        onImportCode={(code) => {
+          soundRef.current?.unlock();
+          return controllerRef.current!.importSaveCode(code);
+        }}
+        onStartNew={(mode) => {
+          soundRef.current?.unlock();
+          controllerRef.current!.startNewGame(mode, snapshot.difficulty);
+          controllerRef.current!.setSaveManagerOpen(false);
+        }}
+        onClose={() => controllerRef.current!.setSaveManagerOpen(false)}
       />
 
       {/* Interactive Hangar & Outpost Launchpad Modal */}

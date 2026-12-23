@@ -6,6 +6,8 @@ export type ResourceId = 'he3' | 'feIce' | 'sul' | 'ti' | 'ch4';
 export type DifficultyId = 'easy' | 'normal' | 'hard';
 export type UpgradeKey = 'fuel' | 'engines' | 'heatShield' | 'radar' | 'landing';
 export type CameraMode = 'CHASE' | 'COCKPIT';
+export type GameMode = 'campaign' | 'freeflight';
+export type EmoteId = 'peace' | 'dance' | 'wave' | 'moonwalk' | 'flex';
 
 export type FlightPhase =
   | 'PRELAUNCH'
@@ -137,6 +139,9 @@ export interface EvaState {
   flagPlanted: boolean;
   flagPosition: Vec3Tuple | null;
   flagNormal: Vec3Tuple | null;
+  activeEmote: EmoteId | null;
+  emoteTimer: number;
+  emoteElapsed: number;
 }
 
 export interface PlanetScreenMarker {
@@ -243,7 +248,55 @@ export interface HudPreferences {
   minimalHud: boolean;
 }
 
+export interface StationConstructionState {
+  planetId: PlanetId;
+  position: Vec3Tuple;
+  normal: Vec3Tuple;
+  elapsedS: number;
+  durationS: number;
+  progress: number; // 0..1
+  stage: 1 | 2 | 3 | 4;
+  fastForward: boolean;
+}
+
+export interface StationLocation {
+  position: Vec3Tuple;
+  normal: Vec3Tuple;
+}
+
+export interface SavedShipCheckpoint {
+  position: Vec3Tuple;
+  velocity: Vec3Tuple;
+  quaternion: [number, number, number, number];
+  coreFuel: number;
+  maxCoreFuel: number;
+  boosterFuel: number;
+  boostersAttached: boolean;
+  boostersIgnited: boolean;
+  fairingAttached: boolean;
+  chuteState: ShipPhysicsState['chuteState'];
+  legsDeployed: boolean;
+  throttle: number;
+  phase: FlightPhase;
+  dominantPlanet: PlanetId | null;
+  landedPlanet: PlanetId | null;
+  lockedTarget: PlanetId | null;
+  launchOrigin: PlanetId;
+}
+
+export interface SavedEvaCheckpoint {
+  active: boolean;
+  planetId: PlanetId | null;
+  position: Vec3Tuple;
+  headingYaw: number;
+  jetpackFuel: number;
+  flagPlanted: boolean;
+  flagPosition: Vec3Tuple | null;
+  flagNormal: Vec3Tuple | null;
+}
+
 export interface SaveProgress {
+  mode: GameMode;
   difficulty: DifficultyId;
   resources: ResourceInventory;
   tripCargo: ResourceInventory;
@@ -256,4 +309,18 @@ export interface SaveProgress {
   pilot: PilotProfile;
   controlsLearned: boolean;
   hudPreferences: HudPreferences;
+}
+
+export interface GameSaveSlot {
+  id: string;
+  name: string;
+  mode: GameMode;
+  createdAt: number;
+  updatedAt: number;
+  playTimeS: number;
+  progress: SaveProgress;
+  lastShip?: SavedShipCheckpoint;
+  lastEva?: SavedEvaCheckpoint;
+  activeConstruction?: StationConstructionState | null;
+  stationLocations?: Partial<Record<PlanetId, StationLocation>>;
 }

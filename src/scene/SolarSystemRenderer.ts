@@ -8,6 +8,8 @@ import type {
   PlanetId,
   RadarTelemetry,
   ShipPhysicsState,
+  StationConstructionState,
+  StationLocation,
   Vec3Tuple,
 } from '../types/game';
 import { AstronautModel } from './AstronautModel';
@@ -34,6 +36,8 @@ export interface RenderFrameParams {
   outposts: PlanetId[];
   crystals: CrystalNode[];
   pilot?: PilotProfile;
+  activeConstruction?: StationConstructionState | null;
+  stationLocations?: Partial<Record<PlanetId, StationLocation>>;
   flagsPlanted?: Array<{ planetId: PlanetId; position: Vec3Tuple; normal: Vec3Tuple }>;
   dt: number;
   elapsedTime: number;
@@ -820,7 +824,20 @@ export class SolarSystemRenderer {
   }
 
   public render(params: RenderFrameParams): ScreenMarker {
-    const { ship, eva, radar, cameraMode, outposts, crystals, pilot, flagsPlanted, dt, elapsedTime } = params;
+    const {
+      ship,
+      eva,
+      radar,
+      cameraMode,
+      outposts,
+      crystals,
+      pilot,
+      activeConstruction,
+      stationLocations,
+      flagsPlanted,
+      dt,
+      elapsedTime,
+    } = params;
 
     // 1. Update rocket world transform & animations
     this.tmpShipPos.set(ship.position.x, ship.position.y, ship.position.z);
@@ -858,7 +875,7 @@ export class SolarSystemRenderer {
         this.world.syncFlags(f.planetId, f.position, f.normal);
       }
     }
-    this.world.update(ship, eva, outposts, crystals, elapsedTime, dt);
+    this.world.update(ship, eva, outposts, crystals, elapsedTime, dt, activeConstruction, stationLocations);
 
     // 5. Update active camera (EVA / COCKPIT / CHASE) + cockpit interior live telemetry
     this.updateCamera(ship, eva, cameraMode, dt, elapsedTime);

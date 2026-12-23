@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Building2,
   Camera,
   Check,
   ChevronLeft,
   ChevronRight,
   Flame,
+  FolderOpen,
   Gamepad2,
   GraduationCap,
   HelpCircle,
@@ -16,19 +18,23 @@ import {
   Volume2,
   VolumeX,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import { getOutfitById, type PilotProfile } from '../data/outfits';
 import { PLANET_ORDER, PLANETS } from '../data/planets';
+import { STATIONS } from '../data/stations';
 import { LanguageSwitcher, useI18n } from '../i18n/i18n';
 import type {
   CameraMode,
   DifficultyId,
   FlightPhase,
+  GameMode,
   HudAlert,
   HudPreferences,
   PlanetId,
   RadarTelemetry,
   ShipPhysicsState,
+  StationConstructionState,
 } from '../types/game';
 import { CockpitRadar } from './CockpitRadar';
 import type { SpotlightTarget } from './WalkthroughModal';
@@ -60,8 +66,14 @@ export interface FlightHUDProps {
   onToggleMouseSteer?: () => void;
   pilot?: PilotProfile;
   hudPreferences?: HudPreferences;
+  mode?: GameMode;
+  activeConstruction?: StationConstructionState | null;
+  outpostsCount?: number;
   onUpdateHudPreferences?: (patch: Partial<HudPreferences>) => void;
   onOpenPilotModal?: () => void;
+  onOpenStations?: () => void;
+  onOpenSaves?: () => void;
+  onToggleFastForward?: () => void;
   onLaunch: () => void;
   onDropBoosters: () => void;
   onShedFairing: () => void;
@@ -150,8 +162,13 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   onToggleMouseSteer,
   pilot,
   hudPreferences,
+  activeConstruction = null,
+  outpostsCount = 1,
   onUpdateHudPreferences,
   onOpenPilotModal,
+  onOpenStations,
+  onOpenSaves,
+  onToggleFastForward,
   onDropBoosters,
   onShedFairing,
   onToggleBrake,
@@ -168,7 +185,7 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   onCutThrottle,
   onSetThrottle,
 }) => {
-  const { t, planetName, planetWeather, translateAlert, formatDist } = useI18n();
+  const { lang, t, planetName, planetWeather, translateAlert, formatDist } = useI18n();
   const [panelsMenuOpen, setPanelsMenuOpen] = useState(false);
   const panelsWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -555,6 +572,30 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
             </button>
           )}
 
+          {onOpenStations && (
+            <button
+              type="button"
+              className="hud-bar-btn btn-stations-pill"
+              onClick={onOpenStations}
+              title={t('hud.stationsTip')}
+            >
+              <Building2 size={13} />
+              <span className="mono">{outpostsCount}/6</span>
+            </button>
+          )}
+
+          {onOpenSaves && (
+            <button
+              type="button"
+              className="hud-bar-btn icon-only"
+              onClick={onOpenSaves}
+              title={t('hud.savesTip')}
+              aria-label={t('hud.savesTip')}
+            >
+              <FolderOpen size={14} />
+            </button>
+          )}
+
           {canOpenHangar && (
             <button
               type="button"
@@ -710,6 +751,43 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
           </button>
         </div>
       </header>
+
+      {/* MINI LIVE CONSTRUCTION BADGE WHILE IN SHIP */}
+      {activeConstruction && (() => {
+        const bp = STATIONS[activeConstruction.planetId];
+        const pct = Math.round(Math.max(0, Math.min(1, activeConstruction.progress)) * 100);
+        const remS = Math.ceil(
+          Math.max(0, activeConstruction.durationS - activeConstruction.elapsedS) /
+            (activeConstruction.fastForward ? 4 : 1)
+        );
+        const m = Math.floor(remS / 60);
+        const s = remS % 60;
+        return (
+          <div className="construction-mini-pill" role="status">
+            <span className="planet-swatch-dot" style={{ background: bp.accentColor }} />
+            <span className="construction-mini-name">
+              {lang === 'ru' ? bp.nameRu : bp.nameEn}
+            </span>
+            <span className="mono construction-mini-pct">{pct}%</span>
+            <span className="mono construction-mini-time">
+              {m}:{String(s).padStart(2, '0')}
+            </span>
+            {onToggleFastForward && (
+              <button
+                type="button"
+                className={`btn-fast-forward is-mini ${
+                  activeConstruction.fastForward ? 'is-active' : ''
+                }`}
+                onClick={onToggleFastForward}
+                title={t('build.fastForward')}
+              >
+                <Zap size={11} />
+                <span>4×</span>
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       {/* TOP-CENTER ALERT STACK (MAX 2 CLEAN TOASTS) */}
       {alerts.length > 0 && (

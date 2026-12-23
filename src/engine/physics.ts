@@ -1,6 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { DIFFICULTIES } from '../data/difficulty';
 import { PLANET_ORDER, PLANETS, SUN_CONFIG } from '../data/planets';
+import type { AggregatedStationPerks } from '../data/stations';
 import { getShipSpecs } from '../data/upgrades';
 import type {
   ControlInput,
@@ -191,12 +192,15 @@ function alignQuaternionUpright(qCurrent: Quaternion, targetUp: Vector3): Quater
 export function createInitialShipState(
   originPlanet: PlanetId,
   upgrades: UpgradeLevels,
-  lockedTarget: PlanetId | null
+  lockedTarget: PlanetId | null,
+  stationPerks?: AggregatedStationPerks
 ): ShipPhysicsState {
   const planet = PLANETS[originPlanet];
   const specs = getShipSpecs(upgrades);
 
-  const coreFuel = specs.fuel.mass;
+  const maxCoreFuel = specs.fuel.mass * (stationPerks?.fuelMult ?? 1);
+  const coreFuel = maxCoreFuel;
+  const maxTemperature = specs.heatShield.tMax + (stationPerks?.heatLimitBonusK ?? 0);
   const totalMass = computeShipMass({
     coreFuel,
     boosterFuel: BOOSTER_FUEL_MAX,
@@ -214,7 +218,7 @@ export function createInitialShipState(
     quaternion: [0, 0, 0, 1],
     angularVelocity: { x: 0, y: 0, z: 0 },
     coreFuel,
-    maxCoreFuel: specs.fuel.mass,
+    maxCoreFuel,
     boosterFuel: BOOSTER_FUEL_MAX,
     boostersAttached: true,
     boostersIgnited: false,
@@ -226,7 +230,7 @@ export function createInitialShipState(
     brakingActive: false,
     retroThrustersActive: false,
     temperature: planet.ambientTemp,
-    maxTemperature: specs.heatShield.tMax,
+    maxTemperature,
     dynamicPressure: 0,
     maxSafeQ: specs.landing.qMax,
     altitude: 0,
@@ -648,11 +652,19 @@ export function stepShipPhysics(
   upgrades: UpgradeLevels,
   difficulty: DifficultyId,
   elapsedTime: number,
-  dt: number
+  dt: number,
+  stationPerks?: AggregatedStationPerks
 ): StepPhysicsResult {
   const specs = getShipSpecs(upgrades);
   const diff = DIFFICULTIES[difficulty];
   const effectiveMaxQ = difficulty === 'hard' ? specs.landing.qMax * 0.85 : specs.landing.qMax;
+  const perkFuelMult = stationPerks?.fuelMult ?? 1;
+  const perkThrustMult = stationPerks?.thrustMult ?? 1;
+  const perkHeatBonusK = stationPerks?.heatLimitBonusK ?? 0;
+  const perkCoolingMult = stationPerks?.coolingMult ?? 1;
+  const maxCoreFuel = specs.fuel.mass * perkFuelMult;
+  const effectiveTMax = specs.heatShield.tMax + perkHeatBonusK;
+  const effectiveFMain = specs.engines.thrust * perkThrustMult;
   const events: PhysicsEvent[] = [];
 
   // Detached parts always keep tumbling cleanly
@@ -661,11 +673,18 @@ export function stepShipPhysics(
   if (ship.phase === 'FAILURE' || ship.phase === 'EVA_SURFACE') {
     const frozenShip: ShipPhysicsState = {
       ...ship,
-      maxTemperature: specs.heatShield.tMax,
+      maxCoreFuel,
+      maxTemperature: effectiveTMax,
       maxSafeQ: effectiveMaxQ,
       detachedParts,
     };
-    const radar = computeRadarTelemetry(frozenShip, upgrades, difficulty, frozenShip.lockedTarget);
+    const radar = computeRadarTelemetry(
+      frozenShip,
+      upgrades,
+      difficulty,
+      frozenShip.lockedTarget,
+      stationPerks
+    );
     return { ship: frozenShip, radar, events, failure: null, touchdownPlanet: null };
   }
 
@@ -690,7 +709,7 @@ export function stepShipPhysics(
     const padPlanet = landedPlanet ? PLANETS[landedPlanet] : PLANETS[ship.launchOrigin];
     const boostersReady = ship.boostersAttached && ship.boosterFuel > 0;
     const currentMass = computeShipMass(ship);
-    const mainThrustAvailable = ship.coreFuel > 0 ? throttle * specs.engines.thrust : 0;
+    const mainThrustAvailable = ship.coreFuel > 0 ? throttle * effectiveFMain : 0;
     const potentialThrust = mainThrustAvailable + (boostersReady ? BOOSTER_THRUST : 0);
     const padWeight = currentMass * padPlanet.surfaceGravity;
     const hasPropellant = ship.coreFuel > 0 || boostersReady;
@@ -714,8 +733,9 @@ export function stepShipPhysics(
       const parkedShip: ShipPhysicsState = {
         ...ship,
         throttle,
+        maxCoreFuel,
         temperature: nextTemp,
-        maxTemperature: specs.heatShield.tMax,
+        maxTemperature: effectiveTMax,
         maxSafeQ: effectiveMaxQ,
         dynamicPressure: 0,
         brakingActive: false,
@@ -724,7 +744,13 @@ export function stepShipPhysics(
         detachedParts,
         totalMass: currentMass,
       };
-      const radar = computeRadarTelemetry(parkedShip, upgrades, difficulty, parkedShip.lockedTarget);
+      const radar = computeRadarTelemetry(
+        parkedShip,
+        upgrades,
+        difficulty,
+        parkedShip.lockedTarget,
+        stationPerks
+      );
       return { ship: parkedShip, radar, events, failure: null, touchdownPlanet: null };
     }
   }
@@ -747,13 +773,20 @@ export function stepShipPhysics(
   if (sunDist <= SUN_CONFIG.radius + 25) {
     const meltShip: ShipPhysicsState = {
       ...ship,
-      temperature: specs.heatShield.tMax,
+      temperature: effectiveTMax,
+      maxTemperature: effectiveTMax,
       phase: 'FAILURE',
       throttle: 0,
       velocity: { x: 0, y: 0, z: 0 },
       detachedParts,
     };
-    const radar = computeRadarTelemetry(meltShip, upgrades, difficulty, meltShip.lockedTarget);
+    const radar = computeRadarTelemetry(
+      meltShip,
+      upgrades,
+      difficulty,
+      meltShip.lockedTarget,
+      stationPerks
+    );
     events.push({ type: 'CRASH', message: 'SOLAR CORONA VAPORIZATION' });
     return {
       ship: meltShip,
@@ -763,8 +796,8 @@ export function stepShipPhysics(
         reason: 'SUN_MELT',
         title: 'VAPORIZED BY SOLAR CORONA',
         detail: 'Spacecraft entered the solar corona and suffered catastrophic thermal disintegration.',
-        tip: 'Keep clear of the Sun (r > 2,000 u) or stage from Venus Outpost for Mercury transfers.',
-        temperature: specs.heatShield.tMax,
+        tip: 'Keep clear of the Sun (r > 2,600 u) or stage from Venus Outpost for Mercury transfers.',
+        temperature: effectiveTMax,
         canRetryCheckpoint: diff.checkpointEnabled,
       },
       touchdownPlanet: null,
@@ -920,7 +953,7 @@ export function stepShipPhysics(
         if (alignUp > 0.65 && (needVertBrake || horizontalSpeed > 2.2)) {
           const desiredUpAccel = Math.max(0, vertErr * 1.45) + (horizontalSpeed > 2.2 ? 0.6 : 0);
           const desiredThrust = hoverThrust + curMass * desiredUpAccel;
-          autoBrakeThrottle = MathUtils.clamp(desiredThrust / Math.max(1, specs.engines.thrust), 0, 1);
+          autoBrakeThrottle = MathUtils.clamp(desiredThrust / Math.max(1, effectiveFMain), 0, 1);
         }
         // Also smoothly damp remaining sideways drift via landing RCS
         if (horizontalSpeed > 0.4) {
@@ -1052,7 +1085,7 @@ export function stepShipPhysics(
   // Propulsion & fuel burn
   let coreFuel = ship.coreFuel;
   let boosterFuel = ship.boosterFuel;
-  const fMain = specs.engines.thrust;
+  const fMain = effectiveFMain;
   const ve = specs.engines.ve;
 
   const effectiveMainThrottle =
@@ -1298,17 +1331,18 @@ export function stepShipPhysics(
   const qSolar =
     240 * Math.max(0, Math.pow(2779 / rSunEff, 2) - 0.12) * sShield;
 
-  const qConv =
+  const rawQConv =
     domPlanet !== null && domPlanet.surfaceDensity > 0 && rho > 0
       ? domPlanet.convCoeff * (rho / domPlanet.surfaceDensity) * (domPlanet.ambientTemp - ship.temperature)
       : 0;
+  const qConv = rawQConv < 0 ? rawQConv * perkCoolingMult : rawQConv;
 
   const t4 = ship.temperature * ship.temperature * ship.temperature * ship.temperature;
-  const qRad = 1.0e-10 * Math.max(0, t4 - 250 * 250 * 250 * 250);
+  const qRad = 1.0e-10 * Math.max(0, t4 - 250 * 250 * 250 * 250) * perkCoolingMult;
 
   const dTdt = diff.heatMult * (qAero + qSolar) + qConv - qRad;
   const nextTemp = Math.max(70, ship.temperature + dTdt * dt);
-  const tMax = specs.heatShield.tMax;
+  const tMax = effectiveTMax;
 
   if (nextTemp >= 0.8 * tMax && ship.temperature < 0.8 * tMax) {
     events.push({
@@ -1512,7 +1546,7 @@ export function stepShipPhysics(
     quaternion: [q.x, q.y, q.z, q.w],
     angularVelocity: toTuple(omega),
     coreFuel,
-    maxCoreFuel: specs.fuel.mass,
+    maxCoreFuel,
     boosterFuel,
     boostersIgnited,
     chuteState,
@@ -1539,7 +1573,13 @@ export function stepShipPhysics(
     detachedParts,
   };
 
-  const radar = computeRadarTelemetry(nextShip, upgrades, difficulty, nextShip.lockedTarget);
+  const radar = computeRadarTelemetry(
+    nextShip,
+    upgrades,
+    difficulty,
+    nextShip.lockedTarget,
+    stationPerks
+  );
   nextShip.phase = updateFlightPhase(
     nextShip.phase,
     nextShip,

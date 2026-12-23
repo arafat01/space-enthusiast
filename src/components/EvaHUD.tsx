@@ -4,25 +4,31 @@ import {
   Check,
   Flag,
   Flame,
+  FolderOpen,
   Gem,
   Home,
   Pickaxe,
   Rocket,
   SlidersHorizontal,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import { getOutfitById, type PilotProfile } from '../data/outfits';
 import { PLANETS, RESOURCE_META } from '../data/planets';
+import { STATIONS } from '../data/stations';
 import { canAfford } from '../data/upgrades';
 import { LanguageSwitcher, useI18n } from '../i18n/i18n';
 import type {
   CrystalNode,
+  EmoteId,
   EvaState,
+  GameMode,
   HudPreferences,
   PlanetId,
   ResourceId,
   ResourceInventory,
   ShipPhysicsState,
+  StationConstructionState,
 } from '../types/game';
 
 export interface EvaHUDProps {
@@ -34,9 +40,15 @@ export interface EvaHUDProps {
   pointerLocked?: boolean;
   pilot?: PilotProfile;
   hudPreferences?: HudPreferences;
+  mode?: GameMode;
+  activeConstruction?: StationConstructionState | null;
   onUpdateHudPreferences?: (patch: Partial<HudPreferences>) => void;
   onOpenPilotModal?: () => void;
   onReturnToMenu?: () => void;
+  onTriggerEmote?: (emote: EmoteId) => void;
+  onToggleFastForward?: () => void;
+  onOpenStations?: () => void;
+  onOpenSaves?: () => void;
   onMineHold: (active: boolean) => void;
   onBoardShip: () => void;
   onPlantFlag: () => void;
@@ -46,12 +58,27 @@ export interface EvaHUDProps {
 
 const RESOURCE_KEYS: ResourceId[] = ['he3', 'feIce', 'sul', 'ti', 'ch4'];
 
+const EMOTE_ITEMS: { id: EmoteId; keyNum: string; emoji: string; labelKey: string }[] = [
+  { id: 'peace', keyNum: '1', emoji: '✌️', labelKey: 'emote.peace' },
+  { id: 'dance', keyNum: '2', emoji: '🕺', labelKey: 'emote.dance' },
+  { id: 'wave', keyNum: '3', emoji: '👋', labelKey: 'emote.wave' },
+  { id: 'moonwalk', keyNum: '4', emoji: '🌙', labelKey: 'emote.moonwalk' },
+  { id: 'flex', keyNum: '5', emoji: '💪', labelKey: 'emote.flex' },
+];
+
 const DEFAULT_PREFS: HudPreferences = {
   showChecklist: false,
   showControls: true,
   showPlanetLabels: true,
   minimalHud: false,
 };
+
+function formatCountdown(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
 
 export const EvaHUD: React.FC<EvaHUDProps> = ({
   eva,
@@ -62,16 +89,23 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
   pointerLocked = false,
   pilot,
   hudPreferences,
+  mode = 'campaign',
+  activeConstruction = null,
   onUpdateHudPreferences,
   onOpenPilotModal,
   onReturnToMenu,
+  onTriggerEmote,
+  onToggleFastForward,
+  onOpenStations,
+  onOpenSaves,
   onMineHold,
   onBoardShip,
   onPlantFlag,
   onBuildOutpost,
   onOpenHangar,
 }) => {
-  const { t, planetName, planetWeather, planetOutpostName, resourceName, resourceShort } = useI18n();
+  const { lang, t, planetName, planetWeather, planetOutpostName, resourceName, resourceShort } =
+    useI18n();
   const [panelsMenuOpen, setPanelsMenuOpen] = useState(false);
   const panelsWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -102,9 +136,24 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
     null;
 
   const outpostBuilt = planetId === 'earth' || outposts.includes(planetId);
+  const isBuildingHere = activeConstruction?.planetId === planetId;
   const outpostEntries = Object.entries(planet.outpostCost) as [ResourceId, number][];
-  const affordableOutpost = !outpostBuilt && canAfford(resources, planet.outpostCost);
+  const affordableOutpost =
+    !outpostBuilt &&
+    !isBuildingHere &&
+    (mode === 'freeflight' || canAfford(resources, planet.outpostCost));
   const jetpackPct = Math.round(Math.max(0, Math.min(100, eva.jetpackFuel)));
+
+  const builtCount = Math.max(1, outposts.length);
+
+  const constructionBp = activeConstruction ? STATIONS[activeConstruction.planetId] : null;
+  const constructionPct = activeConstruction
+    ? Math.round(Math.max(0, Math.min(1, activeConstruction.progress)) * 100)
+    : 0;
+  const constructionRemS = activeConstruction
+    ? Math.max(0, activeConstruction.durationS - activeConstruction.elapsedS) /
+      (activeConstruction.fastForward ? 4 : 1)
+    : 0;
 
   return (
     <div className="eva-hud-layer">
@@ -130,6 +179,30 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
                 );
               })}
             </div>
+          )}
+
+          {onOpenStations && (
+            <button
+              type="button"
+              className="hud-bar-btn btn-stations-pill"
+              onClick={onOpenStations}
+              title={t('hud.stationsTip')}
+            >
+              <Building2 size={13} />
+              <span className="mono">{builtCount}/6</span>
+            </button>
+          )}
+
+          {onOpenSaves && (
+            <button
+              type="button"
+              className="hud-bar-btn icon-only"
+              onClick={onOpenSaves}
+              title={t('hud.savesTip')}
+              aria-label={t('hud.savesTip')}
+            >
+              <FolderOpen size={14} />
+            </button>
           )}
 
           {pilot && onOpenPilotModal && (
@@ -204,6 +277,45 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
         </div>
       </header>
 
+      {/* LIVE STATION CONSTRUCTION PROGRESS CARD */}
+      {activeConstruction && constructionBp && (
+        <div className="construction-hud-card" role="status" aria-live="polite">
+          <div className="construction-head">
+            <span
+              className="planet-swatch-dot"
+              style={{ background: constructionBp.accentColor }}
+            />
+            <strong className="construction-title">
+              {lang === 'ru' ? constructionBp.nameRu : constructionBp.nameEn}
+            </strong>
+            <span className="construction-timer mono">{formatCountdown(constructionRemS)}</span>
+          </div>
+          <div className="construction-bar-track">
+            <div
+              className="construction-bar-fill"
+              style={{ width: `${constructionPct}%` }}
+            />
+          </div>
+          <div className="construction-foot">
+            <span className="construction-stage mono">
+              {t(`build.stage${activeConstruction.stage}`)} · {constructionPct}%
+            </span>
+            {onToggleFastForward && (
+              <button
+                type="button"
+                className={`btn-fast-forward ${
+                  activeConstruction.fastForward ? 'is-active' : ''
+                }`}
+                onClick={onToggleFastForward}
+              >
+                <Zap size={12} />
+                <span>{t('build.fastForward')}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* CENTER MINING PROGRESS BANNER */}
       {activeNode && !activeNode.collected && (
         <div className="eva-mining-prompt" role="status">
@@ -230,6 +342,31 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
 
       {/* TINY GTA/CS2 CENTER AIM DOT WHEN MOUSE-LOOK IS LOCKED */}
       {pointerLocked && <div className="eva-center-dot" aria-hidden="true" />}
+
+      {/* FLOATING EMOTE REACTION PILL */}
+      {eva.activeEmote && (
+        <div className="emote-toast" key={eva.activeEmote} role="status">
+          {t(`emote.toast.${eva.activeEmote}`)}
+        </div>
+      )}
+
+      {/* COMPACT WHISPER-MINIMAL EMOTE BAR [1]–[5] */}
+      {onTriggerEmote && !prefs.minimalHud && (
+        <div className="emote-bar" role="toolbar" aria-label="Astronaut Emotes">
+          {EMOTE_ITEMS.map((em) => (
+            <button
+              key={em.id}
+              type="button"
+              className={`emote-bar-btn ${eva.activeEmote === em.id ? 'is-active' : ''}`}
+              onClick={() => onTriggerEmote(em.id)}
+              title={`[${em.keyNum}] ${t(em.labelKey)}`}
+            >
+              <kbd>{em.keyNum}</kbd>
+              <span>{em.emoji}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* AUTO-HIDING EVA CONTROLS STRIP */}
       {prefs.showControls && !prefs.minimalHud && (
@@ -333,12 +470,14 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
               className={`eva-chip-action ${
                 outpostBuilt
                   ? 'eva-btn-done'
+                  : isBuildingHere
+                  ? 'eva-btn-mine-ready'
                   : affordableOutpost
                   ? 'eva-btn-outpost-ready'
                   : ''
               }`}
               onClick={onBuildOutpost}
-              disabled={outpostBuilt || !affordableOutpost}
+              disabled={outpostBuilt || isBuildingHere || !affordableOutpost}
               title={
                 outpostBuilt
                   ? planetOutpostName(planetId)
@@ -348,8 +487,14 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
               }
             >
               {outpostBuilt ? <Check size={14} /> : <Building2 size={14} />}
-              <span>{t('eva.outpostShort')}</span>
+              <span>
+                {isBuildingHere
+                  ? `${constructionPct}%`
+                  : t('eva.outpostShort')}
+              </span>
               {!outpostBuilt &&
+                !isBuildingHere &&
+                mode !== 'freeflight' &&
                 outpostEntries.map(([rKey, amt]) => (
                   <span
                     key={rKey}

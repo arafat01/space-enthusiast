@@ -2,8 +2,10 @@ import React from 'react';
 import {
   AlertOctagon,
   Award,
+  Building2,
   Compass,
   Flame,
+  FolderOpen,
   Gauge,
   GraduationCap,
   HelpCircle,
@@ -23,6 +25,8 @@ import { LanguageSwitcher, useI18n } from '../i18n/i18n';
 import type {
   DifficultyId,
   FailureReport,
+  GameMode,
+  GameSaveSlot,
   PlanetId,
   SaveProgress,
 } from '../types/game';
@@ -36,12 +40,20 @@ export interface TitleOverlayProps {
   progress: SaveProgress;
   hasSavedExpedition?: boolean;
   pilot?: PilotProfile;
+  mode?: GameMode;
+  saveSlots?: GameSaveSlot[];
+  activeSlotId?: string | null;
   onSelectDifficulty: (diff: DifficultyId) => void;
   onStartMission: () => void;
+  onResumeGame?: () => void;
+  onStartNewCampaign?: () => void;
+  onStartFreeFlight?: () => void;
   onStartWalkthrough?: () => void;
   onPracticeLanding?: () => void;
   onOpenGuide: () => void;
   onOpenPilotModal?: () => void;
+  onOpenStations?: () => void;
+  onOpenSaves?: () => void;
   onResetProgress?: () => void;
 }
 
@@ -52,48 +64,68 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   progress,
   hasSavedExpedition,
   pilot,
+  saveSlots = [],
+  activeSlotId,
   onSelectDifficulty,
   onStartMission,
+  onResumeGame,
+  onStartNewCampaign,
+  onStartFreeFlight,
   onStartWalkthrough,
   onPracticeLanding,
   onOpenGuide,
   onOpenPilotModal,
+  onOpenStations,
+  onOpenSaves,
   onResetProgress,
 }) => {
-  const { lang, t, difficultyLabel, difficultySubtitle, planetOutpostName } = useI18n();
+  const { lang, t, difficultySubtitle, planetName, planetOutpostName } = useI18n();
   const activePilot = pilot ?? progress.pilot;
   const activeOutfit = activePilot ? getOutfitById(activePilot.outfitId) : null;
   const activeSize = activePilot ? getSizeById(activePilot.sizeId) : null;
 
-  const isReturning =
-    hasSavedExpedition ??
-    (progress.totalLandings > 0 ||
-      progress.discoveredPlanets.length > 1 ||
-      progress.outposts.length > 1);
+  const latestSlot =
+    saveSlots.find((s) => s.id === activeSlotId) ??
+    [...saveSlots].sort((a, b) => b.updatedAt - a.updatedAt)[0] ??
+    null;
+
+  const hasResumableSave =
+    latestSlot !== null ||
+    Boolean(
+      hasSavedExpedition ??
+        (progress.totalLandings > 0 ||
+          progress.discoveredPlanets.length > 1 ||
+          progress.outposts.length > 1)
+    );
+
+  const builtStationsCount = Math.max(1, progress.outposts.length);
+
+  const resumeBadgeText = latestSlot
+    ? `${latestSlot.mode === 'freeflight' ? t('mode.freeflight') : t('mode.campaign')} · ${
+        latestSlot.lastEva?.active && latestSlot.lastEva.planetId
+          ? planetName(latestSlot.lastEva.planetId)
+          : latestSlot.lastShip?.landedPlanet
+          ? planetName(latestSlot.lastShip.landedPlanet)
+          : latestSlot.lastShip?.dominantPlanet
+          ? planetName(latestSlot.lastShip.dominantPlanet)
+          : planetName(latestSlot.progress.currentLaunchpad)
+      } · ${latestSlot.progress.outposts.length}/6`
+    : `${builtStationsCount}/6 · ${planetOutpostName(progress.currentLaunchpad)}`;
 
   return (
     <div className="title-overlay-shell" role="dialog" aria-label="Space Enthusiast Mission Start">
-      <div className="title-console-card">
+      <div className="title-console-card is-v2-title">
         <div className="title-emblem-row">
           <span className="nasa-patch-pill mono">{t('title.kicker')}</span>
-          <LanguageSwitcher />
+          <LanguageSwitcher compact />
         </div>
 
-        {isReturning && (
-          <div className="title-save-row">
-            <span className="save-status-pill mono">
-              {t('title.worldsStats', {
-                worlds: progress.discoveredPlanets.length,
-                outposts: progress.outposts.length,
-              })}
-            </span>
-          </div>
-        )}
+        <div className="title-hero-block">
+          <h1 className="title-main-heading">{t('title.heading')}</h1>
+          <p className="title-tagline">{t('title.tagline')}</p>
+        </div>
 
-        <h1 className="title-main-heading">{t('title.heading')}</h1>
-        <p className="title-tagline">{t('title.tagline')}</p>
-
-        {/* Compact Pilot Badge Row (Nickname + Outfit + Size + Customize) */}
+        {/* Compact Pilot Badge Row */}
         {activePilot && activeOutfit && activeSize && onOpenPilotModal && (
           <div className="title-pilot-row">
             <div className="title-pilot-info">
@@ -124,10 +156,55 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
           </div>
         )}
 
-        {/* Difficulty Selector */}
-        <div className="title-diff-section">
+        {/* Prominent Resume Last Mission CTA if a saved run exists */}
+        {hasResumableSave && (
+          <button
+            type="button"
+            className="btn-launch-expedition btn-resume-primary"
+            onClick={onResumeGame ?? onStartMission}
+          >
+            <Play size={17} />
+            <div className="btn-resume-text">
+              <span>{t('title.resumeLast')}</span>
+              <small className="mono">{resumeBadgeText}</small>
+            </div>
+          </button>
+        )}
+
+        {/* 2-Card Scenario Picker ("Start New Game") */}
+        <div className="title-scenario-section">
+          <span className="title-section-kicker">{t('title.startNew')}</span>
+          <div className="title-scenario-grid">
+            <button
+              type="button"
+              className="scenario-card is-campaign"
+              onClick={onStartNewCampaign ?? onStartMission}
+            >
+              <div className="scenario-card-head">
+                <Rocket size={15} className="scenario-icon-cyan" />
+                <strong>{t('title.campaignTitle')}</strong>
+              </div>
+              <p>{t('title.campaignDesc')}</p>
+            </button>
+
+            <button
+              type="button"
+              className="scenario-card is-freeflight"
+              onClick={onStartFreeFlight ?? onStartMission}
+            >
+              <div className="scenario-card-head">
+                <Sparkles size={15} className="scenario-icon-gold" />
+                <strong>{t('title.freeflightTitle')}</strong>
+              </div>
+              <p>{t('title.freeflightDesc')}</p>
+            </button>
+          </div>
+        </div>
+
+        {/* Compact Difficulty Pills (1 Slim Row) */}
+        <div className="title-diff-row">
           <span className="title-section-kicker">{t('title.selectDiff')}</span>
-          <div className="diff-card-list" role="radiogroup" aria-label={t('title.selectDiff')}>
+          <div className="diff-pill-group" role="radiogroup" aria-label={t('title.selectDiff')}>
             {DIFF_ORDER.map((id) => {
               const selected = difficulty === id;
               return (
@@ -136,81 +213,72 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  className={`diff-select-card ${selected ? 'is-selected' : ''} diff-${id}`}
+                  title={difficultySubtitle(id)}
+                  className={`diff-pill-btn diff-${id} ${selected ? 'is-selected' : ''}`}
                   onClick={() => onSelectDifficulty(id)}
                 >
-                  <div className="diff-card-head">
-                    <span className="diff-radio-dot" />
-                    <strong>{difficultyLabel(id)}</strong>
-                  </div>
-                  <p>{difficultySubtitle(id)}</p>
+                  {t(`diff.${id}Short`)}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Actions */}
-        <div className="title-cta-row">
-          <div className="title-primary-actions">
+        {/* Slim Utility Action Row */}
+        <div className="title-utility-grid">
+          {onOpenStations && (
             <button
               type="button"
-              className="btn-launch-expedition"
-              onClick={onStartMission}
+              className="title-util-btn is-cyan"
+              onClick={onOpenStations}
             >
-              <Play size={18} />
-              <span>{isReturning ? t('title.continueMission') : t('title.launchMission')}</span>
+              <Building2 size={14} />
+              <span>{t('title.stationsBtn', { built: builtStationsCount })}</span>
             </button>
-
-            {(onStartWalkthrough || onPracticeLanding) && (
-              <div className="title-secondary-actions">
-                {onStartWalkthrough && (
-                  <button
-                    type="button"
-                    className="btn-title-walkthrough"
-                    onClick={onStartWalkthrough}
-                  >
-                    <GraduationCap size={16} />
-                    <span>{t('title.walkthroughBtn')}</span>
-                  </button>
-                )}
-
-                {onPracticeLanding && (
-                  <button
-                    type="button"
-                    className="btn-practice-landing"
-                    onClick={onPracticeLanding}
-                    title={t('wt.practiceLandingTitle')}
-                  >
-                    <Moon size={16} />
-                    <span>{t('title.practiceLanding')}</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {(onStartWalkthrough || onPracticeLanding) && (
-            <p className="title-walkthrough-note">{t('title.walkthroughNote')}</p>
           )}
-
-          <button
-            type="button"
-            className="btn-title-guide"
-            onClick={onOpenGuide}
-          >
-            <HelpCircle size={17} />
-            <span>{t('title.radarGuideBtn')}</span>
-          </button>
+          {onOpenSaves && (
+            <button
+              type="button"
+              className="title-util-btn"
+              onClick={onOpenSaves}
+            >
+              <FolderOpen size={14} />
+              <span>{t('title.savesBtn', { count: saveSlots.length })}</span>
+            </button>
+          )}
+          {onPracticeLanding && (
+            <button
+              type="button"
+              className="title-util-btn is-mint"
+              onClick={onPracticeLanding}
+              title={t('wt.practiceLandingTitle')}
+            >
+              <Moon size={14} />
+              <span>{t('title.practiceLanding')}</span>
+            </button>
+          )}
+          {onStartWalkthrough && (
+            <button
+              type="button"
+              className="title-util-btn"
+              onClick={onStartWalkthrough}
+            >
+              <GraduationCap size={14} />
+              <span>{t('title.walkthroughBtn')}</span>
+            </button>
+          )}
         </div>
 
-        {isReturning && onResetProgress && (
-          <div className="title-footer-meta">
-            <span className="mono">
-              {t('title.activePad', {
-                pad: planetOutpostName(progress.currentLaunchpad).toUpperCase(),
-              })}
-            </span>
+        <div className="title-footer-meta">
+          <button
+            type="button"
+            className="btn-reset-link is-guide-link"
+            onClick={onOpenGuide}
+          >
+            <HelpCircle size={12} />
+            <span>{t('title.radarGuideBtn')}</span>
+          </button>
+          {hasResumableSave && onResetProgress && (
             <button
               type="button"
               className="btn-reset-link"
@@ -218,8 +286,8 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
             >
               {t('title.resetSave')}
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

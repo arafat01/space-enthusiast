@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { MathUtils, Quaternion, Vector3 } from 'three';
 import { DIFFICULTIES } from '../data/difficulty';
 import {
   DEFAULT_PILOT_PROFILE,
@@ -6,6 +6,11 @@ import {
   isValidOutfitId,
 } from '../data/outfits';
 import { PLANET_ORDER, PLANETS, RESOURCE_META } from '../data/planets';
+import {
+  computeStationPerks,
+  STATIONS,
+  type AggregatedStationPerks,
+} from '../data/stations';
 import { canAfford, deductCost, getShipSpecs, UPGRADE_CATALOG } from '../data/upgrades';
 import type {
   ApproachCheckpoint,
@@ -14,8 +19,12 @@ import type {
   ControlInput,
   CrystalNode,
   DifficultyId,
+  EmoteId,
   EvaState,
   FailureReport,
+  FlightPhase,
+  GameMode,
+  GameSaveSlot,
   HudAlert,
   HudPreferences,
   PilotProfile,
@@ -23,13 +32,22 @@ import type {
   RadarTelemetry,
   ResourceId,
   ResourceInventory,
+  SavedEvaCheckpoint,
+  SavedShipCheckpoint,
   SaveProgress,
   ShipPhysicsState,
+  StationConstructionState,
+  StationLocation,
   UpgradeKey,
   UpgradeLevels,
   Vec3Tuple,
 } from '../types/game';
-import { createInitialEvaState, spawnPlanetCrystals, stepEvaPhysics } from './evaPhysics';
+import {
+  buildEvaTangentBasis,
+  createInitialEvaState,
+  spawnPlanetCrystals,
+  stepEvaPhysics,
+} from './evaPhysics';
 import {
   BOOSTER_FUEL_MAX,
   BOOSTER_THRUST,
@@ -46,7 +64,10 @@ import {
 } from './physics';
 import { computeRadarTelemetry } from './radar';
 
-const SAVE_STORAGE_KEY = 'space_enthusiast_save_v1';
+const SAVE_SLOTS_STORAGE_KEY = 'space_enthusiast_saves_v2';
+const LEGACY_SAVE_STORAGE_KEY = 'space_enthusiast_save_v1';
+const MAX_SAVE_SLOTS = 12;
+const AUTO_SAVE_INTERVAL_S = 5.0;
 const ALERT_TTL_S = 4.5;
 const MAX_ALERTS = 4;
 
@@ -86,6 +107,7 @@ export interface DiscoveryBanner {
 
 export interface GameSnapshot {
   screen: ScreenMode;
+  mode: GameMode;
   difficulty: DifficultyId;
   cameraMode: CameraMode;
   ship: ShipPhysicsState;
@@ -107,10 +129,17 @@ export interface GameSnapshot {
   radarGuideOpen: boolean;
   walkthroughOpen: boolean;
   pilotModalOpen: boolean;
+  stationsModalOpen: boolean;
+  saveManagerOpen: boolean;
   paused: boolean;
   pilot: PilotProfile;
   controlsLearned: boolean;
   hudPreferences: HudPreferences;
+  activeSlotId: string | null;
+  saveSlots: GameSaveSlot[];
+  activeConstruction: StationConstructionState | null;
+  stationLocations: Partial<Record<PlanetId, StationLocation>>;
+  stationPerks: AggregatedStationPerks;
   discoveryBanner: DiscoveryBanner | null;
   elapsedTime: number;
   isStrandedInSpace: boolean;
@@ -122,6 +151,10 @@ interface TimedAlert extends HudAlert {
 
 function emptyInventory(): ResourceInventory {
   return { he3: 0, feIce: 0, sul: 0, ti: 0, ch4: 0 };
+}
+
+function sandboxInventory(): ResourceInventory {
+  return { he3: 99, feIce: 99, sul: 99, ti: 99, ch4: 99 };
 }
 
 function emptyEvaState(): EvaState {
@@ -142,6 +175,9 @@ function emptyEvaState(): EvaState {
     flagPlanted: false,
     flagPosition: null,
     flagNormal: null,
+    activeEmote: null,
+    emoteTimer: 0,
+    emoteElapsed: 0,
   };
 }
 
@@ -154,9 +190,34 @@ function defaultHudPreferences(): HudPreferences {
   };
 }
 
-function createDefaultSave(): SaveProgress {
+function createDefaultSave(
+  mode: GameMode = 'campaign',
+  difficulty: DifficultyId = 'normal',
+  pilot?: PilotProfile,
+  hudPreferences?: HudPreferences,
+  controlsLearned = false
+): SaveProgress {
+  if (mode === 'freeflight') {
+    return {
+      mode: 'freeflight',
+      difficulty,
+      resources: sandboxInventory(),
+      tripCargo: emptyInventory(),
+      upgrades: { fuel: 4, engines: 4, heatShield: 4, radar: 4, landing: 4 },
+      discoveredPlanets: [...PLANET_ORDER],
+      outposts: [...PLANET_ORDER],
+      flagsPlanted: [],
+      currentLaunchpad: 'earth',
+      totalLandings: 0,
+      pilot: pilot ? { ...pilot } : { ...DEFAULT_PILOT_PROFILE },
+      controlsLearned,
+      hudPreferences: hudPreferences ? { ...hudPreferences } : defaultHudPreferences(),
+    };
+  }
+
   return {
-    difficulty: 'normal',
+    mode: 'campaign',
+    difficulty,
     resources: emptyInventory(),
     tripCargo: emptyInventory(),
     upgrades: {
@@ -171,9 +232,9 @@ function createDefaultSave(): SaveProgress {
     flagsPlanted: [],
     currentLaunchpad: 'earth',
     totalLandings: 0,
-    pilot: { ...DEFAULT_PILOT_PROFILE },
-    controlsLearned: false,
-    hudPreferences: defaultHudPreferences(),
+    pilot: pilot ? { ...pilot } : { ...DEFAULT_PILOT_PROFILE },
+    controlsLearned,
+    hudPreferences: hudPreferences ? { ...hudPreferences } : defaultHudPreferences(),
   };
 }
 
@@ -183,6 +244,55 @@ function isValidPlanetId(value: unknown): value is PlanetId {
 
 function isValidDifficulty(value: unknown): value is DifficultyId {
   return value === 'easy' || value === 'normal' || value === 'hard';
+}
+
+function isValidGameMode(value: unknown): value is GameMode {
+  return value === 'campaign' || value === 'freeflight';
+}
+
+function isValidFlightPhase(value: unknown): value is FlightPhase {
+  return (
+    value === 'PRELAUNCH' ||
+    value === 'LAUNCH' ||
+    value === 'GRAVITY_TURN' ||
+    value === 'BOOSTER_SEP' ||
+    value === 'FAIRING_SEP' ||
+    value === 'RADAR_CRUISE' ||
+    value === 'RETRO_BRAKING' ||
+    value === 'PARACHUTE_DEPLOY' ||
+    value === 'LANDING_ROCKETS' ||
+    value === 'EVA_SURFACE' ||
+    value === 'FAILURE'
+  );
+}
+
+function isValidChuteState(value: unknown): value is ShipPhysicsState['chuteState'] {
+  return (
+    value === 'STOWED' ||
+    value === 'DEPLOYING' ||
+    value === 'OPEN' ||
+    value === 'DESTROYED'
+  );
+}
+
+function sanitizeVec3(raw: unknown, fallback: Vec3Tuple = { x: 0, y: 0, z: 0 }): Vec3Tuple {
+  if (!raw || typeof raw !== 'object') return { ...fallback };
+  const rec = raw as Record<string, unknown>;
+  const x = typeof rec.x === 'number' && Number.isFinite(rec.x) ? rec.x : fallback.x;
+  const y = typeof rec.y === 'number' && Number.isFinite(rec.y) ? rec.y : fallback.y;
+  const z = typeof rec.z === 'number' && Number.isFinite(rec.z) ? rec.z : fallback.z;
+  return { x, y, z };
+}
+
+function sanitizeQuat(raw: unknown): [number, number, number, number] {
+  if (!Array.isArray(raw) || raw.length !== 4) return [0, 0, 0, 1];
+  const nums = raw.map((n, i) =>
+    typeof n === 'number' && Number.isFinite(n) ? n : i === 3 ? 1 : 0
+  );
+  const q = new Quaternion(nums[0], nums[1], nums[2], nums[3]);
+  if (q.lengthSq() < 1e-6) return [0, 0, 0, 1];
+  q.normalize();
+  return [q.x, q.y, q.z, q.w];
 }
 
 function sanitizeInventory(raw: unknown): ResourceInventory {
@@ -238,66 +348,272 @@ function sanitizeHudPreferences(raw: unknown, controlsLearned: boolean): HudPref
   };
 }
 
-function loadSaveFromStorage(): SaveProgress {
-  const fallback = createDefaultSave();
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return fallback;
-  }
-  try {
-    const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const outposts: PlanetId[] = Array.isArray(parsed.outposts)
-      ? Array.from(new Set(parsed.outposts.filter(isValidPlanetId)))
-      : ['earth'];
-    if (!outposts.includes('earth')) outposts.unshift('earth');
+function sanitizeSaveProgress(raw: unknown): SaveProgress {
+  if (!raw || typeof raw !== 'object') return createDefaultSave();
+  const parsed = raw as Record<string, unknown>;
+  const mode: GameMode = isValidGameMode(parsed.mode) ? parsed.mode : 'campaign';
 
-    const discoveredPlanets: PlanetId[] = Array.isArray(parsed.discoveredPlanets)
-      ? Array.from(new Set(parsed.discoveredPlanets.filter(isValidPlanetId)))
-      : ['earth'];
-    if (!discoveredPlanets.includes('earth')) discoveredPlanets.unshift('earth');
+  const outposts: PlanetId[] = Array.isArray(parsed.outposts)
+    ? Array.from(new Set(parsed.outposts.filter(isValidPlanetId)))
+    : ['earth'];
+  if (!outposts.includes('earth')) outposts.unshift('earth');
 
-    const flagsPlanted: PlanetId[] = Array.isArray(parsed.flagsPlanted)
-      ? Array.from(new Set(parsed.flagsPlanted.filter(isValidPlanetId)))
-      : [];
+  const discoveredPlanets: PlanetId[] = Array.isArray(parsed.discoveredPlanets)
+    ? Array.from(new Set(parsed.discoveredPlanets.filter(isValidPlanetId)))
+    : ['earth'];
+  if (!discoveredPlanets.includes('earth')) discoveredPlanets.unshift('earth');
 
-    const currentLaunchpad: PlanetId =
-      isValidPlanetId(parsed.currentLaunchpad) && outposts.includes(parsed.currentLaunchpad)
-        ? parsed.currentLaunchpad
-        : 'earth';
+  const flagsPlanted: PlanetId[] = Array.isArray(parsed.flagsPlanted)
+    ? Array.from(new Set(parsed.flagsPlanted.filter(isValidPlanetId)))
+    : [];
 
-    const controlsLearned =
-      typeof parsed.controlsLearned === 'boolean' ? parsed.controlsLearned : false;
+  const currentLaunchpad: PlanetId =
+    isValidPlanetId(parsed.currentLaunchpad) && outposts.includes(parsed.currentLaunchpad)
+      ? parsed.currentLaunchpad
+      : 'earth';
 
-    return {
-      difficulty: isValidDifficulty(parsed.difficulty) ? parsed.difficulty : 'normal',
-      resources: sanitizeInventory(parsed.resources),
-      tripCargo: sanitizeInventory(parsed.tripCargo),
-      upgrades: sanitizeUpgrades(parsed.upgrades),
-      discoveredPlanets,
-      outposts,
-      flagsPlanted,
-      currentLaunchpad,
-      totalLandings:
-        typeof parsed.totalLandings === 'number' && Number.isFinite(parsed.totalLandings)
-          ? Math.max(0, Math.floor(parsed.totalLandings))
-          : 0,
-      pilot: sanitizePilotProfile(parsed.pilot),
-      controlsLearned,
-      hudPreferences: sanitizeHudPreferences(parsed.hudPreferences, controlsLearned),
-    };
-  } catch {
-    return fallback;
-  }
+  const controlsLearned =
+    typeof parsed.controlsLearned === 'boolean' ? parsed.controlsLearned : false;
+
+  return {
+    mode,
+    difficulty: isValidDifficulty(parsed.difficulty) ? parsed.difficulty : 'normal',
+    resources: sanitizeInventory(parsed.resources),
+    tripCargo: sanitizeInventory(parsed.tripCargo),
+    upgrades: sanitizeUpgrades(parsed.upgrades),
+    discoveredPlanets,
+    outposts,
+    flagsPlanted,
+    currentLaunchpad,
+    totalLandings:
+      typeof parsed.totalLandings === 'number' && Number.isFinite(parsed.totalLandings)
+        ? Math.max(0, Math.floor(parsed.totalLandings))
+        : 0,
+    pilot: sanitizePilotProfile(parsed.pilot),
+    controlsLearned,
+    hudPreferences: sanitizeHudPreferences(parsed.hudPreferences, controlsLearned),
+  };
 }
 
-function persistSaveToStorage(save: SaveProgress): void {
+function sanitizeSavedShip(raw: unknown): SavedShipCheckpoint | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const rec = raw as Record<string, unknown>;
+  if (!rec.position || typeof rec.position !== 'object') return undefined;
+
+  const launchOrigin: PlanetId = isValidPlanetId(rec.launchOrigin) ? rec.launchOrigin : 'earth';
+  return {
+    position: sanitizeVec3(rec.position),
+    velocity: sanitizeVec3(rec.velocity),
+    quaternion: sanitizeQuat(rec.quaternion),
+    coreFuel:
+      typeof rec.coreFuel === 'number' && Number.isFinite(rec.coreFuel)
+        ? Math.max(0, rec.coreFuel)
+        : 14,
+    maxCoreFuel:
+      typeof rec.maxCoreFuel === 'number' && Number.isFinite(rec.maxCoreFuel)
+        ? Math.max(1, rec.maxCoreFuel)
+        : 14,
+    boosterFuel:
+      typeof rec.boosterFuel === 'number' && Number.isFinite(rec.boosterFuel)
+        ? Math.max(0, rec.boosterFuel)
+        : 0,
+    boostersAttached: Boolean(rec.boostersAttached),
+    boostersIgnited: Boolean(rec.boostersIgnited),
+    fairingAttached: Boolean(rec.fairingAttached),
+    chuteState: isValidChuteState(rec.chuteState) ? rec.chuteState : 'STOWED',
+    legsDeployed: typeof rec.legsDeployed === 'boolean' ? rec.legsDeployed : true,
+    throttle:
+      typeof rec.throttle === 'number' && Number.isFinite(rec.throttle)
+        ? MathUtils.clamp(rec.throttle, 0, 1)
+        : 0,
+    phase: isValidFlightPhase(rec.phase) ? rec.phase : 'PRELAUNCH',
+    dominantPlanet: isValidPlanetId(rec.dominantPlanet) ? rec.dominantPlanet : null,
+    landedPlanet: isValidPlanetId(rec.landedPlanet) ? rec.landedPlanet : null,
+    lockedTarget: isValidPlanetId(rec.lockedTarget) ? rec.lockedTarget : null,
+    launchOrigin,
+  };
+}
+
+function sanitizeSavedEva(raw: unknown): SavedEvaCheckpoint | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const rec = raw as Record<string, unknown>;
+  const active = Boolean(rec.active);
+  const planetId = isValidPlanetId(rec.planetId) ? rec.planetId : null;
+  if (!active || !planetId) return undefined;
+  return {
+    active: true,
+    planetId,
+    position: sanitizeVec3(rec.position),
+    headingYaw:
+      typeof rec.headingYaw === 'number' && Number.isFinite(rec.headingYaw) ? rec.headingYaw : 0,
+    jetpackFuel:
+      typeof rec.jetpackFuel === 'number' && Number.isFinite(rec.jetpackFuel)
+        ? MathUtils.clamp(rec.jetpackFuel, 0, 100)
+        : 100,
+    flagPlanted: Boolean(rec.flagPlanted),
+    flagPosition: rec.flagPosition ? sanitizeVec3(rec.flagPosition) : null,
+    flagNormal: rec.flagNormal ? sanitizeVec3(rec.flagNormal, { x: 0, y: 1, z: 0 }) : null,
+  };
+}
+
+function sanitizeConstruction(raw: unknown): StationConstructionState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  if (!isValidPlanetId(rec.planetId)) return null;
+  const durationS =
+    typeof rec.durationS === 'number' && Number.isFinite(rec.durationS) && rec.durationS > 0
+      ? rec.durationS
+      : Math.max(1, STATIONS[rec.planetId].buildDurationS);
+  const elapsedS =
+    typeof rec.elapsedS === 'number' && Number.isFinite(rec.elapsedS)
+      ? MathUtils.clamp(rec.elapsedS, 0, durationS)
+      : 0;
+  const progress = MathUtils.clamp(elapsedS / durationS, 0, 1);
+  const stage: 1 | 2 | 3 | 4 =
+    progress < 0.25 ? 1 : progress < 0.55 ? 2 : progress < 0.85 ? 3 : 4;
+  return {
+    planetId: rec.planetId,
+    position: sanitizeVec3(rec.position),
+    normal: sanitizeVec3(rec.normal, { x: 0, y: 1, z: 0 }),
+    elapsedS,
+    durationS,
+    progress,
+    stage,
+    fastForward: Boolean(rec.fastForward),
+  };
+}
+
+function sanitizeStationLocations(raw: unknown): Partial<Record<PlanetId, StationLocation>> {
+  const out: Partial<Record<PlanetId, StationLocation>> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const rec = raw as Record<string, unknown>;
+  for (const id of PLANET_ORDER) {
+    const loc = rec[id];
+    if (loc && typeof loc === 'object') {
+      const lrec = loc as Record<string, unknown>;
+      if (lrec.position && lrec.normal) {
+        out[id] = {
+          position: sanitizeVec3(lrec.position),
+          normal: sanitizeVec3(lrec.normal, { x: 0, y: 1, z: 0 }),
+        };
+      }
+    }
+  }
+  return out;
+}
+
+function generateSlotId(): string {
+  return `slot_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function sanitizeSaveSlot(raw: unknown): GameSaveSlot | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  if (!rec.progress || typeof rec.progress !== 'object') return null;
+
+  const progress = sanitizeSaveProgress(rec.progress);
+  const mode: GameMode = isValidGameMode(rec.mode) ? rec.mode : progress.mode;
+  progress.mode = mode;
+
+  const now = Date.now();
+  const createdAt =
+    typeof rec.createdAt === 'number' && Number.isFinite(rec.createdAt) ? rec.createdAt : now;
+  const updatedAt =
+    typeof rec.updatedAt === 'number' && Number.isFinite(rec.updatedAt) ? rec.updatedAt : now;
+  const playTimeS =
+    typeof rec.playTimeS === 'number' && Number.isFinite(rec.playTimeS) && rec.playTimeS >= 0
+      ? rec.playTimeS
+      : 0;
+  const rawName = typeof rec.name === 'string' ? rec.name.trim().slice(0, 40) : '';
+  const id =
+    typeof rec.id === 'string' && rec.id.trim().length > 0 ? rec.id.trim() : generateSlotId();
+
+  return {
+    id,
+    name: rawName.length > 0 ? rawName : mode === 'freeflight' ? 'Free Flight' : 'Campaign',
+    mode,
+    createdAt,
+    updatedAt,
+    playTimeS,
+    progress,
+    lastShip: sanitizeSavedShip(rec.lastShip),
+    lastEva: sanitizeSavedEva(rec.lastEva),
+    activeConstruction: sanitizeConstruction(rec.activeConstruction),
+    stationLocations: sanitizeStationLocations(rec.stationLocations),
+  };
+}
+
+function sortAndTrimSlots(slots: GameSaveSlot[]): GameSaveSlot[] {
+  return [...slots]
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, MAX_SAVE_SLOTS);
+}
+
+function loadSaveSlotsFromStorage(): GameSaveSlot[] {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return [];
+  }
+  try {
+    const rawV2 = window.localStorage.getItem(SAVE_SLOTS_STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2);
+      if (Array.isArray(parsed)) {
+        const clean = parsed
+          .map((item) => sanitizeSaveSlot(item))
+          .filter((item): item is GameSaveSlot => item !== null);
+        if (clean.length > 0) {
+          return sortAndTrimSlots(clean);
+        }
+      }
+    }
+
+    // Automatic migration from legacy single-slot v1 save
+    const rawV1 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY);
+    if (rawV1) {
+      const parsedV1 = JSON.parse(rawV1);
+      const progress = sanitizeSaveProgress(parsedV1);
+      const now = Date.now();
+      const migrated: GameSaveSlot = {
+        id: 'slot_legacy_1',
+        name: 'Campaign #1',
+        mode: progress.mode,
+        createdAt: now,
+        updatedAt: now,
+        playTimeS: 0,
+        progress,
+        activeConstruction: null,
+        stationLocations: {},
+      };
+      persistSaveSlotsToStorage([migrated]);
+      return [migrated];
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return [];
+}
+
+function persistSaveSlotsToStorage(slots: GameSaveSlot[]): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
-    window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(save));
+    window.localStorage.setItem(SAVE_SLOTS_STORAGE_KEY, JSON.stringify(slots));
   } catch {
     // Ignore storage quota or private-browsing write errors
   }
+}
+
+function encodeBase64Utf8(json: string): string {
+  if (typeof btoa === 'function') {
+    return btoa(unescape(encodeURIComponent(json)));
+  }
+  return json;
+}
+
+function decodeBase64Utf8(encoded: string): string {
+  if (typeof atob === 'function') {
+    return decodeURIComponent(escape(atob(encoded)));
+  }
+  return encoded;
 }
 
 function cloneShipState(ship: ShipPhysicsState): ShipPhysicsState {
@@ -315,6 +631,144 @@ function cloneShipState(ship: ShipPhysicsState): ShipPhysicsState {
       angularVelocity: { ...part.angularVelocity },
     })),
   };
+}
+
+function serializeShipCheckpoint(ship: ShipPhysicsState): SavedShipCheckpoint {
+  return {
+    position: { ...ship.position },
+    velocity: { ...ship.velocity },
+    quaternion: [ship.quaternion[0], ship.quaternion[1], ship.quaternion[2], ship.quaternion[3]],
+    coreFuel: ship.coreFuel,
+    maxCoreFuel: ship.maxCoreFuel,
+    boosterFuel: ship.boosterFuel,
+    boostersAttached: ship.boostersAttached,
+    boostersIgnited: ship.boostersIgnited,
+    fairingAttached: ship.fairingAttached,
+    chuteState: ship.chuteState,
+    legsDeployed: ship.legsDeployed,
+    throttle: ship.throttle,
+    phase: ship.phase === 'FAILURE' ? 'PRELAUNCH' : ship.phase,
+    dominantPlanet: ship.dominantPlanet,
+    landedPlanet: ship.landedPlanet,
+    lockedTarget: ship.lockedTarget,
+    launchOrigin: ship.launchOrigin,
+  };
+}
+
+function serializeEvaCheckpoint(eva: EvaState): SavedEvaCheckpoint | undefined {
+  if (!eva.active || !eva.planetId) return undefined;
+  return {
+    active: true,
+    planetId: eva.planetId,
+    position: { ...eva.position },
+    headingYaw: eva.headingYaw,
+    jetpackFuel: eva.jetpackFuel,
+    flagPlanted: eva.flagPlanted,
+    flagPosition: eva.flagPosition ? { ...eva.flagPosition } : null,
+    flagNormal: eva.flagNormal ? { ...eva.flagNormal } : null,
+  };
+}
+
+function reconstructShipFromCheckpoint(
+  cp: SavedShipCheckpoint,
+  upgrades: UpgradeLevels,
+  difficulty: DifficultyId,
+  stationPerks: AggregatedStationPerks
+): ShipPhysicsState {
+  const base = createInitialShipState(
+    cp.launchOrigin,
+    upgrades,
+    cp.lockedTarget,
+    stationPerks
+  );
+  const specs = getShipSpecs(upgrades);
+  const effectiveMaxQ =
+    difficulty === 'hard' ? specs.landing.qMax * 0.85 : specs.landing.qMax;
+  const maxCoreFuel = specs.fuel.mass * stationPerks.fuelMult;
+  const maxTemperature = specs.heatShield.tMax + stationPerks.heatLimitBonusK;
+
+  const posVec = new Vector3(cp.position.x, cp.position.y, cp.position.z);
+  const velVec = new Vector3(cp.velocity.x, cp.velocity.y, cp.velocity.z);
+  const q = new Quaternion(
+    cp.quaternion[0],
+    cp.quaternion[1],
+    cp.quaternion[2],
+    cp.quaternion[3]
+  ).normalize();
+
+  let domPlanetId = cp.dominantPlanet;
+  if (!domPlanetId) {
+    for (const id of PLANET_ORDER) {
+      const p = PLANETS[id];
+      const d = Math.hypot(
+        posVec.x - p.position.x,
+        posVec.y - p.position.y,
+        posVec.z - p.position.z
+      );
+      if (d <= p.soiRadius) {
+        domPlanetId = id;
+        break;
+      }
+    }
+  }
+
+  let altitude = 99999;
+  let verticalSpeed = 0;
+  let horizontalSpeed = 0;
+  let tiltDeg = 0;
+  let ambientTemp = 250;
+
+  if (domPlanetId) {
+    const p = PLANETS[domPlanetId];
+    ambientTemp = p.ambientTemp;
+    const rel = new Vector3(
+      posVec.x - p.position.x,
+      posVec.y - p.position.y,
+      posVec.z - p.position.z
+    );
+    const r = rel.length();
+    const up = r > 1e-5 ? rel.divideScalar(r) : new Vector3(0, 1, 0);
+    altitude = Math.max(0, r - p.radius - SHIP_HALF_HEIGHT);
+    verticalSpeed = velVec.dot(up);
+    horizontalSpeed = velVec.clone().addScaledVector(up, -verticalSpeed).length();
+    const nose = new Vector3(0, 1, 0).applyQuaternion(q).normalize();
+    tiltDeg = MathUtils.radToDeg(Math.acos(MathUtils.clamp(nose.dot(up), -1, 1)));
+  }
+
+  const coreFuel = Math.min(maxCoreFuel, Math.max(0, cp.coreFuel));
+  const restored: ShipPhysicsState = {
+    ...base,
+    position: { ...cp.position },
+    velocity: { ...cp.velocity },
+    quaternion: [q.x, q.y, q.z, q.w],
+    angularVelocity: { x: 0, y: 0, z: 0 },
+    coreFuel,
+    maxCoreFuel,
+    boosterFuel: Math.min(BOOSTER_FUEL_MAX, Math.max(0, cp.boosterFuel)),
+    boostersAttached: cp.boostersAttached,
+    boostersIgnited: cp.boostersIgnited,
+    fairingAttached: cp.fairingAttached,
+    chuteState: cp.chuteState,
+    chuteInflate: cp.chuteState === 'OPEN' ? 1 : 0,
+    legsDeployed: cp.legsDeployed,
+    throttle: cp.throttle,
+    temperature: ambientTemp,
+    maxTemperature,
+    maxSafeQ: effectiveMaxQ,
+    altitude,
+    verticalSpeed,
+    horizontalSpeed,
+    tiltDeg,
+    speed: velVec.length(),
+    phase: cp.phase,
+    dominantPlanet: domPlanetId,
+    landedPlanet: cp.landedPlanet,
+    lockedTarget: cp.lockedTarget,
+    launchOrigin: cp.launchOrigin,
+    detachedParts: [],
+  };
+  restored.totalMass = computeShipMass(restored);
+  return restored;
 }
 
 function pickDefaultTarget(origin: PlanetId): PlanetId {
@@ -370,6 +824,7 @@ export class GameController {
   private soundListeners = new Set<SoundEventCallback>();
 
   private screen: ScreenMode = 'TITLE';
+  private mode: GameMode = 'campaign';
   private difficulty: DifficultyId;
   private cameraMode: CameraMode = 'CHASE';
   private ship: ShipPhysicsState;
@@ -388,6 +843,14 @@ export class GameController {
   private currentLaunchpad: PlanetId;
   private totalLandings: number;
 
+  private saveSlots: GameSaveSlot[] = [];
+  private activeSlotId: string | null = null;
+  private playTimeS = 0;
+  private autoSaveTimer = 0;
+
+  private activeConstruction: StationConstructionState | null = null;
+  private stationLocations: Partial<Record<PlanetId, StationLocation>> = {};
+
   private timedAlerts: TimedAlert[] = [];
   private alertSeq = 0;
   private failure: FailureReport | null = null;
@@ -396,6 +859,8 @@ export class GameController {
   private radarGuideOpen = false;
   private walkthroughOpen = false;
   private pilotModalOpen = false;
+  private stationsModalOpen = false;
+  private saveManagerOpen = false;
   private paused = false;
   private pilot: PilotProfile;
   private controlsLearned: boolean;
@@ -412,31 +877,52 @@ export class GameController {
   private strandedTimer = 0;
   private isStrandedInSpace = false;
   private lastBrakingZone: BrakingZone = 'CRUISE';
+  private lastEvaToggleAt = 0;
   private cachedSnapshot: GameSnapshot;
 
   constructor() {
-    const saved = loadSaveFromStorage();
+    this.saveSlots = loadSaveSlotsFromStorage();
+    const initialSlot = this.saveSlots[0] ?? null;
+    const saved = initialSlot ? initialSlot.progress : createDefaultSave();
+
+    this.activeSlotId = initialSlot ? initialSlot.id : null;
+    this.playTimeS = initialSlot ? initialSlot.playTimeS : 0;
+    this.activeConstruction = initialSlot?.activeConstruction
+      ? { ...initialSlot.activeConstruction }
+      : null;
+    this.stationLocations = initialSlot?.stationLocations
+      ? { ...initialSlot.stationLocations }
+      : {};
+
+    this.mode = saved.mode;
     this.difficulty = saved.difficulty;
-    this.resources = saved.resources;
-    this.tripCargo = saved.tripCargo;
-    this.upgrades = saved.upgrades;
-    this.discoveredPlanets = saved.discoveredPlanets;
-    this.outposts = saved.outposts;
-    this.flagsPlanted = saved.flagsPlanted;
+    this.resources = { ...saved.resources };
+    this.tripCargo = { ...saved.tripCargo };
+    this.upgrades = { ...saved.upgrades };
+    this.discoveredPlanets = [...saved.discoveredPlanets];
+    this.outposts = [...saved.outposts];
+    this.flagsPlanted = [...saved.flagsPlanted];
     this.currentLaunchpad = saved.currentLaunchpad;
     this.totalLandings = saved.totalLandings;
     this.pilot = { ...saved.pilot };
     this.controlsLearned = saved.controlsLearned;
     this.hudPreferences = { ...saved.hudPreferences };
 
+    const perks = this.getStationPerks();
     const initialTarget = pickDefaultTarget(this.currentLaunchpad);
-    this.ship = createInitialShipState(this.currentLaunchpad, this.upgrades, initialTarget);
+    this.ship = createInitialShipState(
+      this.currentLaunchpad,
+      this.upgrades,
+      initialTarget,
+      perks
+    );
     this.applyDifficultySpecToShip();
     this.radar = computeRadarTelemetry(
       this.ship,
       this.upgrades,
       this.difficulty,
-      this.ship.lockedTarget
+      this.ship.lockedTarget,
+      perks
     );
     this.cachedSnapshot = this.buildSnapshot();
   }
@@ -457,6 +943,10 @@ export class GameController {
 
   getSnapshot(): GameSnapshot {
     return this.cachedSnapshot;
+  }
+
+  private getStationPerks(): AggregatedStationPerks {
+    return computeStationPerks(this.outposts);
   }
 
   private emitSound(event: SoundEventType): void {
@@ -496,8 +986,10 @@ export class GameController {
   }
 
   private buildSnapshot(): GameSnapshot {
+    const stationPerks = this.getStationPerks();
     return {
       screen: this.screen,
+      mode: this.mode,
       difficulty: this.difficulty,
       cameraMode: this.cameraMode,
       ship: this.ship,
@@ -524,10 +1016,17 @@ export class GameController {
       radarGuideOpen: this.radarGuideOpen,
       walkthroughOpen: this.walkthroughOpen,
       pilotModalOpen: this.pilotModalOpen,
+      stationsModalOpen: this.stationsModalOpen,
+      saveManagerOpen: this.saveManagerOpen,
       paused: this.paused,
       pilot: { ...this.pilot },
       controlsLearned: this.controlsLearned,
       hudPreferences: { ...this.hudPreferences },
+      activeSlotId: this.activeSlotId,
+      saveSlots: this.saveSlots,
+      activeConstruction: this.activeConstruction ? { ...this.activeConstruction } : null,
+      stationLocations: { ...this.stationLocations },
+      stationPerks,
       discoveryBanner: this.discoveryBanner,
       elapsedTime: this.elapsedTime,
       isStrandedInSpace: this.isStrandedInSpace,
@@ -541,8 +1040,9 @@ export class GameController {
     }
   }
 
-  private saveProgress(): void {
-    persistSaveToStorage({
+  private currentProgressPayload(): SaveProgress {
+    return {
+      mode: this.mode,
       difficulty: this.difficulty,
       resources: { ...this.resources },
       tripCargo: { ...this.tripCargo },
@@ -555,17 +1055,98 @@ export class GameController {
       pilot: { ...this.pilot },
       controlsLearned: this.controlsLearned,
       hudPreferences: { ...this.hudPreferences },
-    });
+    };
+  }
+
+  private saveProgress(): void {
+    const progress = this.currentProgressPayload();
+    const now = Date.now();
+
+    if (!this.activeSlotId) {
+      // Ensure we always have a slot when saving an active run
+      if (this.screen !== 'PLAYING' && this.saveSlots.length === 0) {
+        return;
+      }
+      const nextNum = this.saveSlots.length + 1;
+      const newSlot: GameSaveSlot = {
+        id: generateSlotId(),
+        name: this.mode === 'freeflight' ? `Free Flight #${nextNum}` : `Campaign #${nextNum}`,
+        mode: this.mode,
+        createdAt: now,
+        updatedAt: now,
+        playTimeS: this.playTimeS,
+        progress,
+        lastShip:
+          this.screen === 'PLAYING' && this.failure === null
+            ? serializeShipCheckpoint(this.ship)
+            : undefined,
+        lastEva:
+          this.screen === 'PLAYING' && this.failure === null
+            ? serializeEvaCheckpoint(this.eva)
+            : undefined,
+        activeConstruction: this.activeConstruction ? { ...this.activeConstruction } : null,
+        stationLocations: { ...this.stationLocations },
+      };
+      this.activeSlotId = newSlot.id;
+      this.saveSlots = sortAndTrimSlots([newSlot, ...this.saveSlots]);
+      persistSaveSlotsToStorage(this.saveSlots);
+      return;
+    }
+
+    const idx = this.saveSlots.findIndex((s) => s.id === this.activeSlotId);
+    const existing = idx >= 0 ? this.saveSlots[idx] : null;
+    const updatedSlot: GameSaveSlot = {
+      id: this.activeSlotId,
+      name:
+        existing?.name ??
+        (this.mode === 'freeflight' ? 'Free Flight #1' : 'Campaign #1'),
+      mode: this.mode,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      playTimeS: this.playTimeS,
+      progress,
+      lastShip:
+        this.screen === 'PLAYING' && this.failure === null
+          ? serializeShipCheckpoint(this.ship)
+          : existing?.lastShip,
+      lastEva:
+        this.screen === 'PLAYING' && this.failure === null
+          ? serializeEvaCheckpoint(this.eva)
+          : existing?.lastEva,
+      activeConstruction: this.activeConstruction ? { ...this.activeConstruction } : null,
+      stationLocations: { ...this.stationLocations },
+    };
+
+    const nextSlots =
+      idx >= 0
+        ? this.saveSlots.map((s, i) => (i === idx ? updatedSlot : s))
+        : [updatedSlot, ...this.saveSlots];
+
+    this.saveSlots = sortAndTrimSlots(nextSlots);
+    persistSaveSlotsToStorage(this.saveSlots);
+  }
+
+  private closeAllModals(): void {
+    this.hangarOpen = false;
+    this.radarGuideOpen = false;
+    this.walkthroughOpen = false;
+    this.pilotModalOpen = false;
+    this.stationsModalOpen = false;
+    this.saveManagerOpen = false;
   }
 
   private applyDifficultySpecToShip(): void {
     const specs = getShipSpecs(this.upgrades);
+    const perks = this.getStationPerks();
     const effectiveMaxQ =
       this.difficulty === 'hard' ? specs.landing.qMax * 0.85 : specs.landing.qMax;
+    const maxCoreFuel = specs.fuel.mass * perks.fuelMult;
+    const maxTemperature = specs.heatShield.tMax + perks.heatLimitBonusK;
     this.ship = {
       ...this.ship,
-      maxCoreFuel: specs.fuel.mass,
-      maxTemperature: specs.heatShield.tMax,
+      maxCoreFuel,
+      coreFuel: Math.min(this.ship.coreFuel, maxCoreFuel),
+      maxTemperature,
       maxSafeQ: effectiveMaxQ,
     };
   }
@@ -582,14 +1163,17 @@ export class GameController {
 
   private restageShipAtCurrentPad(planetId: PlanetId): void {
     const specs = getShipSpecs(this.upgrades);
+    const perks = this.getStationPerks();
     const planet = PLANETS[planetId];
     const effectiveMaxQ =
       this.difficulty === 'hard' ? specs.landing.qMax * 0.85 : specs.landing.qMax;
+    const maxCoreFuel = specs.fuel.mass * perks.fuelMult;
+    const maxTemperature = specs.heatShield.tMax + perks.heatLimitBonusK;
 
     const restaged: ShipPhysicsState = {
       ...this.ship,
-      coreFuel: specs.fuel.mass,
-      maxCoreFuel: specs.fuel.mass,
+      coreFuel: maxCoreFuel,
+      maxCoreFuel,
       boosterFuel: BOOSTER_FUEL_MAX,
       boostersAttached: true,
       boostersIgnited: false,
@@ -601,7 +1185,7 @@ export class GameController {
       brakingActive: false,
       retroThrustersActive: false,
       temperature: planet.ambientTemp,
-      maxTemperature: specs.heatShield.tMax,
+      maxTemperature,
       maxSafeQ: effectiveMaxQ,
       landedPlanet: planetId,
       launchOrigin: planetId,
@@ -618,7 +1202,11 @@ export class GameController {
           this.pushAlert('info', 'LIFTOFF!', evt.message);
           break;
         case 'BOOSTER_BURNOUT':
-          this.pushAlert('warning', 'SIDE BOOSTERS EMPTY — PRESS [X]', 'Drop empty side boosters to fly much farther.');
+          this.pushAlert(
+            'warning',
+            'SIDE BOOSTERS EMPTY — PRESS [X]',
+            'Drop empty side boosters to fly much farther.'
+          );
           break;
         case 'BOOSTER_SEP':
           this.emitSound('BOOSTER_SEP');
@@ -680,15 +1268,44 @@ export class GameController {
     }
   }
 
-  startGame(difficulty: DifficultyId): void {
-    this.difficulty = difficulty;
+  startNewGame(mode: GameMode, difficulty: DifficultyId, customName?: string): void {
+    const fresh = createDefaultSave(
+      mode,
+      difficulty,
+      this.pilot,
+      this.hudPreferences,
+      this.controlsLearned
+    );
+
+    const sameModeCount = this.saveSlots.filter((s) => s.mode === mode).length;
+    const defaultName =
+      mode === 'freeflight'
+        ? `Free Flight #${sameModeCount + 1}`
+        : `Campaign #${sameModeCount + 1}`;
+    const slotName =
+      customName && customName.trim().length > 0
+        ? customName.trim().slice(0, 40)
+        : defaultName;
+
+    this.mode = fresh.mode;
+    this.difficulty = fresh.difficulty;
     this.screen = 'PLAYING';
+    this.resources = { ...fresh.resources };
+    this.tripCargo = { ...fresh.tripCargo };
+    this.upgrades = { ...fresh.upgrades };
+    this.discoveredPlanets = [...fresh.discoveredPlanets];
+    this.outposts = [...fresh.outposts];
+    this.flagsPlanted = [...fresh.flagsPlanted];
+    this.currentLaunchpad = fresh.currentLaunchpad;
+    this.totalLandings = 0;
+    this.playTimeS = 0;
+    this.autoSaveTimer = 0;
+    this.activeConstruction = null;
+    this.stationLocations = {};
+    this.timedAlerts = [];
     this.failure = null;
     this.checkpoint = null;
-    this.hangarOpen = false;
-    this.radarGuideOpen = false;
-    this.walkthroughOpen = false;
-    this.pilotModalOpen = false;
+    this.closeAllModals();
     this.paused = false;
     this.discoveryBanner = null;
     this.eva = emptyEvaState();
@@ -699,19 +1316,241 @@ export class GameController {
     this.isStrandedInSpace = false;
     this.lastBrakingZone = 'CRUISE';
     this.accumulator = 0;
+    this.cameraMode = 'CHASE';
 
+    const perks = this.getStationPerks();
     const target = pickDefaultTarget(this.currentLaunchpad);
-    this.ship = createInitialShipState(this.currentLaunchpad, this.upgrades, target);
+    this.ship = createInitialShipState(this.currentLaunchpad, this.upgrades, target, perks);
     this.applyDifficultySpecToShip();
     this.radar = computeRadarTelemetry(
       this.ship,
       this.upgrades,
       this.difficulty,
-      this.ship.lockedTarget
+      this.ship.lockedTarget,
+      perks
     );
+
+    const now = Date.now();
+    const slot: GameSaveSlot = {
+      id: generateSlotId(),
+      name: slotName,
+      mode,
+      createdAt: now,
+      updatedAt: now,
+      playTimeS: 0,
+      progress: this.currentProgressPayload(),
+      lastShip: serializeShipCheckpoint(this.ship),
+      activeConstruction: null,
+      stationLocations: {},
+    };
+    this.activeSlotId = slot.id;
+    this.saveSlots = sortAndTrimSlots([slot, ...this.saveSlots]);
+    persistSaveSlotsToStorage(this.saveSlots);
+
     this.emitSound('UI_CLICK');
+    if (mode === 'freeflight') {
+      this.pushAlert(
+        'success',
+        'FREE FLIGHT SANDBOX READY',
+        'All 6 launchpads & Tier 4 upgrades unlocked. Explore freely!'
+      );
+    }
+    this.notify();
+  }
+
+  resumeGame(slotId?: string): void {
+    const targetId = slotId ?? this.activeSlotId ?? this.saveSlots[0]?.id;
+    const slot = targetId ? this.saveSlots.find((s) => s.id === targetId) : undefined;
+    if (!slot) {
+      this.startNewGame('campaign', this.difficulty);
+      return;
+    }
+
+    const prog = slot.progress;
+    this.activeSlotId = slot.id;
+    this.mode = slot.mode;
+    this.difficulty = prog.difficulty;
+    this.resources = { ...prog.resources };
+    this.tripCargo = { ...prog.tripCargo };
+    this.upgrades = { ...prog.upgrades };
+    this.discoveredPlanets = [...prog.discoveredPlanets];
+    this.outposts = [...prog.outposts];
+    this.flagsPlanted = [...prog.flagsPlanted];
+    this.currentLaunchpad = prog.currentLaunchpad;
+    this.totalLandings = prog.totalLandings;
+    this.pilot = { ...prog.pilot };
+    this.controlsLearned = prog.controlsLearned;
+    this.hudPreferences = { ...prog.hudPreferences };
+    this.playTimeS = slot.playTimeS;
+    this.autoSaveTimer = 0;
+    this.activeConstruction = slot.activeConstruction ? { ...slot.activeConstruction } : null;
+    this.stationLocations = slot.stationLocations ? { ...slot.stationLocations } : {};
+
+    this.screen = 'PLAYING';
+    this.failure = null;
+    this.checkpoint = null;
+    this.closeAllModals();
+    this.paused = false;
+    this.discoveryBanner = null;
+    this.strandedTimer = 0;
+    this.isStrandedInSpace = false;
+    this.accumulator = 0;
+    this.currentLandingFlag = null;
+
+    const perks = this.getStationPerks();
+
+    if (slot.lastShip) {
+      this.ship = reconstructShipFromCheckpoint(
+        slot.lastShip,
+        this.upgrades,
+        this.difficulty,
+        perks
+      );
+    } else {
+      const target = pickDefaultTarget(this.currentLaunchpad);
+      this.ship = createInitialShipState(this.currentLaunchpad, this.upgrades, target, perks);
+      this.applyDifficultySpecToShip();
+    }
+
+    // Restore EVA state if player saved while spacewalking on a planet surface
+    if (slot.lastEva && slot.lastEva.active && slot.lastEva.planetId) {
+      const evaPlanet = slot.lastEva.planetId;
+      const evaPos = slot.lastEva.position;
+      const distToShip = Math.hypot(
+        evaPos.x - this.ship.position.x,
+        evaPos.y - this.ship.position.y,
+        evaPos.z - this.ship.position.z
+      );
+      this.eva = {
+        active: true,
+        planetId: evaPlanet,
+        position: { ...evaPos },
+        velocity: { x: 0, y: 0, z: 0 },
+        headingYaw: slot.lastEva.headingYaw,
+        jetpackFuel: slot.lastEva.jetpackFuel,
+        grounded: true,
+        jetpackFiring: false,
+        walking: false,
+        miningNodeId: null,
+        nearbyNodeId: null,
+        nearShip: distToShip <= 7.0,
+        distanceToShip: distToShip,
+        flagPlanted: slot.lastEva.flagPlanted,
+        flagPosition: slot.lastEva.flagPosition ? { ...slot.lastEva.flagPosition } : null,
+        flagNormal: slot.lastEva.flagNormal ? { ...slot.lastEva.flagNormal } : null,
+        activeEmote: null,
+        emoteTimer: 0,
+        emoteElapsed: 0,
+      };
+      if (this.eva.flagPosition && this.eva.flagNormal) {
+        this.currentLandingFlag = {
+          position: this.eva.flagPosition,
+          normal: this.eva.flagNormal,
+        };
+      }
+      this.ship = { ...this.ship, phase: 'EVA_SURFACE', landedPlanet: evaPlanet, throttle: 0 };
+      this.crystals = spawnPlanetCrystals(evaPlanet, this.ship.position);
+      this.landedCrystalsPlanet = evaPlanet;
+    } else {
+      this.eva = emptyEvaState();
+      if (this.ship.landedPlanet) {
+        this.crystals = spawnPlanetCrystals(this.ship.landedPlanet, this.ship.position);
+        this.landedCrystalsPlanet = this.ship.landedPlanet;
+      } else {
+        this.crystals = [];
+        this.landedCrystalsPlanet = null;
+      }
+    }
+
+    this.radar = computeRadarTelemetry(
+      this.ship,
+      this.upgrades,
+      this.difficulty,
+      this.ship.lockedTarget,
+      perks
+    );
+    this.lastBrakingZone = this.radar.zone;
+
+    this.emitSound('UI_CLICK');
+    this.pushAlert('info', `RESUMED: ${slot.name.toUpperCase()}`);
     this.saveProgress();
     this.notify();
+  }
+
+  deleteSaveSlot(slotId: string): void {
+    const next = this.saveSlots.filter((s) => s.id !== slotId);
+    this.saveSlots = next;
+    if (this.activeSlotId === slotId) {
+      this.activeSlotId = next[0]?.id ?? null;
+    }
+    persistSaveSlotsToStorage(this.saveSlots);
+    this.emitSound('UI_CLICK');
+    this.notify();
+  }
+
+  exportSaveCode(slotId?: string): string {
+    const targetId = slotId ?? this.activeSlotId ?? this.saveSlots[0]?.id;
+    if (targetId && targetId === this.activeSlotId && this.screen === 'PLAYING') {
+      this.saveProgress();
+    }
+    const slot = targetId ? this.saveSlots.find((s) => s.id === targetId) : undefined;
+    const payload: GameSaveSlot =
+      slot ?? {
+        id: generateSlotId(),
+        name: this.mode === 'freeflight' ? 'Free Flight' : 'Campaign',
+        mode: this.mode,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        playTimeS: this.playTimeS,
+        progress: this.currentProgressPayload(),
+        lastShip: serializeShipCheckpoint(this.ship),
+        lastEva: serializeEvaCheckpoint(this.eva),
+        activeConstruction: this.activeConstruction ? { ...this.activeConstruction } : null,
+        stationLocations: { ...this.stationLocations },
+      };
+
+    return 'SE2:' + encodeBase64Utf8(JSON.stringify(payload));
+  }
+
+  importSaveCode(rawCode: string): { ok: boolean; error?: string; slotId?: string } {
+    const trimmed = rawCode.trim();
+    if (!trimmed.startsWith('SE2:')) {
+      return { ok: false, error: 'Invalid save code format (must start with SE2:).' };
+    }
+
+    try {
+      const jsonStr = decodeBase64Utf8(trimmed.slice(4).trim());
+      const parsed = JSON.parse(jsonStr);
+      const slot = sanitizeSaveSlot(parsed);
+      if (!slot) {
+        return { ok: false, error: 'Save code is corrupted or missing mission progress.' };
+      }
+
+      if (this.saveSlots.some((s) => s.id === slot.id)) {
+        slot.id = generateSlotId();
+      }
+      slot.updatedAt = Date.now();
+
+      this.saveSlots = sortAndTrimSlots([slot, ...this.saveSlots]);
+      persistSaveSlotsToStorage(this.saveSlots);
+      this.emitSound('CHECKPOINT_SAVED');
+      this.pushAlert('success', 'SAVE IMPORTED', `Loaded "${slot.name}" into Save Manager.`);
+      this.notify();
+      return { ok: true, slotId: slot.id };
+    } catch {
+      return { ok: false, error: 'Could not decode save code. Please copy the entire SE2: string.' };
+    }
+  }
+
+  startGame(difficulty: DifficultyId): void {
+    this.difficulty = difficulty;
+    if (this.activeSlotId && this.saveSlots.some((s) => s.id === this.activeSlotId)) {
+      const slot = this.saveSlots.find((s) => s.id === this.activeSlotId)!;
+      slot.progress.difficulty = difficulty;
+      this.resumeGame(this.activeSlotId);
+      return;
+    }
+    this.startNewGame('campaign', difficulty);
   }
 
   startGameWithWalkthrough(difficulty: DifficultyId): void {
@@ -725,10 +1564,7 @@ export class GameController {
     this.difficulty = activeDiff;
     this.screen = 'PLAYING';
     this.failure = null;
-    this.hangarOpen = false;
-    this.radarGuideOpen = false;
-    this.walkthroughOpen = false;
-    this.pilotModalOpen = false;
+    this.closeAllModals();
     this.paused = false;
     this.discoveryBanner = null;
     this.eva = emptyEvaState();
@@ -741,8 +1577,9 @@ export class GameController {
     this.cameraMode = 'CHASE';
     this.accumulator = 0;
 
+    const perks = this.getStationPerks();
     const moon = PLANETS.moon;
-    const base = createInitialShipState('earth', this.upgrades, 'moon');
+    const base = createInitialShipState('earth', this.upgrades, 'moon', perks);
     const alt = 135;
     const practiceShip: ShipPhysicsState = {
       ...base,
@@ -779,7 +1616,8 @@ export class GameController {
       this.ship,
       this.upgrades,
       this.difficulty,
-      'moon'
+      'moon',
+      perks
     );
     this.checkpoint = DIFFICULTIES[activeDiff].checkpointEnabled
       ? { planetId: 'moon', ship: cloneShipState(this.ship) }
@@ -795,11 +1633,11 @@ export class GameController {
   }
 
   returnToTitle(): void {
+    if (this.screen === 'PLAYING') {
+      this.saveProgress();
+    }
     this.screen = 'TITLE';
-    this.hangarOpen = false;
-    this.radarGuideOpen = false;
-    this.walkthroughOpen = false;
-    this.pilotModalOpen = false;
+    this.closeAllModals();
     this.paused = false;
     this.failure = null;
     this.accumulator = 0;
@@ -814,7 +1652,8 @@ export class GameController {
       this.ship,
       this.upgrades,
       this.difficulty,
-      this.ship.lockedTarget
+      this.ship.lockedTarget,
+      this.getStationPerks()
     );
     if (!DIFFICULTIES[d].checkpointEnabled) {
       this.checkpoint = null;
@@ -823,11 +1662,67 @@ export class GameController {
     this.notify();
   }
 
+  private tickStationConstruction(dt: number): void {
+    if (!this.activeConstruction) return;
+    const c = this.activeConstruction;
+    const rate = c.fastForward ? 4 : 1;
+    const elapsedS = Math.min(c.durationS, c.elapsedS + dt * rate);
+    const progress = MathUtils.clamp(elapsedS / Math.max(1, c.durationS), 0, 1);
+    const stage: 1 | 2 | 3 | 4 =
+      progress < 0.25 ? 1 : progress < 0.55 ? 2 : progress < 0.85 ? 3 : 4;
+
+    if (progress >= 1) {
+      const planetId = c.planetId;
+      const bp = STATIONS[planetId];
+      if (!this.outposts.includes(planetId)) {
+        this.outposts = [...this.outposts, planetId];
+      }
+      this.stationLocations = {
+        ...this.stationLocations,
+        [planetId]: { position: { ...c.position }, normal: { ...c.normal } },
+      };
+      this.activeConstruction = null;
+      this.currentLaunchpad = planetId;
+      this.bankTripCargo(false);
+
+      if (this.ship.landedPlanet === planetId) {
+        this.restageShipAtCurrentPad(planetId);
+      } else {
+        this.applyDifficultySpecToShip();
+      }
+
+      this.radar = computeRadarTelemetry(
+        this.ship,
+        this.upgrades,
+        this.difficulty,
+        this.ship.lockedTarget,
+        this.getStationPerks()
+      );
+      this.emitSound('OUTPOST_BUILT');
+      this.pushAlert(
+        'success',
+        `${bp.nameEn.toUpperCase()} ONLINE!`,
+        `${bp.perkTitleEn}: ${bp.perkDetailEn}`,
+        6.5
+      );
+      this.saveProgress();
+      return;
+    }
+
+    this.activeConstruction = {
+      ...c,
+      elapsedS,
+      progress,
+      stage,
+    };
+  }
+
   update(dt: number, input: ControlInput, interactHold: boolean): void {
     const clampedDt = Math.min(0.1, Math.max(0, dt));
     if (clampedDt === 0) return;
 
-    // Pause simulation completely whenever menus, walkthrough, radar guide, pilot customizer, or hangar are open
+    // Pause simulation completely whenever menus, walkthrough, radar guide, pilot customizer,
+    // stations directory, save manager, or hangar are open
     if (
       this.screen !== 'PLAYING' ||
       this.failure !== null ||
@@ -835,14 +1730,23 @@ export class GameController {
       this.walkthroughOpen ||
       this.radarGuideOpen ||
       this.hangarOpen ||
-      this.pilotModalOpen
+      this.pilotModalOpen ||
+      this.stationsModalOpen ||
+      this.saveManagerOpen
     ) {
       this.accumulator = 0;
       return;
     }
 
     this.elapsedTime += clampedDt;
+    this.playTimeS += clampedDt;
+    this.autoSaveTimer += clampedDt;
     this.pruneAlerts();
+
+    // Advance on-planet station construction cleanly in real time (or 4x fast-forward)
+    this.tickStationConstruction(clampedDt);
+
+    const perks = this.getStationPerks();
 
     // Evenly sub-step exact frame dt (subDt <= FIXED_DT) so every rendered frame advances
     // rocket & astronaut positions smoothly with zero 0-step/2-step beat jitter!
@@ -857,32 +1761,34 @@ export class GameController {
           this.crystals,
           input,
           interactHold,
-          subDt
+          subDt,
+          perks.jetpackMult
         );
         this.eva = res.eva;
         this.crystals = res.crystals;
 
         if (res.collected) {
           const { resource, amount } = res.collected;
+          const boostedAmount = Math.max(1, Math.round(amount * perks.miningYieldMult));
           const meta = RESOURCE_META[resource];
           const atOutpost =
             this.eva.planetId !== null && this.outposts.includes(this.eva.planetId);
           if (atOutpost) {
             this.resources = {
               ...this.resources,
-              [resource]: this.resources[resource] + amount,
+              [resource]: this.resources[resource] + boostedAmount,
             };
           } else {
             this.tripCargo = {
               ...this.tripCargo,
-              [resource]: this.tripCargo[resource] + amount,
+              [resource]: this.tripCargo[resource] + boostedAmount,
             };
           }
           this.emitSound('CRYSTAL_COLLECTED');
           this.pushAlert(
             'success',
-            `+${amount} ${meta.short.toUpperCase()} COLLECTED`,
-            meta.name
+            `+${boostedAmount} ${meta.short.toUpperCase()} COLLECTED`,
+            perks.miningYieldMult > 1 ? `${meta.name} (Foundry Bonus!)` : meta.name
           );
           this.saveProgress();
         }
@@ -893,7 +1799,8 @@ export class GameController {
           this.upgrades,
           this.difficulty,
           this.elapsedTime,
-          subDt
+          subDt,
+          perks
         );
         this.ship = result.ship;
         this.radar = result.radar;
@@ -978,7 +1885,7 @@ export class GameController {
           this.ship.coreFuel <= 0 &&
           !(this.ship.boostersAttached && this.ship.boosterFuel > 0);
         if (noFuel && this.ship.landedPlanet === null && this.ship.dominantPlanet === null) {
-          this.strandedTimer += FIXED_DT;
+          this.strandedTimer += subDt;
           if (this.strandedTimer >= 5.0) {
             this.isStrandedInSpace = true;
           }
@@ -1012,6 +1919,11 @@ export class GameController {
           break;
         }
       }
+    }
+
+    if (this.autoSaveTimer >= AUTO_SAVE_INTERVAL_S) {
+      this.autoSaveTimer = 0;
+      this.saveProgress();
     }
 
     this.notify();
@@ -1063,7 +1975,8 @@ export class GameController {
       this.ship,
       this.upgrades,
       this.difficulty,
-      this.ship.lockedTarget
+      this.ship.lockedTarget,
+      this.getStationPerks()
     );
     this.saveProgress();
   }
@@ -1083,17 +1996,18 @@ export class GameController {
     const origin = this.ship.landedPlanet ?? this.ship.launchOrigin;
     const originPlanet = PLANETS[origin];
     const specs = getShipSpecs(this.upgrades);
+    const perks = this.getStationPerks();
+    const effectiveThrust = specs.engines.thrust * perks.thrustMult;
     const boostersReady = this.ship.boostersAttached && this.ship.boosterFuel > 0;
     const shipMass = computeShipMass(this.ship);
     const padWeight = shipMass * originPlanet.surfaceGravity;
     // Target a calm, steady TWR ~1.28 liftoff (paired with the smooth ascent speed limiter)
-    // so tilting 25-35° keeps climbing cleanly instead of sinking back toward the ground
     const desiredTotalThrust = Math.max(padWeight * 1.28, shipMass * 3.0);
     const initialBoosterThrust = boostersReady ? BOOSTER_THRUST * 0.76 : 0;
     const neededMainThrust = Math.max(0, desiredTotalThrust - initialBoosterThrust);
     const calmThrottle = Math.min(
       1.0,
-      Math.max(boostersReady ? 0.3 : 0.42, neededMainThrust / Math.max(1, specs.engines.thrust))
+      Math.max(boostersReady ? 0.3 : 0.42, neededMainThrust / Math.max(1, effectiveThrust))
     );
 
     this.ship = {
@@ -1110,9 +2024,7 @@ export class GameController {
       chuteInflate: 0,
     };
     this.hasLaunched = true;
-    this.hangarOpen = false;
-    this.walkthroughOpen = false;
-    this.pilotModalOpen = false;
+    this.closeAllModals();
     this.paused = false;
     this.crystals = [];
     this.landedCrystalsPlanet = null;
@@ -1124,6 +2036,7 @@ export class GameController {
       'IGNITION — LIFTOFF!',
       'Steer with [W/A/S/D] · [Shift/Ctrl] Throttle · [Z] Cut Engines'
     );
+    this.saveProgress();
     this.notify();
   }
 
@@ -1151,7 +2064,8 @@ export class GameController {
         this.ship,
         this.upgrades,
         this.difficulty,
-        this.ship.lockedTarget
+        this.ship.lockedTarget,
+        this.getStationPerks()
       );
       this.notify();
     }
@@ -1167,7 +2081,8 @@ export class GameController {
         this.ship,
         this.upgrades,
         this.difficulty,
-        this.ship.lockedTarget
+        this.ship.lockedTarget,
+        this.getStationPerks()
       );
       this.notify();
     }
@@ -1224,14 +2139,13 @@ export class GameController {
       this.ship,
       this.upgrades,
       this.difficulty,
-      planetId
+      planetId,
+      this.getStationPerks()
     );
     this.lastBrakingZone = this.radar.zone;
     this.emitSound('UI_CLICK');
     this.notify();
   }
-
-  private lastEvaToggleAt = 0;
 
   enterEva(): void {
     const now = Date.now();
@@ -1260,12 +2174,14 @@ export class GameController {
       phase: 'EVA_SURFACE',
       throttle: 0,
     };
-    this.hangarOpen = false;
-    this.radarGuideOpen = false;
-    this.walkthroughOpen = false;
-    this.pilotModalOpen = false;
+    this.closeAllModals();
     this.emitSound('UI_CLICK');
-    this.pushAlert('info', `SPACEWALK — ${PLANETS[planetId].name.toUpperCase()}`, 'Mine crystals [Hold E], plant flag, or build Outpost [O].');
+    this.pushAlert(
+      'info',
+      `SPACEWALK — ${PLANETS[planetId].name.toUpperCase()}`,
+      'Mine crystals [Hold E], emotes [1-5], plant flag, or build Station [O].'
+    );
+    this.saveProgress();
     this.notify();
   }
 
@@ -1287,6 +2203,9 @@ export class GameController {
       walking: false,
       jetpackFiring: false,
       miningNodeId: null,
+      activeEmote: null,
+      emoteTimer: 0,
+      emoteElapsed: 0,
     };
     this.ship = {
       ...this.ship,
@@ -1311,6 +2230,19 @@ export class GameController {
         : 'Press [Space] to launch from surface or return to Outpost Hangar.'
     );
     this.saveProgress();
+    this.notify();
+  }
+
+  triggerEmote(emote: EmoteId): void {
+    if (!this.eva.active) return;
+    const duration = emote === 'dance' || emote === 'moonwalk' ? 4.5 : 3.6;
+    this.eva = {
+      ...this.eva,
+      activeEmote: emote,
+      emoteElapsed: 0,
+      emoteTimer: duration,
+    };
+    this.emitSound(emote === 'flex' ? 'FLAG_PLANTED' : 'UI_CLICK');
     this.notify();
   }
 
@@ -1347,51 +2279,128 @@ export class GameController {
   }
 
   buildOutpost(): void {
-    const planetId = this.eva.active ? this.eva.planetId : this.ship.landedPlanet;
-    if (!planetId) return;
+    if (!this.eva.active || !this.eva.planetId) {
+      this.pushAlert(
+        'info',
+        'STEP OUTSIDE TO BUILD',
+        'Exit your lander on a planet surface [E] to start Space Station construction.'
+      );
+      this.notify();
+      return;
+    }
 
-    if (this.outposts.includes(planetId)) {
-      this.pushAlert('info', 'OUTPOST ALREADY BUILT', `${PLANETS[planetId].outpostName} is operational.`);
+    const planetId = this.eva.planetId;
+    if (planetId === 'earth') {
+      this.pushAlert('info', 'STATION ALREADY ONLINE', `${STATIONS.earth.nameEn} is operational.`);
+      this.notify();
+      return;
+    }
+
+    const alreadyBuilt =
+      this.mode === 'freeflight'
+        ? Boolean(this.stationLocations[planetId])
+        : this.outposts.includes(planetId);
+    if (alreadyBuilt) {
+      this.pushAlert(
+        'info',
+        'STATION ALREADY BUILT',
+        `${STATIONS[planetId].nameEn} is operational.`
+      );
+      this.notify();
+      return;
+    }
+
+    if (this.activeConstruction !== null) {
+      this.pushAlert(
+        'info',
+        'CONSTRUCTION IN PROGRESS',
+        `${STATIONS[this.activeConstruction.planetId].nameEn} is currently assembling (${Math.round(this.activeConstruction.progress * 100)}%).`
+      );
       this.notify();
       return;
     }
 
     const planet = PLANETS[planetId];
-    const combined = combineInventories(this.resources, this.tripCargo);
-    if (!canAfford(combined, planet.outpostCost)) {
-      this.pushAlert('warning', 'INSUFFICIENT RESOURCES', `Gather more minerals to build ${planet.outpostName}.`);
-      this.notify();
-      return;
-    }
+    const bp = STATIONS[planetId];
 
-    // Deduct cost from banked resources first, then tripCargo
-    const nextResources = { ...this.resources };
-    const nextTripCargo = { ...this.tripCargo };
-    for (const [k, rawCost] of Object.entries(planet.outpostCost)) {
-      const resId = k as ResourceId;
-      let remaining = rawCost ?? 0;
-      const fromBank = Math.min(nextResources[resId], remaining);
-      nextResources[resId] -= fromBank;
-      remaining -= fromBank;
-      if (remaining > 0) {
-        nextTripCargo[resId] = Math.max(0, nextTripCargo[resId] - remaining);
+    if (this.mode !== 'freeflight') {
+      const combined = combineInventories(this.resources, this.tripCargo);
+      if (!canAfford(combined, planet.outpostCost)) {
+        this.pushAlert(
+          'warning',
+          'INSUFFICIENT RESOURCES',
+          `Gather more minerals to build ${bp.nameEn}.`
+        );
+        this.notify();
+        return;
       }
+
+      // Deduct cost from banked resources first, then tripCargo
+      const nextResources = { ...this.resources };
+      const nextTripCargo = { ...this.tripCargo };
+      for (const [k, rawCost] of Object.entries(planet.outpostCost)) {
+        const resId = k as ResourceId;
+        let remaining = rawCost ?? 0;
+        const fromBank = Math.min(nextResources[resId], remaining);
+        nextResources[resId] -= fromBank;
+        remaining -= fromBank;
+        if (remaining > 0) {
+          nextTripCargo[resId] = Math.max(0, nextTripCargo[resId] - remaining);
+        }
+      }
+      this.resources = nextResources;
+      this.tripCargo = nextTripCargo;
     }
 
-    // Establishing an Outpost immediately banks any remaining trip cargo and restages the lander
-    this.resources = combineInventories(nextResources, nextTripCargo);
-    this.tripCargo = emptyInventory();
-    this.outposts = [...this.outposts, planetId];
-    this.currentLaunchpad = planetId;
-    this.restageShipAtCurrentPad(planetId);
+    // Place construction anchor 18 m ahead of astronaut's current heading on the sphere surface
+    const center = new Vector3(planet.position.x, planet.position.y, planet.position.z);
+    const evaPos = new Vector3(this.eva.position.x, this.eva.position.y, this.eva.position.z);
+    const up = evaPos.clone().sub(center).normalize();
+    const { east, north } = buildEvaTangentBasis(up);
+    const yaw = Number.isFinite(this.eva.headingYaw) ? this.eva.headingYaw : 0;
+    const facingDir = east
+      .clone()
+      .multiplyScalar(Math.sin(yaw))
+      .addScaledVector(north, Math.cos(yaw))
+      .normalize();
 
-    this.emitSound('OUTPOST_BUILT');
+    const arcRad = 18.0 / planet.radius;
+    const siteNormal = up
+      .clone()
+      .multiplyScalar(Math.cos(arcRad))
+      .addScaledVector(facingDir, Math.sin(arcRad))
+      .normalize();
+    const sitePos = center.clone().addScaledVector(siteNormal, planet.radius);
+
+    const durationS = Math.max(1, bp.buildDurationS);
+    this.activeConstruction = {
+      planetId,
+      position: { x: sitePos.x, y: sitePos.y, z: sitePos.z },
+      normal: { x: siteNormal.x, y: siteNormal.y, z: siteNormal.z },
+      elapsedS: 0,
+      durationS,
+      progress: 0,
+      stage: 1,
+      fastForward: false,
+    };
+
+    this.emitSound('UI_CLICK');
     this.pushAlert(
-      'success',
-      `${planet.outpostName.toUpperCase()} BUILT!`,
-      'Unlocked forward launchpad, refuel bay & Hangar access.'
+      'info',
+      `BUILDING ${bp.nameEn.toUpperCase()}`,
+      `Assembling on site (${durationS}s) — toggle 4× Fast-Forward anytime!`
     );
     this.saveProgress();
+    this.notify();
+  }
+
+  toggleConstructionFastForward(): void {
+    if (!this.activeConstruction) return;
+    this.activeConstruction = {
+      ...this.activeConstruction,
+      fastForward: !this.activeConstruction.fastForward,
+    };
+    this.emitSound('UI_CLICK');
     this.notify();
   }
 
@@ -1411,20 +2420,26 @@ export class GameController {
       this.bankTripCargo(false);
     }
 
-    if (!canAfford(this.resources, nextTierSpec.cost)) {
-      this.pushAlert('warning', 'INSUFFICIENT RESOURCES', `Cannot afford ${nextTierSpec.name}.`);
-      this.notify();
-      return;
+    if (this.mode !== 'freeflight') {
+      if (!canAfford(this.resources, nextTierSpec.cost)) {
+        this.pushAlert('warning', 'INSUFFICIENT RESOURCES', `Cannot afford ${nextTierSpec.name}.`);
+        this.notify();
+        return;
+      }
+      this.resources = deductCost(this.resources, nextTierSpec.cost);
     }
 
-    this.resources = deductCost(this.resources, nextTierSpec.cost);
     this.upgrades = {
       ...this.upgrades,
       [key]: currentTier + 1,
     };
 
     // Immediately upgrade ship stats if currently parked on a launchpad
-    if (this.ship.phase === 'PRELAUNCH' && this.ship.landedPlanet && this.outposts.includes(this.ship.landedPlanet)) {
+    if (
+      this.ship.phase === 'PRELAUNCH' &&
+      this.ship.landedPlanet &&
+      this.outposts.includes(this.ship.landedPlanet)
+    ) {
       this.restageShipAtCurrentPad(this.ship.landedPlanet);
     } else {
       this.applyDifficultySpecToShip();
@@ -1434,7 +2449,8 @@ export class GameController {
       this.ship,
       this.upgrades,
       this.difficulty,
-      this.ship.lockedTarget
+      this.ship.lockedTarget,
+      this.getStationPerks()
     );
     this.emitSound('UPGRADE_BOUGHT');
     this.pushAlert('success', `UPGRADED: ${nextTierSpec.name}`, nextTierSpec.summary);
@@ -1444,7 +2460,11 @@ export class GameController {
 
   selectLaunchpad(planetId: PlanetId): void {
     if (!this.outposts.includes(planetId)) {
-      this.pushAlert('warning', 'OUTPOST REQUIRED', `Build an Outpost on ${PLANETS[planetId].name} first.`);
+      this.pushAlert(
+        'warning',
+        'STATION REQUIRED',
+        `Build ${STATIONS[planetId].nameEn} on ${PLANETS[planetId].name} first.`
+      );
       this.notify();
       return;
     }
@@ -1467,31 +2487,35 @@ export class GameController {
     this.crystals = [];
     this.landedCrystalsPlanet = null;
     this.currentLandingFlag = null;
-    this.hangarOpen = false;
-    this.walkthroughOpen = false;
-    this.pilotModalOpen = false;
+    this.closeAllModals();
     this.paused = false;
     this.strandedTimer = 0;
     this.isStrandedInSpace = false;
     this.lastBrakingZone = 'CRUISE';
     this.accumulator = 0;
 
+    const perks = this.getStationPerks();
     const lockedTarget =
       this.ship.lockedTarget && this.ship.lockedTarget !== targetPad
         ? this.ship.lockedTarget
         : pickDefaultTarget(targetPad);
 
-    this.ship = createInitialShipState(targetPad, this.upgrades, lockedTarget);
+    this.ship = createInitialShipState(targetPad, this.upgrades, lockedTarget, perks);
     this.applyDifficultySpecToShip();
     this.radar = computeRadarTelemetry(
       this.ship,
       this.upgrades,
       this.difficulty,
-      this.ship.lockedTarget
+      this.ship.lockedTarget,
+      perks
     );
 
     this.emitSound('UI_CLICK');
-    this.pushAlert('info', `READY AT ${PLANETS[targetPad].outpostName.toUpperCase()}`, 'Fuel, side boosters & nose cone ready.');
+    this.pushAlert(
+      'info',
+      `READY AT ${STATIONS[targetPad].nameEn.toUpperCase()}`,
+      'Fuel, side boosters & nose cone ready.'
+    );
     this.saveProgress();
     this.notify();
   }
@@ -1504,9 +2528,7 @@ export class GameController {
     this.applyDifficultySpecToShip();
     this.failure = null;
     this.eva = emptyEvaState();
-    this.hangarOpen = false;
-    this.walkthroughOpen = false;
-    this.pilotModalOpen = false;
+    this.closeAllModals();
     this.paused = false;
     this.strandedTimer = 0;
     this.isStrandedInSpace = false;
@@ -1515,7 +2537,8 @@ export class GameController {
       this.ship,
       this.upgrades,
       this.difficulty,
-      this.ship.lockedTarget
+      this.ship.lockedTarget,
+      this.getStationPerks()
     );
     this.lastBrakingZone = this.radar.zone;
 
@@ -1529,45 +2552,48 @@ export class GameController {
   }
 
   setHangarOpen(v: boolean): void {
+    if (v) this.closeAllModals();
     this.hangarOpen = v;
-    if (v) {
-      this.radarGuideOpen = false;
-      this.walkthroughOpen = false;
-      this.pilotModalOpen = false;
-    }
     this.emitSound('UI_CLICK');
     this.notify();
   }
 
   setRadarGuideOpen(v: boolean): void {
+    if (v) this.closeAllModals();
     this.radarGuideOpen = v;
-    if (v) {
-      this.hangarOpen = false;
-      this.walkthroughOpen = false;
-      this.pilotModalOpen = false;
-    }
     this.emitSound('UI_CLICK');
     this.notify();
   }
 
   setWalkthroughOpen(v: boolean): void {
+    if (v) this.closeAllModals();
     this.walkthroughOpen = v;
-    if (v) {
-      this.hangarOpen = false;
-      this.radarGuideOpen = false;
-      this.pilotModalOpen = false;
-    }
     this.emitSound('UI_CLICK');
     this.notify();
   }
 
   setPilotModalOpen(open: boolean): void {
+    if (open) this.closeAllModals();
     this.pilotModalOpen = open;
+    this.emitSound('UI_CLICK');
+    this.notify();
+  }
+
+  setStationsModalOpen(open: boolean): void {
+    if (open) this.closeAllModals();
+    this.stationsModalOpen = open;
+    this.emitSound('UI_CLICK');
+    this.notify();
+  }
+
+  setSaveManagerOpen(open: boolean): void {
     if (open) {
-      this.hangarOpen = false;
-      this.radarGuideOpen = false;
-      this.walkthroughOpen = false;
+      if (this.screen === 'PLAYING') {
+        this.saveProgress();
+      }
+      this.closeAllModals();
     }
+    this.saveManagerOpen = open;
     this.emitSound('UI_CLICK');
     this.notify();
   }
@@ -1616,7 +2642,8 @@ export class GameController {
   resetSave(): void {
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
-        window.localStorage.removeItem(SAVE_STORAGE_KEY);
+        window.localStorage.removeItem(SAVE_SLOTS_STORAGE_KEY);
+        window.localStorage.removeItem(LEGACY_SAVE_STORAGE_KEY);
       } catch {
         // Ignore storage errors
       }
@@ -1624,6 +2651,7 @@ export class GameController {
 
     const fresh = createDefaultSave();
     this.screen = 'TITLE';
+    this.mode = fresh.mode;
     this.difficulty = fresh.difficulty;
     this.cameraMode = 'CHASE';
     this.resources = fresh.resources;
@@ -1637,6 +2665,12 @@ export class GameController {
     this.pilot = { ...fresh.pilot };
     this.controlsLearned = fresh.controlsLearned;
     this.hudPreferences = { ...fresh.hudPreferences };
+    this.saveSlots = [];
+    this.activeSlotId = null;
+    this.playTimeS = 0;
+    this.autoSaveTimer = 0;
+    this.activeConstruction = null;
+    this.stationLocations = {};
     this.activeFlightTimeS = 0;
     this.hasLaunched = false;
     this.hasSteered = false;
@@ -1645,10 +2679,7 @@ export class GameController {
     this.timedAlerts = [];
     this.failure = null;
     this.checkpoint = null;
-    this.hangarOpen = false;
-    this.radarGuideOpen = false;
-    this.walkthroughOpen = false;
-    this.pilotModalOpen = false;
+    this.closeAllModals();
     this.paused = false;
     this.discoveryBanner = null;
     this.eva = emptyEvaState();
@@ -1659,17 +2690,20 @@ export class GameController {
     this.isStrandedInSpace = false;
     this.lastBrakingZone = 'CRUISE';
 
+    const perks = this.getStationPerks();
     this.ship = createInitialShipState(
       this.currentLaunchpad,
       this.upgrades,
-      pickDefaultTarget(this.currentLaunchpad)
+      pickDefaultTarget(this.currentLaunchpad),
+      perks
     );
     this.applyDifficultySpecToShip();
     this.radar = computeRadarTelemetry(
       this.ship,
       this.upgrades,
       this.difficulty,
-      this.ship.lockedTarget
+      this.ship.lockedTarget,
+      perks
     );
     this.notify();
   }
