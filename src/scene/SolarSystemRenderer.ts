@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { PilotProfile } from '../data/outfits';
 import { PLANETS, PLANET_ORDER } from '../data/planets';
 import type {
   CameraMode,
@@ -32,6 +33,7 @@ export interface RenderFrameParams {
   cameraMode: CameraMode;
   outposts: PlanetId[];
   crystals: CrystalNode[];
+  pilot?: PilotProfile;
   flagsPlanted?: Array<{ planetId: PlanetId; position: Vec3Tuple; normal: Vec3Tuple }>;
   dt: number;
   elapsedTime: number;
@@ -526,14 +528,17 @@ export class SolarSystemRenderer {
         .normalize();
       this.tmpTangentRight.crossVectors(this.tmpTangentFwd, this.tmpSurfaceNormal).normalize();
 
-      const camBack = 6.4 * Math.cos(this.evaCameraPitch);
-      const camHeight = 2.1 + 5.2 * Math.sin(this.evaCameraPitch);
+      const charH = this.astronaut.getCharacterHeight();
+      const baseBack = 5.4 + charH * 0.5;
+      const camBack = baseBack * Math.cos(this.evaCameraPitch);
+      const camHeight = charH * 0.92 + (4.5 + charH * 0.35) * Math.sin(this.evaCameraPitch);
+      const lookHeight = charH * 0.72;
 
       this.tmpDesiredPos
         .copy(this.smoothAstroFocus)
         .addScaledVector(this.tmpTangentFwd, -camBack)
         .addScaledVector(this.tmpSurfaceNormal, camHeight)
-        .addScaledVector(this.tmpTangentRight, 0.65);
+        .addScaledVector(this.tmpTangentRight, 0.55 + charH * 0.06);
 
       // Prevent camera from clipping below planet surface
       const distFromCenter = this.tmpDesiredPos.distanceTo(this.tmpPlanetPos);
@@ -548,7 +553,7 @@ export class SolarSystemRenderer {
 
       this.tmpDesiredLook
         .copy(this.smoothAstroFocus)
-        .addScaledVector(this.tmpSurfaceNormal, 1.65)
+        .addScaledVector(this.tmpSurfaceNormal, lookHeight)
         .addScaledVector(this.tmpTangentFwd, 4.0);
 
       const upLerp = snapEva ? 1.0 : 1 - Math.exp(-safeDt * 12.0);
@@ -815,7 +820,7 @@ export class SolarSystemRenderer {
   }
 
   public render(params: RenderFrameParams): ScreenMarker {
-    const { ship, eva, radar, cameraMode, outposts, crystals, flagsPlanted, dt, elapsedTime } = params;
+    const { ship, eva, radar, cameraMode, outposts, crystals, pilot, flagsPlanted, dt, elapsedTime } = params;
 
     // 1. Update rocket world transform & animations
     this.tmpShipPos.set(ship.position.x, ship.position.y, ship.position.z);
@@ -837,7 +842,10 @@ export class SolarSystemRenderer {
     // 2. Sync detached tumbling boosters & fairing halves
     this.syncDetachedParts(ship);
 
-    // 3. Update AstronautModel when on EVA
+    // 3. Apply custom astronaut outfit/size & update AstronautModel when on EVA
+    if (pilot) {
+      this.astronaut.applyPilotProfile(pilot);
+    }
     if (eva.active && eva.planetId) {
       this.astronaut.update(eva, PLANETS[eva.planetId].position, dt, elapsedTime);
     } else {

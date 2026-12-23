@@ -1,30 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
-  CloudRain,
   Flame,
   Gamepad2,
   GraduationCap,
   HelpCircle,
   Home,
-  Info,
   Mouse,
   Pause,
-  Rocket,
-  Sparkles,
-  Sun,
-  UserCheck,
+  SlidersHorizontal,
   Volume2,
   VolumeX,
-  Wind,
   Wrench,
 } from 'lucide-react';
+import { getOutfitById, type PilotProfile } from '../data/outfits';
 import { PLANET_ORDER, PLANETS } from '../data/planets';
 import { LanguageSwitcher, useI18n } from '../i18n/i18n';
 import type {
@@ -32,7 +25,7 @@ import type {
   DifficultyId,
   FlightPhase,
   HudAlert,
-  PlanetConfig,
+  HudPreferences,
   PlanetId,
   RadarTelemetry,
   ShipPhysicsState,
@@ -65,6 +58,10 @@ export interface FlightHUDProps {
   pointerLocked?: boolean;
   mouseReticle?: { x: number; y: number; active: boolean };
   onToggleMouseSteer?: () => void;
+  pilot?: PilotProfile;
+  hudPreferences?: HudPreferences;
+  onUpdateHudPreferences?: (patch: Partial<HudPreferences>) => void;
+  onOpenPilotModal?: () => void;
   onLaunch: () => void;
   onDropBoosters: () => void;
   onShedFairing: () => void;
@@ -101,6 +98,13 @@ const CHECKLIST_STEPS: ChecklistItem[] = [
   { id: 'touchdown', labelKey: 'step.touchdown', keyHint: 'G' },
 ];
 
+const DEFAULT_PREFS: HudPreferences = {
+  showChecklist: false,
+  showControls: true,
+  showPlanetLabels: true,
+  minimalHud: false,
+};
+
 function getPhaseStepIndex(phase: FlightPhase): number {
   switch (phase) {
     case 'PRELAUNCH':
@@ -127,22 +131,6 @@ function getPhaseStepIndex(phase: FlightPhase): number {
   }
 }
 
-function renderWeatherIcon(weatherType: PlanetConfig['weatherType']) {
-  switch (weatherType) {
-    case 'rain':
-      return <CloudRain size={13} />;
-    case 'solar':
-      return <Sun size={13} />;
-    case 'dust':
-    case 'gale':
-      return <Wind size={13} />;
-    case 'vacuum':
-      return <Sparkles size={13} />;
-    default:
-      return <Info size={13} />;
-  }
-}
-
 export const FlightHUD: React.FC<FlightHUDProps> = ({
   ship,
   radar,
@@ -160,13 +148,15 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   pointerLocked = false,
   mouseReticle,
   onToggleMouseSteer,
-  onLaunch,
+  pilot,
+  hudPreferences,
+  onUpdateHudPreferences,
+  onOpenPilotModal,
   onDropBoosters,
   onShedFairing,
   onToggleBrake,
   onDeployParachute,
   onToggleLegs,
-  onEnterEva,
   onToggleCamera,
   onCycleTarget,
   onOpenHangar,
@@ -179,7 +169,22 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   onSetThrottle,
 }) => {
   const { t, planetName, planetWeather, translateAlert, formatDist } = useI18n();
-  const [checklistCollapsed, setChecklistCollapsed] = useState(false);
+  const [panelsMenuOpen, setPanelsMenuOpen] = useState(false);
+  const panelsWrapRef = useRef<HTMLDivElement | null>(null);
+
+  const prefs: HudPreferences = hudPreferences ?? DEFAULT_PREFS;
+  const activeOutfit = pilot ? getOutfitById(pilot.outfitId) : null;
+
+  useEffect(() => {
+    if (!panelsMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (panelsWrapRef.current && !panelsWrapRef.current.contains(e.target as Node)) {
+        setPanelsMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [panelsMenuOpen]);
 
   const currentPlanetId = ship.landedPlanet ?? ship.dominantPlanet;
   const currentPlanet = currentPlanetId ? PLANETS[currentPlanetId] : null;
@@ -216,8 +221,6 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
     }
   };
 
-  const activeCue = getActiveStepCue();
-
   // Gauges (BOOSTER_FUEL_MAX = 24)
   const throttlePct = Math.round(Math.max(0, Math.min(1, ship.throttle)) * 100);
   const coreFuelPct =
@@ -230,7 +233,7 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   const heatPct = Math.round(Math.min(100, heatRatio * 100));
   const heatDanger = heatRatio >= 0.8;
 
-  // Parachute switch state logic
+  // Parachute switch state
   const hasAtmosphere = currentPlanet !== null && currentPlanet.atmoHeight > 0;
   let chuteSubLabel = t('sw.ready');
   let chuteStatusClass = 'sw-ready';
@@ -251,21 +254,19 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
     chuteSubLabel = t('sw.noAir');
     chuteStatusClass = 'sw-blocked';
   } else if (ship.fairingAttached) {
-    chuteSubLabel = t('sw.dropNoseConeFirst');
+    chuteSubLabel = t('sw.coneShort');
     chuteStatusClass = 'sw-warn';
   }
 
-  // Boosters switch state
   const boostersEmpty = ship.boostersAttached && ship.boosterFuel <= 0.5 && ship.phase !== 'PRELAUNCH';
   const boostersSubLabel = !ship.boostersAttached
     ? t('inst.dropped')
     : boostersEmpty
-    ? t('sw.emptyDrop')
+    ? '0%'
     : ship.boostersIgnited
-    ? t('sw.burn', { pct: boosterFuelPct })
+    ? `${boosterFuelPct}%`
     : t('sw.armed');
 
-  // Fairing switch state
   const fairingSuggested =
     ship.fairingAttached &&
     ship.phase !== 'PRELAUNCH' &&
@@ -273,13 +274,13 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   const fairingSubLabel = !ship.fairingAttached
     ? t('inst.dropped')
     : fairingSuggested
-    ? t('sw.dropInSpace')
+    ? t('sw.ready')
     : t('sw.sealed');
 
-  // Safely landed check for EVA button (available on any landed surface)
-  const canExitForEva = ship.landedPlanet !== null && ship.phase !== 'FAILURE';
+  const canExitForEva =
+    ship.landedPlanet !== null && ship.phase !== 'PRELAUNCH' && ship.phase !== 'FAILURE';
 
-  // 3D Sky Target Diamond Overlay coordinates & edge clamping
+  // 3D Sky Target Diamond Overlay
   const renderSkyTargetMarker = () => {
     if (!radar.targetId || !targetPlanet) return null;
 
@@ -331,10 +332,7 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
     return (
       <div
         className={`sky-target-marker ${isOnScreen ? 'is-onscreen' : 'is-offscreen'} ${markerStateClass}`}
-        style={{
-          left: `${posX}%`,
-          top: `${posY}%`,
-        }}
+        style={{ left: `${posX}%`, top: `${posY}%` }}
         aria-hidden="true"
       >
         {isOnScreen ? (
@@ -343,11 +341,8 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
             <span className="sky-diamond-core" />
           </div>
         ) : (
-          <div
-            className="sky-edge-chevron"
-            style={{ transform: `rotate(${chevronDeg}deg)` }}
-          >
-            <svg width="22" height="22" viewBox="0 0 22 22">
+          <div className="sky-edge-chevron" style={{ transform: `rotate(${chevronDeg}deg)` }}>
+            <svg width="20" height="20" viewBox="0 0 22 22">
               <polygon
                 points="19,11 5,4 9,11 5,18"
                 fill={radar.isTargetInFront ? '#2CE6FF' : 'rgba(11,16,32,0.85)'}
@@ -366,30 +361,26 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
     );
   };
 
-  // Braking Banner Logic
+  // Braking Banner Logic (only urgent states)
   const showBrakingBanner =
     radar.targetId !== null &&
     ship.phase !== 'PRELAUNCH' &&
     ship.landedPlanet === null &&
-    (radar.zone === 'PREPARE' || radar.zone === 'BRAKE_NOW' || radar.zone === 'OVERSHOOT');
+    (radar.zone === 'BRAKE_NOW' || radar.zone === 'OVERSHOOT');
 
-  let brakingBannerText = '';
-  let brakingBannerClass = '';
-  if (radar.zone === 'OVERSHOOT') {
-    brakingBannerText =
-      difficulty === 'hard' ? t('banner.overshootHard') : t('banner.overshootAssist');
-    brakingBannerClass = 'banner-overshoot';
-  } else if (radar.zone === 'BRAKE_NOW') {
-    brakingBannerText =
-      difficulty === 'hard' ? t('banner.brakeHard') : t('banner.brakeAssist');
-    brakingBannerClass = 'banner-brake';
-  } else if (radar.zone === 'PREPARE') {
-    brakingBannerText = t('banner.prepare');
-    brakingBannerClass = 'banner-prepare';
-  }
+  const brakingBannerText =
+    radar.zone === 'OVERSHOOT'
+      ? difficulty === 'hard'
+        ? t('banner.overshootHard')
+        : t('banner.overshootAssist')
+      : difficulty === 'hard'
+      ? t('banner.brakeHard')
+      : t('banner.brakeAssist');
+
+  const brakingBannerClass = radar.zone === 'OVERSHOOT' ? 'banner-overshoot' : 'banner-brake';
 
   const renderAmbientPlanetLabels = () => {
-    if (!planetMarkers) return null;
+    if (!planetMarkers || prefs.showPlanetLabels === false) return null;
     return PLANET_ORDER.map((id) => {
       if (id === radar.targetId || id === ship.landedPlanet) return null;
       const m = planetMarkers[id];
@@ -410,10 +401,7 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
           onClick={() => onSelectTarget?.(id)}
           title={t('hud.clickToLock', { planet: name })}
         >
-          <span
-            className="sky-planet-dot"
-            style={{ background: planet.accentColor }}
-          />
+          <span className="sky-planet-dot" style={{ background: planet.accentColor }} />
           <span className="sky-planet-pill-name">{name.toUpperCase()}</span>
           <span className="sky-planet-pill-sep">·</span>
           <span className="sky-planet-pill-dist mono">{formatDist(m.distance)}</span>
@@ -428,10 +416,19 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   const reticleDy = showMouseReticle && mouseReticle ? mouseReticle.y * 110 : 0;
 
   const hasSpotlight = spotlightTarget !== null;
+  const showSideDecks = !prefs.minimalHud || hasSpotlight;
+  const showWhisperPrompt =
+    prefs.showControls &&
+    !showTouchControls &&
+    (ship.phase === 'PRELAUNCH' || canExitForEva);
 
   return (
-    <div className={`flight-hud-layer ${hasSpotlight ? 'has-walkthrough-spotlight' : ''}`}>
-      {/* Virtual Mouse-Steer Reticle (War Thunder / No Man's Sky style) */}
+    <div
+      className={`flight-hud-layer ${hasSpotlight ? 'has-walkthrough-spotlight' : ''} ${
+        prefs.minimalHud ? 'is-minimal-hud' : ''
+      }`}
+    >
+      {/* Virtual Mouse-Steer Reticle */}
       {showMouseReticle && (
         <div className="mouse-reticle-overlay" aria-hidden="true">
           <svg className="mouse-reticle-svg" viewBox="-150 -150 300 300">
@@ -444,13 +441,11 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
               strokeWidth="1.4"
               strokeDasharray="3 3"
             />
-            {/* Tiny center reference crosshair dot */}
             <circle cx={0} cy={0} r={2.4} fill="#F4F1EA" opacity="0.9" />
             <line x1={-7} y1={0} x2={-3.5} y2={0} stroke="rgba(244,241,234,0.65)" strokeWidth="1.1" />
             <line x1={3.5} y1={0} x2={7} y2={0} stroke="rgba(244,241,234,0.65)" strokeWidth="1.1" />
             <line x1={0} y1={-7} x2={0} y2={-3.5} stroke="rgba(244,241,234,0.65)" strokeWidth="1.1" />
             <line x1={0} y1={3.5} x2={0} y2={7} stroke="rgba(244,241,234,0.65)" strokeWidth="1.1" />
-            {/* Glowing cyan aiming ring */}
             <g transform={`translate(${reticleDx}, ${reticleDy})`}>
               <circle
                 cx={0}
@@ -480,10 +475,10 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
       {/* 3D Sky Target Diamond Overlay */}
       {renderSkyTargetMarker()}
 
-      {/* TOP MISSION BAR */}
-      <header className="hud-top-bar">
+      {/* SLIM TOP BAR */}
+      <header className="hud-top-bar is-slim">
         <div className="hud-top-left">
-          <div className="target-selector-pill">
+          <div className="target-selector-pill is-compact-pill" title={t('hud.targetTab')}>
             <button
               type="button"
               className="icon-chip-btn"
@@ -491,23 +486,22 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
               title={t('tip.prevTarget')}
               aria-label={t('tip.prevTarget')}
             >
-              <ChevronLeft size={15} />
+              <ChevronLeft size={14} />
             </button>
-            <div className="target-selector-center">
-              <span className="top-micro-label">{t('hud.targetTab')}</span>
-              <span className="target-selector-name">
-                {targetPlanet ? (
-                  <>
-                    <span
-                      className="planet-swatch-dot"
-                      style={{ background: targetPlanet.accentColor }}
-                    />
-                    {planetName(targetPlanet.id)}
-                  </>
-                ) : (
-                  t('hud.none')
-                )}
-              </span>
+            <div className="target-inline-readout">
+              {targetPlanet ? (
+                <>
+                  <span
+                    className="planet-swatch-dot"
+                    style={{ background: targetPlanet.accentColor }}
+                  />
+                  <span className="target-selector-name">{planetName(targetPlanet.id)}</span>
+                  <span className="env-divider">·</span>
+                  <span className="mono target-inline-dist">{formatDist(radar.surfaceDistance)}</span>
+                </>
+              ) : (
+                <span className="target-selector-name">{t('hud.none')}</span>
+              )}
             </div>
             <button
               type="button"
@@ -516,22 +510,20 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
               title={t('tip.nextTarget')}
               aria-label={t('tip.nextTarget')}
             >
-              <ChevronRight size={15} />
+              <ChevronRight size={14} />
             </button>
           </div>
 
-          <div className="planet-env-badge">
+          <div
+            className="planet-env-badge is-compact-env"
+            title={currentPlanet ? planetWeather(currentPlanet.id) : t('hud.vacuumSpace')}
+          >
             <span className="env-planet-name">
               {currentPlanet ? planetName(currentPlanet.id).toUpperCase() : t('hud.deepSpace')}
             </span>
             <span className="env-divider">·</span>
             <span className="env-grav mono">
-              {currentPlanet ? `${currentPlanet.gravityG.toFixed(2)}g` : '0.00g'}
-            </span>
-            <span className="env-divider">·</span>
-            <span className="env-weather">
-              {currentPlanet ? renderWeatherIcon(currentPlanet.weatherType) : <Sparkles size={13} />}
-              <span>{currentPlanet ? planetWeather(currentPlanet.id) : t('hud.vacuumSpace')}</span>
+              {currentPlanet ? `${currentPlanet.gravityG.toFixed(1)}g` : '0g'}
             </span>
           </div>
         </div>
@@ -543,51 +535,148 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
               {t('hud.paused')}
             </span>
           )}
-          {onOpenWalkthrough && (
+
+          {pilot && onOpenPilotModal && (
             <button
               type="button"
-              className="hud-bar-btn btn-flight-school"
-              onClick={onOpenWalkthrough}
-              title={t('tip.flightSchool')}
+              className="hud-bar-btn pilot-chip-btn"
+              onClick={onOpenPilotModal}
+              title={t('hud.pilotLockerTip')}
             >
-              <GraduationCap size={15} />
-              <span>{t('hud.flightSchool')}</span>
+              <span
+                className="pilot-chip-dot"
+                style={{
+                  background: activeOutfit
+                    ? `linear-gradient(135deg, ${activeOutfit.suitColor} 50%, ${activeOutfit.accentColor} 50%)`
+                    : '#2CE6FF',
+                }}
+              />
+              <span className="pilot-chip-name">{pilot.nickname.trim() || 'Pilot'}</span>
             </button>
           )}
+
           {canOpenHangar && (
             <button
               type="button"
-              className={`hud-bar-btn btn-hangar-highlight ${
+              className={`hud-bar-btn icon-only btn-hangar-highlight ${
                 spotlightTarget === 'eva' ? 'is-spotlight' : ''
               }`}
               onClick={onOpenHangar}
               title={t('tip.hangar')}
+              aria-label={t('hud.hangar')}
             >
               <Wrench size={14} />
-              <span>{t('hud.hangar')}</span>
             </button>
           )}
+
           <button
             type="button"
-            className="hud-bar-btn"
+            className="hud-bar-btn icon-only"
             onClick={onToggleCamera}
-            title={t('tip.camera')}
+            title={`${cameraMode === 'COCKPIT' ? t('hud.cockpit') : t('hud.chase')} — ${t('tip.camera')}`}
+            aria-label={t('tip.camera')}
           >
             <Camera size={14} />
-            <span>{cameraMode === 'COCKPIT' ? t('hud.cockpit') : t('hud.chase')} [C]</span>
           </button>
+
           {onToggleMouseSteer && (
             <button
               type="button"
-              className={`hud-bar-btn ${mouseSteerEnabled ? 'btn-mouse-active' : ''}`}
+              className={`hud-bar-btn icon-only ${mouseSteerEnabled ? 'btn-mouse-active' : ''}`}
               onClick={onToggleMouseSteer}
               title={t('tip.mouseSteer')}
+              aria-label={t('hud.mouseSteer')}
               aria-pressed={mouseSteerEnabled}
             >
               <Mouse size={14} />
-              <span>{t('hud.mouseSteer')}</span>
             </button>
           )}
+
+          {/* HUD Panels Hide/Show Dropdown */}
+          {onUpdateHudPreferences && (
+            <div className="hud-panels-menu-wrap" ref={panelsWrapRef}>
+              <button
+                type="button"
+                className={`hud-bar-btn ${panelsMenuOpen || prefs.minimalHud ? 'is-active' : ''}`}
+                onClick={() => setPanelsMenuOpen((v) => !v)}
+                title={t('hud.panelsTitle')}
+                aria-expanded={panelsMenuOpen}
+              >
+                <SlidersHorizontal size={13} />
+                <span>{t('hud.panelsBtn')}</span>
+              </button>
+
+              {panelsMenuOpen && (
+                <div className="hud-panels-popover" role="menu">
+                  <span className="hud-popover-title mono">{t('hud.panelsTitle')}</span>
+
+                  <label className="hud-popover-toggle">
+                    <input
+                      type="checkbox"
+                      checked={prefs.showChecklist}
+                      onChange={(e) => onUpdateHudPreferences({ showChecklist: e.target.checked })}
+                    />
+                    <span>{t('hud.optChecklist')}</span>
+                  </label>
+
+                  <label className="hud-popover-toggle">
+                    <input
+                      type="checkbox"
+                      checked={prefs.showControls}
+                      onChange={(e) => onUpdateHudPreferences({ showControls: e.target.checked })}
+                    />
+                    <span className="hud-toggle-stack">
+                      <span>{t('hud.optControls')}</span>
+                      <small>{t('hud.optControlsHint')}</small>
+                    </span>
+                  </label>
+
+                  <label className="hud-popover-toggle">
+                    <input
+                      type="checkbox"
+                      checked={prefs.showPlanetLabels}
+                      onChange={(e) =>
+                        onUpdateHudPreferences({ showPlanetLabels: e.target.checked })
+                      }
+                    />
+                    <span>{t('hud.optPlanetLabels')}</span>
+                  </label>
+
+                  <label className="hud-popover-toggle">
+                    <input
+                      type="checkbox"
+                      checked={prefs.minimalHud}
+                      onChange={(e) => onUpdateHudPreferences({ minimalHud: e.target.checked })}
+                    />
+                    <span>{t('hud.optMinimalHud')}</span>
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
+
+          {onOpenWalkthrough && (
+            <button
+              type="button"
+              className="hud-bar-btn icon-only btn-flight-school"
+              onClick={onOpenWalkthrough}
+              title={t('tip.flightSchool')}
+              aria-label={t('hud.flightSchool')}
+            >
+              <GraduationCap size={15} />
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="hud-bar-btn icon-only btn-guide-cyan"
+            onClick={onOpenGuide}
+            title={t('tip.radarGuide')}
+            aria-label={t('hud.radarGuide')}
+          >
+            <HelpCircle size={14} />
+          </button>
+
           <button
             type="button"
             className={`hud-bar-btn icon-only ${showTouchControls ? 'is-active' : ''}`}
@@ -595,8 +684,9 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
             title={t('tip.touch')}
             aria-label={t('tip.touch')}
           >
-            <Gamepad2 size={15} />
+            <Gamepad2 size={14} />
           </button>
+
           <button
             type="button"
             className={`hud-bar-btn icon-only ${muted ? 'is-muted' : ''}`}
@@ -604,18 +694,11 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
             title={muted ? t('tip.unmute') : t('tip.mute')}
             aria-label={muted ? t('tip.unmute') : t('tip.mute')}
           >
-            {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
           </button>
-          <button
-            type="button"
-            className="hud-bar-btn btn-guide-cyan"
-            onClick={onOpenGuide}
-            title={t('tip.radarGuide')}
-          >
-            <HelpCircle size={14} />
-            <span>{t('hud.radarGuide')}</span>
-          </button>
+
           <LanguageSwitcher compact />
+
           <button
             type="button"
             className="hud-bar-btn icon-only"
@@ -623,19 +706,19 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
             title={t('tip.menu')}
             aria-label={t('tip.menu')}
           >
-            <Home size={15} />
+            <Home size={14} />
           </button>
         </div>
       </header>
 
-      {/* TOP-CENTER CORNER-CASE ALERT STACK */}
+      {/* TOP-CENTER ALERT STACK (MAX 2 CLEAN TOASTS) */}
       {alerts.length > 0 && (
         <div className="hud-alert-stack" role="status" aria-live="polite">
-          {alerts.slice(0, 4).map((rawAlert) => {
+          {alerts.slice(-2).map((rawAlert) => {
             const alert = translateAlert(rawAlert);
             return (
               <div key={alert.id} className={`hud-alert-pill sev-${alert.severity}`}>
-                <AlertTriangle size={14} className="alert-icon" />
+                <AlertTriangle size={13} className="alert-icon" />
                 <div className="alert-text">
                   <strong>{alert.title}</strong>
                   {alert.detail && <span>{alert.detail}</span>}
@@ -646,230 +729,233 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
         </div>
       )}
 
-      {/* LEFT COLLAPSIBLE 8-STEP FLIGHT CHECKLIST */}
-      <aside className={`flight-checklist-panel ${checklistCollapsed ? 'is-collapsed' : ''}`}>
-        <button
-          type="button"
-          className="checklist-header-btn"
-          onClick={() => setChecklistCollapsed((v) => !v)}
-          aria-expanded={!checklistCollapsed}
+      {/* OPTIONAL 8-STEP FLIGHT CHECKLIST (HIDDEN BY DEFAULT — TOGGLE VIA HUD MENU OR [L]) */}
+      {prefs.showChecklist && (
+        <aside className="flight-checklist-panel">
+          <div className="checklist-header-bar">
+            <span className="checklist-title">{t('hud.flightSequence')}</span>
+            <span className="checklist-step-badge mono">
+              {Math.min(8, activeStepIdx + 1)}/8
+            </span>
+          </div>
+
+          <ol className="checklist-list">
+            {CHECKLIST_STEPS.map((step, idx) => {
+              const isDone =
+                idx < activeStepIdx ||
+                (step.id === 'boosters' && !ship.boostersAttached) ||
+                (step.id === 'fairing' && !ship.fairingAttached) ||
+                (step.id === 'touchdown' && ship.landedPlanet !== null && ship.phase !== 'PRELAUNCH');
+              const isActive = idx === activeStepIdx && !isDone;
+              const isSkipped =
+                step.id === 'chute' && targetPlanet !== null && targetPlanet.atmoHeight <= 0;
+
+              return (
+                <li
+                  key={step.id}
+                  className={`checklist-item ${isActive ? 'is-active' : ''} ${
+                    isDone ? 'is-done' : ''
+                  } ${isSkipped ? 'is-skipped' : ''}`}
+                >
+                  <span className="checklist-marker">
+                    {isDone ? <Check size={11} /> : <span className="mono">{idx + 1}</span>}
+                  </span>
+                  <span className="checklist-label">
+                    {t(step.labelKey)}
+                    {isSkipped ? ` ${t('hud.na')}` : ''}
+                  </span>
+                  <kbd className="checklist-kbd">{step.keyHint}</kbd>
+                </li>
+              );
+            })}
+          </ol>
+
+          <div className="checklist-live-cue">
+            <span className="cue-pulse-dot" />
+            <p>{getActiveStepCue()}</p>
+          </div>
+        </aside>
+      )}
+
+      {/* WHISPER-CLEAN SINGLE-KEY PROMPT (Only during onboarding / showControls, ZERO giant banners) */}
+      {showWhisperPrompt && (
+        <div
+          className={`minimal-key-prompt ${
+            spotlightTarget === 'launch' || spotlightTarget === 'eva' ? 'is-spotlight' : ''
+          }`}
+          role="status"
         >
-          <span className="checklist-title">{t('hud.flightSequence')}</span>
-          <span className="checklist-step-badge mono">
-            {Math.min(8, activeStepIdx + 1)}/8
-          </span>
-          {checklistCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-        </button>
+          {ship.phase === 'PRELAUNCH' ? (
+            <>
+              <kbd>SPACE</kbd>
+              <span>{t('hud.whisperLaunch')}</span>
+            </>
+          ) : (
+            <>
+              <kbd>E</kbd>
+              <span>{t('hud.whisperExitEva')}</span>
+            </>
+          )}
+        </div>
+      )}
 
-        {!checklistCollapsed && (
-          <>
-            <ol className="checklist-list">
-              {CHECKLIST_STEPS.map((step, idx) => {
-                const isDone =
-                  idx < activeStepIdx ||
-                  (step.id === 'boosters' && !ship.boostersAttached) ||
-                  (step.id === 'fairing' && !ship.fairingAttached) ||
-                  (step.id === 'touchdown' && ship.landedPlanet !== null && ship.phase !== 'PRELAUNCH');
-                const isActive = idx === activeStepIdx && !isDone;
-                const isSkipped =
-                  step.id === 'chute' && targetPlanet !== null && targetPlanet.atmoHeight <= 0;
-
-                return (
-                  <li
-                    key={step.id}
-                    className={`checklist-item ${isActive ? 'is-active' : ''} ${
-                      isDone ? 'is-done' : ''
-                    } ${isSkipped ? 'is-skipped' : ''}`}
-                  >
-                    <span className="checklist-marker">
-                      {isDone ? <Check size={11} /> : <span className="mono">{idx + 1}</span>}
-                    </span>
-                    <span className="checklist-label">
-                      {t(step.labelKey)}
-                      {isSkipped ? ` ${t('hud.na')}` : ''}
-                    </span>
-                    <kbd className="checklist-kbd">{step.keyHint}</kbd>
-                  </li>
-                );
-              })}
-            </ol>
-
-            <div className="checklist-live-cue">
-              <span className="cue-pulse-dot" />
-              <p>{activeCue}</p>
-            </div>
-          </>
-        )}
-      </aside>
-
-      {/* ALWAYS-VISIBLE QUICK CONTROLS STRIP */}
-      {(!showTouchControls || spotlightTarget === 'steering') && (
+      {/* AUTO-HIDING QUICK CONTROLS STRIP */}
+      {((prefs.showControls && !prefs.minimalHud && !showTouchControls) ||
+        spotlightTarget === 'steering') && (
         <div
           className={`controls-hint-bar ${
             spotlightTarget === 'steering' ? 'is-spotlight' : ''
           }`}
           aria-label="Flight Controls Quick Reference"
         >
-          <span><kbd>W</kbd><kbd>S</kbd> {t('ctrl.noseUpDown')}</span>
-          <span><kbd>A</kbd><kbd>D</kbd> {t('ctrl.turnLR')}</span>
-          <span><kbd>Shift</kbd>/<kbd>Ctrl</kbd> {t('ctrl.power')}</span>
-          <span><kbd>Z</kbd> {t('ctrl.cut0')}</span>
-          <span><kbd>B</kbd> {t('ctrl.hitBrakes')}</span>
+          <span><kbd>WASD</kbd> {t('ctrl.noseUpDown')}</span>
+          <span><kbd>Shift</kbd>/<kbd>Ctrl</kbd> {t('inst.pwrShort')}</span>
+          <span><kbd>Z</kbd> 0%</span>
+          <span><kbd>B</kbd> {t('sw.brakeShort')}</span>
           <span><kbd>C</kbd> {t('ctrl.cockpit')}</span>
           {mouseSteerEnabled && !pointerLocked && (
             <span className="ctrl-mouse-hint">
-              {t('ctrl.clickSkyMouse')} · <kbd>M</kbd> {t('ctrl.mouseToggle')}
+              {t('ctrl.clickSkyMouse')} · <kbd>M</kbd>
             </span>
           )}
         </div>
       )}
 
       {/* BOTTOM AVIONICS CONSOLE */}
-      <div className="hud-bottom-dock">
-        {/* BOTTOM-LEFT INSTRUMENT CLUSTER */}
-        <section className="instrument-cluster" aria-label="Flight Telemetry Instruments">
-          {/* Vertical Engine Power Column */}
-          <div
-            className={`throttle-column ${
-              spotlightTarget === 'throttle' || spotlightTarget === 'launch' ? 'is-spotlight' : ''
-            }`}
-            title={t('tip.power')}
-          >
-            <span className="inst-micro">{t('inst.power')}</span>
+      <div className={`hud-bottom-dock ${!showSideDecks ? 'is-minimal-dock' : ''}`}>
+        {/* BOTTOM-LEFT COMPACT TELEMETRY CLUSTER */}
+        {showSideDecks && (
+          <section className="instrument-cluster is-compact-cluster" aria-label="Flight Telemetry">
             <div
-              className="throttle-track is-clickable"
-              role="slider"
-              aria-label={t('inst.power')}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={throttlePct}
-              title={t('tip.power')}
-              onClick={(e) => {
-                if (!onSetThrottle) return;
-                const rect = e.currentTarget.getBoundingClientRect();
-                const ratio = 1 - (e.clientY - rect.top) / Math.max(1, rect.height);
-                onSetThrottle(Math.max(0, Math.min(1, ratio)));
-              }}
-            >
-              <div
-                className="throttle-fill"
-                style={{ height: `${throttlePct}%` }}
-              />
-              <div className="throttle-ticks" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </div>
-            </div>
-            <span className="throttle-val mono">{throttlePct}%</span>
-            {onCutThrottle && (
-              <button
-                type="button"
-                className="throttle-cut-btn mono"
-                onClick={onCutThrottle}
-                title={t('tip.cutZ')}
-              >
-                {t('inst.cutZ')}
-              </button>
-            )}
-          </div>
-
-          {/* Fuel, Heat & Flight Numbers */}
-          <div className="telemetry-bars-col">
-            <div className="gauge-row">
-              <div className="gauge-label-row">
-                <span className="inst-micro">{t('inst.coreFuel')}</span>
-                <span className="mono gauge-num">{coreFuelPct}%</span>
-              </div>
-              <div className="gauge-track">
-                <div
-                  className={`gauge-fill fill-cyan ${coreFuelPct < 20 ? 'is-low' : ''}`}
-                  style={{ width: `${coreFuelPct}%` }}
-                />
-              </div>
-            </div>
-
-            <div
-              className={`gauge-row ${spotlightTarget === 'boosters' ? 'is-spotlight' : ''}`}
-              title={t('tip.sideBoosters')}
-            >
-              <div className="gauge-label-row">
-                <span className="inst-micro">{t('inst.sideBoosters')}</span>
-                <span className="mono gauge-num">
-                  {ship.boostersAttached ? `${boosterFuelPct}%` : t('inst.dropped')}
-                </span>
-              </div>
-              <div className="gauge-track">
-                <div
-                  className="gauge-fill fill-gold"
-                  style={{ width: ship.boostersAttached ? `${boosterFuelPct}%` : '0%' }}
-                />
-              </div>
-            </div>
-
-            <div
-              className={`gauge-row ${heatDanger ? 'heat-critical-pulse' : ''} ${
-                spotlightTarget === 'heat' ? 'is-spotlight' : ''
+              className={`throttle-column ${
+                spotlightTarget === 'throttle' || spotlightTarget === 'launch' ? 'is-spotlight' : ''
               }`}
-              title={t('tip.shipHeat')}
+              title={t('tip.power')}
             >
-              <div className="gauge-label-row">
-                <span className="inst-micro">
-                  <Flame size={11} className="inline-icon" /> {t('inst.shipHeat')}
-                </span>
-                <span className="mono gauge-num">
-                  {Math.round(ship.temperature)}K
-                </span>
+              <span className="inst-micro">{t('inst.pwrShort')}</span>
+              <div
+                className="throttle-track is-clickable"
+                role="slider"
+                aria-label={t('inst.power')}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={throttlePct}
+                title={t('tip.power')}
+                onClick={(e) => {
+                  if (!onSetThrottle) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const ratio = 1 - (e.clientY - rect.top) / Math.max(1, rect.height);
+                  onSetThrottle(Math.max(0, Math.min(1, ratio)));
+                }}
+              >
+                <div className="throttle-fill" style={{ height: `${throttlePct}%` }} />
+                <div className="throttle-ticks" aria-hidden="true">
+                  <span />
+                  <span />
+                </div>
               </div>
-              <div className="gauge-track">
-                <div
-                  className={`gauge-fill ${
-                    heatDanger ? 'fill-red' : heatRatio > 0.55 ? 'fill-orange' : 'fill-mint'
-                  }`}
-                  style={{ width: `${heatPct}%` }}
-                />
-              </div>
+              <span className="throttle-val mono">{throttlePct}%</span>
+              {onCutThrottle && (
+                <button
+                  type="button"
+                  className="throttle-cut-btn mono"
+                  onClick={onCutThrottle}
+                  title={t('tip.cutZ')}
+                >
+                  Z
+                </button>
+              )}
             </div>
 
-            <div className="flight-numbers-grid">
-              <div className="num-cell" title={t('tip.alt')}>
-                <span className="inst-micro">{t('inst.alt')}</span>
-                <span className="num-val mono">{formatDist(ship.altitude)}</span>
+            <div className="telemetry-bars-col">
+              <div className="gauge-row" title={t('inst.coreFuel')}>
+                <div className="gauge-label-row">
+                  <span className="inst-micro">{t('inst.fuelShort')}</span>
+                  <span className="mono gauge-num">{coreFuelPct}%</span>
+                </div>
+                <div className="gauge-track">
+                  <div
+                    className={`gauge-fill fill-cyan ${coreFuelPct < 20 ? 'is-low' : ''}`}
+                    style={{ width: `${coreFuelPct}%` }}
+                  />
+                </div>
               </div>
-              <div className="num-cell" title={t('tip.climb')}>
-                <span className="inst-micro">{t('inst.climb')}</span>
-                <span
-                  className={`num-val mono ${
-                    ship.verticalSpeed < -15 ? 'text-warn' : ''
-                  }`}
-                >
-                  {ship.verticalSpeed >= 0 ? '+' : ''}
-                  {ship.verticalSpeed.toFixed(1)}
-                </span>
+
+              <div
+                className={`gauge-row ${spotlightTarget === 'boosters' ? 'is-spotlight' : ''}`}
+                title={t('tip.sideBoosters')}
+              >
+                <div className="gauge-label-row">
+                  <span className="inst-micro">{t('inst.srbShort')}</span>
+                  <span className="mono gauge-num">
+                    {ship.boostersAttached ? `${boosterFuelPct}%` : '---'}
+                  </span>
+                </div>
+                <div className="gauge-track">
+                  <div
+                    className="gauge-fill fill-gold"
+                    style={{ width: ship.boostersAttached ? `${boosterFuelPct}%` : '0%' }}
+                  />
+                </div>
               </div>
-              <div className="num-cell" title={t('tip.drift')}>
-                <span className="inst-micro">{t('inst.drift')}</span>
-                <span className="num-val mono">{ship.horizontalSpeed.toFixed(1)}</span>
+
+              <div
+                className={`gauge-row ${heatDanger ? 'heat-critical-pulse' : ''} ${
+                  spotlightTarget === 'heat' ? 'is-spotlight' : ''
+                }`}
+                title={t('tip.shipHeat')}
+              >
+                <div className="gauge-label-row">
+                  <span className="inst-micro">
+                    <Flame size={10} className="inline-icon" />
+                    {t('inst.heatShort')}
+                  </span>
+                  <span className="mono gauge-num">{Math.round(ship.temperature)}K</span>
+                </div>
+                <div className="gauge-track">
+                  <div
+                    className={`gauge-fill ${
+                      heatDanger ? 'fill-red' : heatRatio > 0.55 ? 'fill-orange' : 'fill-mint'
+                    }`}
+                    style={{ width: `${heatPct}%` }}
+                  />
+                </div>
               </div>
-              <div className="num-cell" title={t('tip.tilt')}>
-                <span className="inst-micro">{t('inst.tilt')}</span>
-                <span
-                  className={`num-val mono ${
-                    ship.tiltDeg > 22 && ship.altitude < 120 ? 'text-warn' : ''
-                  }`}
-                >
-                  {Math.round(ship.tiltDeg)}°
-                </span>
+
+              <div className="flight-numbers-grid is-compact-nums">
+                <div className="num-cell" title={t('tip.alt')}>
+                  <span className="inst-micro">{t('inst.alt')}</span>
+                  <span className="num-val mono">{formatDist(ship.altitude)}</span>
+                </div>
+                <div className="num-cell" title={t('tip.climb')}>
+                  <span className="inst-micro">{t('inst.spdShort')}</span>
+                  <span
+                    className={`num-val mono ${ship.verticalSpeed < -15 ? 'text-warn' : ''}`}
+                  >
+                    {ship.verticalSpeed >= 0 ? '+' : ''}
+                    {ship.verticalSpeed.toFixed(0)}
+                  </span>
+                </div>
+                <div className="num-cell" title={t('tip.tilt')}>
+                  <span className="inst-micro">{t('inst.tilt')}</span>
+                  <span
+                    className={`num-val mono ${
+                      ship.tiltDeg > 22 && ship.altitude < 120 ? 'text-warn' : ''
+                    }`}
+                  >
+                    {Math.round(ship.tiltDeg)}°
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
-        {/* BOTTOM-CENTER: BRAKING BANNER + 3D GLASS-GLOBE RADAR */}
+        {/* BOTTOM-CENTER: URGENT BRAKING BANNER + 3D GLASS-GLOBE RADAR */}
         <section className="hud-center-console">
           {showBrakingBanner && (
             <div className={`braking-banner ${brakingBannerClass}`} role="alert">
-              <AlertTriangle size={15} />
+              <AlertTriangle size={14} />
               <span>{brakingBannerText}</span>
             </div>
           )}
@@ -886,149 +972,123 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
           </div>
         </section>
 
-        {/* BOTTOM-RIGHT: PRIMARY ACTION + 5 ILLUMINATED TACTILE STAGE SWITCHES */}
-        <section
-          className={`stage-switch-bank ${
-            spotlightTarget === 'eva' && !canExitForEva ? 'is-spotlight' : ''
-          }`}
-          aria-label="Rocket Stage Controls"
-        >
-          {ship.phase === 'PRELAUNCH' && (
-            <button
-              type="button"
-              className={`primary-stage-cta cta-launch ${
-                spotlightTarget === 'launch' ? 'is-spotlight' : ''
-              }`}
-              onClick={onLaunch}
-              title={t('tip.launchCta')}
-            >
-              <Rocket size={18} />
-              <span>{t('sw.igniteLaunch')}</span>
-            </button>
-          )}
+        {/* BOTTOM-RIGHT: COMPACT 5 STAGE SWITCHES (NO BULKY LAUNCH/EVA BUTTONS) */}
+        {showSideDecks && (
+          <section
+            className={`stage-switch-bank is-compact-bank ${
+              spotlightTarget === 'eva' ? 'is-spotlight' : ''
+            }`}
+            aria-label="Rocket Stage Controls"
+          >
+            <div className="tactile-switch-grid is-compact-switches">
+              <button
+                type="button"
+                className={`tactile-switch ${
+                  !ship.boostersAttached
+                    ? 'sw-done'
+                    : boostersEmpty
+                    ? 'sw-pulse-amber'
+                    : 'sw-ready'
+                } ${spotlightTarget === 'boosters' ? 'is-spotlight' : ''}`}
+                onClick={onDropBoosters}
+                disabled={!ship.boostersAttached || ship.phase === 'PRELAUNCH'}
+                title={t('tip.dropBoosters')}
+              >
+                <div className="sw-top-row">
+                  <span className="sw-led" />
+                  <kbd className="sw-kbd">X</kbd>
+                </div>
+                <span className="sw-title">{t('sw.boostersShort')}</span>
+                <span className="sw-sub mono">{boostersSubLabel}</span>
+              </button>
 
-          {canExitForEva && (
-            <button
-              type="button"
-              className={`primary-stage-cta cta-eva ${
-                spotlightTarget === 'eva' ? 'is-spotlight' : ''
-              }`}
-              onClick={onEnterEva}
-              title={t('tip.evaCta')}
-            >
-              <UserCheck size={18} />
-              <span>{t('sw.spacewalkEva')}</span>
-            </button>
-          )}
+              <button
+                type="button"
+                className={`tactile-switch ${
+                  !ship.fairingAttached
+                    ? 'sw-done'
+                    : fairingSuggested
+                    ? 'sw-pulse-cyan'
+                    : 'sw-ready'
+                } ${spotlightTarget === 'fairing' ? 'is-spotlight' : ''}`}
+                onClick={onShedFairing}
+                disabled={!ship.fairingAttached || ship.phase === 'PRELAUNCH'}
+                title={t('tip.dropFairing')}
+              >
+                <div className="sw-top-row">
+                  <span className="sw-led" />
+                  <kbd className="sw-kbd">F</kbd>
+                </div>
+                <span className="sw-title">{t('sw.coneShort')}</span>
+                <span className="sw-sub mono">{fairingSubLabel}</span>
+              </button>
 
-          <div className="tactile-switch-grid">
-            <button
-              type="button"
-              className={`tactile-switch ${
-                !ship.boostersAttached
-                  ? 'sw-done'
-                  : boostersEmpty
-                  ? 'sw-pulse-amber'
-                  : 'sw-ready'
-              } ${spotlightTarget === 'boosters' ? 'is-spotlight' : ''}`}
-              onClick={onDropBoosters}
-              disabled={!ship.boostersAttached || ship.phase === 'PRELAUNCH'}
-              title={t('tip.dropBoosters')}
-            >
-              <div className="sw-top-row">
-                <span className="sw-led" />
-                <kbd className="sw-kbd">X</kbd>
-              </div>
-              <span className="sw-title">{t('sw.dropBoosters')}</span>
-              <span className="sw-sub mono">{boostersSubLabel}</span>
-            </button>
+              <button
+                type="button"
+                className={`tactile-switch ${
+                  ship.brakingActive
+                    ? 'sw-active-orange'
+                    : radar.zone === 'BRAKE_NOW' || radar.zone === 'OVERSHOOT'
+                    ? 'sw-pulse-amber'
+                    : 'sw-ready'
+                } ${spotlightTarget === 'brake' ? 'is-spotlight' : ''}`}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  onToggleBrake(true);
+                }}
+                onPointerUp={() => onToggleBrake(false)}
+                onPointerCancel={() => onToggleBrake(false)}
+                onLostPointerCapture={() => onToggleBrake(false)}
+                disabled={ship.phase === 'PRELAUNCH'}
+                title={t('tip.brake')}
+              >
+                <div className="sw-top-row">
+                  <span className="sw-led" />
+                  <kbd className="sw-kbd">B</kbd>
+                </div>
+                <span className="sw-title">{t('sw.brakeShort')}</span>
+                <span className="sw-sub mono">
+                  {ship.brakingActive ? t('sw.braking') : 'RETRO'}
+                </span>
+              </button>
 
-            <button
-              type="button"
-              className={`tactile-switch ${
-                !ship.fairingAttached
-                  ? 'sw-done'
-                  : fairingSuggested
-                  ? 'sw-pulse-cyan'
-                  : 'sw-ready'
-              } ${spotlightTarget === 'fairing' ? 'is-spotlight' : ''}`}
-              onClick={onShedFairing}
-              disabled={!ship.fairingAttached || ship.phase === 'PRELAUNCH'}
-              title={t('tip.dropFairing')}
-            >
-              <div className="sw-top-row">
-                <span className="sw-led" />
-                <kbd className="sw-kbd">F</kbd>
-              </div>
-              <span className="sw-title">{t('sw.dropFairing')}</span>
-              <span className="sw-sub mono">{fairingSubLabel}</span>
-            </button>
+              <button
+                type="button"
+                className={`tactile-switch ${chuteStatusClass} ${
+                  spotlightTarget === 'chute' ? 'is-spotlight' : ''
+                }`}
+                onClick={onDeployParachute}
+                disabled={chuteDisabled || ship.phase === 'PRELAUNCH'}
+                title={t('tip.chute')}
+              >
+                <div className="sw-top-row">
+                  <span className="sw-led" />
+                  <kbd className="sw-kbd">P</kbd>
+                </div>
+                <span className="sw-title">{t('sw.chuteShort')}</span>
+                <span className="sw-sub mono">{chuteSubLabel}</span>
+              </button>
 
-            <button
-              type="button"
-              className={`tactile-switch ${
-                ship.brakingActive
-                  ? 'sw-active-orange'
-                  : radar.zone === 'BRAKE_NOW' || radar.zone === 'OVERSHOOT'
-                  ? 'sw-pulse-amber'
-                  : 'sw-ready'
-              } ${spotlightTarget === 'brake' ? 'is-spotlight' : ''}`}
-              onPointerDown={(e) => {
-                e.currentTarget.setPointerCapture(e.pointerId);
-                onToggleBrake(true);
-              }}
-              onPointerUp={() => onToggleBrake(false)}
-              onPointerCancel={() => onToggleBrake(false)}
-              onLostPointerCapture={() => onToggleBrake(false)}
-              disabled={ship.phase === 'PRELAUNCH'}
-              title={t('tip.brake')}
-            >
-              <div className="sw-top-row">
-                <span className="sw-led" />
-                <kbd className="sw-kbd">B</kbd>
-              </div>
-              <span className="sw-title">{t('sw.hitBrakes')}</span>
-              <span className="sw-sub mono">
-                {ship.brakingActive ? t('sw.braking') : t('sw.holdToSlow')}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className={`tactile-switch ${chuteStatusClass} ${
-                spotlightTarget === 'chute' ? 'is-spotlight' : ''
-              }`}
-              onClick={onDeployParachute}
-              disabled={chuteDisabled || ship.phase === 'PRELAUNCH'}
-              title={t('tip.chute')}
-            >
-              <div className="sw-top-row">
-                <span className="sw-led" />
-                <kbd className="sw-kbd">P</kbd>
-              </div>
-              <span className="sw-title">{t('sw.parachute')}</span>
-              <span className="sw-sub mono">{chuteSubLabel}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`tactile-switch sw-span-2 ${
-                ship.legsDeployed ? 'sw-active-mint' : 'sw-ready'
-              } ${spotlightTarget === 'chute' ? 'is-spotlight' : ''}`}
-              onClick={onToggleLegs}
-              title={t('tip.legs')}
-            >
-              <div className="sw-top-row">
-                <span className="sw-led" />
-                <kbd className="sw-kbd">G</kbd>
-              </div>
-              <span className="sw-title">{t('sw.landingLegs')}</span>
-              <span className="sw-sub mono">
-                {ship.legsDeployed ? t('sw.deployedLocked') : t('sw.stowed')}
-              </span>
-            </button>
-          </div>
-        </section>
+              <button
+                type="button"
+                className={`tactile-switch sw-span-2 ${
+                  ship.legsDeployed ? 'sw-active-mint' : 'sw-ready'
+                } ${spotlightTarget === 'chute' ? 'is-spotlight' : ''}`}
+                onClick={onToggleLegs}
+                title={t('tip.legs')}
+              >
+                <div className="sw-top-row">
+                  <span className="sw-led" />
+                  <kbd className="sw-kbd">G</kbd>
+                </div>
+                <span className="sw-title">{t('sw.legsShort')}</span>
+                <span className="sw-sub mono">
+                  {ship.legsDeployed ? t('sw.deployedLocked') : t('sw.stowed')}
+                </span>
+              </button>
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

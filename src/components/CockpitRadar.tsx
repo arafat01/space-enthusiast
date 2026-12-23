@@ -32,7 +32,6 @@ const ZONE_STYLE: Record<BrakingZone, { color: string; className: string }> = {
 
 export const CockpitRadar: React.FC<CockpitRadarProps> = ({
   radar,
-  difficulty,
   onOpenGuide,
   compact = false,
 }) => {
@@ -49,7 +48,6 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
   const hasTarget = radar.targetId !== null;
   const localizedTargetName = radar.targetId ? planetName(radar.targetId) : t('radar.noLock');
 
-  // Compute outer braking ring fill ratio: d_eff / d_target
   const rawRatio =
     hasTarget && radar.surfaceDistance > 1
       ? radar.effectiveStopDistance / radar.surfaceDistance
@@ -63,13 +61,11 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
   const targetPlanarLen = Math.hypot(txDir, tyDir);
   const isLockedOn = hasTarget && radar.isTargetInFront && radar.alignmentAngleDeg < 8;
 
-  // Front hemisphere dot coordinates
   const projRadius = 56;
   const clampedScale = targetPlanarLen > 1 ? 1 / targetPlanarLen : 1;
   const frontX = cx + txDir * clampedScale * projRadius;
   const frontY = cy + tyDir * clampedScale * projRadius;
 
-  // Rear hemisphere rim arrow angle & position
   const rimNx = targetPlanarLen > 0.001 ? txDir / targetPlanarLen : 0;
   const rimNy = targetPlanarLen > 0.001 ? tyDir / targetPlanarLen : -1;
   const rimAngleDeg = (Math.atan2(rimNy, rimNx) * 180) / Math.PI;
@@ -97,7 +93,7 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
     ? cy + rDy * (rPlanar > 1 ? 1 / rPlanar : 1) * 53
     : cy + rNy * 57;
 
-  // Prograde velocity marker projection (optional-safe while types evolve)
+  // Prograde velocity marker projection
   const localVelDir = (radar as RadarTelemetry & { localVelDir?: Vec3Tuple }).localVelDir;
   const velLen3 = localVelDir
     ? Math.hypot(localVelDir.x, localVelDir.y, localVelDir.z)
@@ -116,15 +112,14 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
     ? cy + vDy * (vPlanar > 1 ? 1 / vPlanar : 1) * 53
     : cy + vNy * 57;
 
-  // Moving-away check
   const isMovingAway = hasTarget && radar.closingSpeed < -4;
 
-  // Steering guidance text
-  let cueText = t('radar.selectTarget');
+  // Crisp 1-word status pill
+  let cueText = '---';
   let cueClass = 'cue-idle';
   if (hasTarget) {
     if (!radar.inRadarRange) {
-      cueText = t('radar.outOfRange');
+      cueText = 'RANGE';
       cueClass = 'cue-warn';
     } else if (isMovingAway) {
       cueText = t('radar.movingAway');
@@ -142,15 +137,9 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
   }
 
   const closingSign = radar.closingSpeed >= 0 ? '+' : '';
-  const retroHint =
-    difficulty === 'hard'
-      ? t('radar.hintHard')
-      : difficulty === 'normal'
-      ? t('radar.hintNormal')
-      : t('radar.hintEasy');
 
   return (
-    <div className={`cockpit-radar-panel ${compact ? 'is-compact' : ''} ${zoneStyle.className}`}>
+    <div className={`cockpit-radar-panel is-minimal-card ${compact ? 'is-compact' : ''} ${zoneStyle.className}`}>
       <div className="radar-globe-wrap" aria-label="3D Spatial Navigation Radar">
         <svg
           className="radar-svg"
@@ -185,20 +174,9 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
             </filter>
           </defs>
 
-          {/* Outer Bezel Base */}
           <circle cx={cx} cy={cy} r={86} fill="#0A1020" stroke="#2B3B5E" strokeWidth="1.5" />
+          <circle cx={cx} cy={cy} r={ringRadius} fill="none" stroke="#1C2944" strokeWidth="6.5" />
 
-          {/* Outer Braking Gauge Track */}
-          <circle
-            cx={cx}
-            cy={cy}
-            r={ringRadius}
-            fill="none"
-            stroke="#1C2944"
-            strokeWidth="6.5"
-          />
-
-          {/* Outer Braking Gauge Progress Arc (d_eff / d_target) */}
           <circle
             cx={cx}
             cy={cy}
@@ -213,7 +191,6 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
             className={radar.zone === 'OVERSHOOT' ? 'radar-ring-flash' : 'radar-ring-arc'}
           />
 
-          {/* Cardinal Bezel Ticks */}
           {[0, 90, 180, 270].map((deg) => (
             <line
               key={deg}
@@ -227,7 +204,6 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
             />
           ))}
 
-          {/* Glass Sphere Interior */}
           <circle
             cx={cx}
             cy={cy}
@@ -237,7 +213,6 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
             strokeWidth="1.2"
           />
 
-          {/* 3D Wireframe Globe Latitude & Longitude Lines */}
           <g stroke="rgba(44, 230, 255, 0.16)" fill="none" strokeWidth="0.9">
             <ellipse cx={cx} cy={cy} rx={globeRadius} ry={24} />
             <ellipse cx={cx} cy={cy} rx={24} ry={globeRadius} />
@@ -247,7 +222,6 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
             <line x1={cx} y1={cy - globeRadius} x2={cx} y2={cy + globeRadius} />
           </g>
 
-          {/* Subtle Glass Dome Highlight */}
           <path
             d={`M ${cx - 46} ${cy - 34} A 56 56 0 0 1 ${cx + 38} ${cy - 42} A 64 42 0 0 0 ${cx - 46} ${cy - 34} Z`}
             fill="url(#radarSheen)"
@@ -301,7 +275,7 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
             </g>
           )}
 
-          {/* Target Indicator: IN FRONT (Solid Glowing Cyan Dot + Vector Line) */}
+          {/* Target IN FRONT */}
           {hasTarget && radar.isTargetInFront && (
             <g opacity={radar.inRadarRange ? 1 : 0.45}>
               <line
@@ -345,7 +319,7 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
             </g>
           )}
 
-          {/* Target Indicator: BEHIND (Hollow Pulsing Amber Rim Arrow) */}
+          {/* Target BEHIND */}
           {hasTarget && !radar.isTargetInFront && (
             <g opacity={radar.inRadarRange ? 1 : 0.48}>
               <line
@@ -374,7 +348,7 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
             </g>
           )}
 
-          {/* Center Crosshair (Rocket Nose Reference) */}
+          {/* Center Crosshair */}
           <g
             stroke={isLockedOn ? '#38E59B' : '#F4F1EA'}
             strokeWidth="1.5"
@@ -394,13 +368,10 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
         </span>
       </div>
 
-      {/* Tabular Readout Column */}
+      {/* Ultra-Clean Compact Readout Column */}
       <div className="radar-telemetry-col">
         <div className="radar-header-row">
-          <div className="radar-target-meta">
-            <span className="radar-micro-label">{t('radar.navTarget')}</span>
-            <span className="radar-target-name">{localizedTargetName}</span>
-          </div>
+          <span className="radar-target-name">{localizedTargetName}</span>
           <button
             type="button"
             className="radar-guide-btn"
@@ -408,14 +379,24 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
             title={t('radar.guideTitle')}
             aria-label={t('radar.guideTitle')}
           >
-            <HelpCircle size={14} />
-            <span>?</span>
+            <HelpCircle size={13} />
           </button>
         </div>
 
-        <div className={`radar-cue-strip ${cueClass}`}>
-          <span className="radar-cue-dot" />
-          <span>{cueText}</span>
+        <div className="radar-badge-pair">
+          <span className={`radar-cue-pill ${cueClass}`}>
+            <span className="radar-cue-dot" />
+            {cueText}
+          </span>
+          <span
+            className="radar-zone-badge"
+            style={{
+              borderColor: zoneStyle.color,
+              color: zoneStyle.color,
+            }}
+          >
+            {zoneLabel}
+          </span>
         </div>
 
         <div className="radar-readout-grid">
@@ -437,7 +418,7 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
               }`}
             >
               {hasTarget
-                ? `${closingSign}${Math.round(radar.closingSpeed)} ${t('unit.ms')}`
+                ? `${closingSign}${Math.round(radar.closingSpeed)}`
                 : '---'}
             </span>
           </div>
@@ -450,19 +431,6 @@ export const CockpitRadar: React.FC<CockpitRadarProps> = ({
               {hasTarget ? formatDist(radar.effectiveStopDistance) : '---'}
             </span>
           </div>
-        </div>
-
-        <div className="radar-footer-row">
-          <span
-            className="radar-zone-badge"
-            style={{
-              borderColor: zoneStyle.color,
-              color: zoneStyle.color,
-            }}
-          >
-            {zoneLabel}
-          </span>
-          <span className="radar-retro-hint mono">{retroHint}</span>
         </div>
       </div>
     </div>

@@ -17,6 +17,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { getOutfitById, getSizeById, type PilotProfile } from '../data/outfits';
 import { PLANETS } from '../data/planets';
 import { LanguageSwitcher, useI18n } from '../i18n/i18n';
 import type {
@@ -34,11 +35,13 @@ export interface TitleOverlayProps {
   difficulty: DifficultyId;
   progress: SaveProgress;
   hasSavedExpedition?: boolean;
+  pilot?: PilotProfile;
   onSelectDifficulty: (diff: DifficultyId) => void;
   onStartMission: () => void;
   onStartWalkthrough?: () => void;
   onPracticeLanding?: () => void;
   onOpenGuide: () => void;
+  onOpenPilotModal?: () => void;
   onResetProgress?: () => void;
 }
 
@@ -48,14 +51,19 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   difficulty,
   progress,
   hasSavedExpedition,
+  pilot,
   onSelectDifficulty,
   onStartMission,
   onStartWalkthrough,
   onPracticeLanding,
   onOpenGuide,
+  onOpenPilotModal,
   onResetProgress,
 }) => {
-  const { t, difficultyLabel, difficultySubtitle, planetOutpostName } = useI18n();
+  const { lang, t, difficultyLabel, difficultySubtitle, planetOutpostName } = useI18n();
+  const activePilot = pilot ?? progress.pilot;
+  const activeOutfit = activePilot ? getOutfitById(activePilot.outfitId) : null;
+  const activeSize = activePilot ? getSizeById(activePilot.sizeId) : null;
 
   const isReturning =
     hasSavedExpedition ??
@@ -84,6 +92,37 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
 
         <h1 className="title-main-heading">{t('title.heading')}</h1>
         <p className="title-tagline">{t('title.tagline')}</p>
+
+        {/* Compact Pilot Badge Row (Nickname + Outfit + Size + Customize) */}
+        {activePilot && activeOutfit && activeSize && onOpenPilotModal && (
+          <div className="title-pilot-row">
+            <div className="title-pilot-info">
+              <span
+                className="title-pilot-swatch"
+                style={{
+                  background: `linear-gradient(135deg, ${activeOutfit.suitColor} 50%, ${activeOutfit.accentColor} 50%)`,
+                }}
+              >
+                <span>{activeOutfit.icon}</span>
+              </span>
+              <div className="title-pilot-text">
+                <strong>{activePilot.nickname.trim() || 'Star Hopper'}</strong>
+                <span className="mono">
+                  {lang === 'ru' ? activeOutfit.nameRu : activeOutfit.nameEn} ·{' '}
+                  {lang === 'ru' ? activeSize.nameRu : activeSize.nameEn}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-title-customize"
+              onClick={onOpenPilotModal}
+            >
+              <Sparkles size={13} />
+              <span>{t('title.customizePilot')}</span>
+            </button>
+          </div>
+        )}
 
         {/* Difficulty Selector */}
         <div className="title-diff-section">

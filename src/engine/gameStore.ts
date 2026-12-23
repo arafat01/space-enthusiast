@@ -1,5 +1,10 @@
 import { Vector3 } from 'three';
 import { DIFFICULTIES } from '../data/difficulty';
+import {
+  DEFAULT_PILOT_PROFILE,
+  isValidCharacterSizeId,
+  isValidOutfitId,
+} from '../data/outfits';
 import { PLANET_ORDER, PLANETS, RESOURCE_META } from '../data/planets';
 import { canAfford, deductCost, getShipSpecs, UPGRADE_CATALOG } from '../data/upgrades';
 import type {
@@ -12,6 +17,8 @@ import type {
   EvaState,
   FailureReport,
   HudAlert,
+  HudPreferences,
+  PilotProfile,
   PlanetId,
   RadarTelemetry,
   ResourceId,
@@ -99,7 +106,11 @@ export interface GameSnapshot {
   hangarOpen: boolean;
   radarGuideOpen: boolean;
   walkthroughOpen: boolean;
+  pilotModalOpen: boolean;
   paused: boolean;
+  pilot: PilotProfile;
+  controlsLearned: boolean;
+  hudPreferences: HudPreferences;
   discoveryBanner: DiscoveryBanner | null;
   elapsedTime: number;
   isStrandedInSpace: boolean;
@@ -134,6 +145,15 @@ function emptyEvaState(): EvaState {
   };
 }
 
+function defaultHudPreferences(): HudPreferences {
+  return {
+    showChecklist: false,
+    showControls: true,
+    showPlanetLabels: true,
+    minimalHud: false,
+  };
+}
+
 function createDefaultSave(): SaveProgress {
   return {
     difficulty: 'normal',
@@ -151,6 +171,9 @@ function createDefaultSave(): SaveProgress {
     flagsPlanted: [],
     currentLaunchpad: 'earth',
     totalLandings: 0,
+    pilot: { ...DEFAULT_PILOT_PROFILE },
+    controlsLearned: false,
+    hudPreferences: defaultHudPreferences(),
   };
 }
 
@@ -188,6 +211,33 @@ function sanitizeUpgrades(raw: unknown): UpgradeLevels {
   return base;
 }
 
+function sanitizePilotProfile(raw: unknown): PilotProfile {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_PILOT_PROFILE };
+  }
+  const rec = raw as Record<string, unknown>;
+  const rawNick = typeof rec.nickname === 'string' ? rec.nickname.trim().slice(0, 24) : '';
+  return {
+    nickname: rawNick.length > 0 ? rawNick : DEFAULT_PILOT_PROFILE.nickname,
+    outfitId: isValidOutfitId(rec.outfitId) ? rec.outfitId : DEFAULT_PILOT_PROFILE.outfitId,
+    sizeId: isValidCharacterSizeId(rec.sizeId) ? rec.sizeId : DEFAULT_PILOT_PROFILE.sizeId,
+  };
+}
+
+function sanitizeHudPreferences(raw: unknown, controlsLearned: boolean): HudPreferences {
+  const base = defaultHudPreferences();
+  base.showControls = !controlsLearned;
+  if (!raw || typeof raw !== 'object') return base;
+  const rec = raw as Record<string, unknown>;
+  return {
+    showChecklist: typeof rec.showChecklist === 'boolean' ? rec.showChecklist : base.showChecklist,
+    showControls: typeof rec.showControls === 'boolean' ? rec.showControls : base.showControls,
+    showPlanetLabels:
+      typeof rec.showPlanetLabels === 'boolean' ? rec.showPlanetLabels : base.showPlanetLabels,
+    minimalHud: typeof rec.minimalHud === 'boolean' ? rec.minimalHud : base.minimalHud,
+  };
+}
+
 function loadSaveFromStorage(): SaveProgress {
   const fallback = createDefaultSave();
   if (typeof window === 'undefined' || !window.localStorage) {
@@ -216,6 +266,9 @@ function loadSaveFromStorage(): SaveProgress {
         ? parsed.currentLaunchpad
         : 'earth';
 
+    const controlsLearned =
+      typeof parsed.controlsLearned === 'boolean' ? parsed.controlsLearned : false;
+
     return {
       difficulty: isValidDifficulty(parsed.difficulty) ? parsed.difficulty : 'normal',
       resources: sanitizeInventory(parsed.resources),
@@ -229,6 +282,9 @@ function loadSaveFromStorage(): SaveProgress {
         typeof parsed.totalLandings === 'number' && Number.isFinite(parsed.totalLandings)
           ? Math.max(0, Math.floor(parsed.totalLandings))
           : 0,
+      pilot: sanitizePilotProfile(parsed.pilot),
+      controlsLearned,
+      hudPreferences: sanitizeHudPreferences(parsed.hudPreferences, controlsLearned),
     };
   } catch {
     return fallback;
@@ -339,11 +395,20 @@ export class GameController {
   private hangarOpen = false;
   private radarGuideOpen = false;
   private walkthroughOpen = false;
+  private pilotModalOpen = false;
   private paused = false;
+  private pilot: PilotProfile;
+  private controlsLearned: boolean;
+  private hudPreferences: HudPreferences;
   private discoveryBanner: DiscoveryBanner | null = null;
 
   private elapsedTime = 0;
   private accumulator = 0;
+  private activeFlightTimeS = 0;
+  private hasLaunched = false;
+  private hasSteered = false;
+  private hasThrottled = false;
+  private manualShowControlsOverride = false;
   private strandedTimer = 0;
   private isStrandedInSpace = false;
   private lastBrakingZone: BrakingZone = 'CRUISE';
@@ -360,6 +425,9 @@ export class GameController {
     this.flagsPlanted = saved.flagsPlanted;
     this.currentLaunchpad = saved.currentLaunchpad;
     this.totalLandings = saved.totalLandings;
+    this.pilot = { ...saved.pilot };
+    this.controlsLearned = saved.controlsLearned;
+    this.hudPreferences = { ...saved.hudPreferences };
 
     const initialTarget = pickDefaultTarget(this.currentLaunchpad);
     this.ship = createInitialShipState(this.currentLaunchpad, this.upgrades, initialTarget);
@@ -455,7 +523,11 @@ export class GameController {
       hangarOpen: this.hangarOpen,
       radarGuideOpen: this.radarGuideOpen,
       walkthroughOpen: this.walkthroughOpen,
+      pilotModalOpen: this.pilotModalOpen,
       paused: this.paused,
+      pilot: { ...this.pilot },
+      controlsLearned: this.controlsLearned,
+      hudPreferences: { ...this.hudPreferences },
       discoveryBanner: this.discoveryBanner,
       elapsedTime: this.elapsedTime,
       isStrandedInSpace: this.isStrandedInSpace,
@@ -480,6 +552,9 @@ export class GameController {
       flagsPlanted: [...this.flagsPlanted],
       currentLaunchpad: this.currentLaunchpad,
       totalLandings: this.totalLandings,
+      pilot: { ...this.pilot },
+      controlsLearned: this.controlsLearned,
+      hudPreferences: { ...this.hudPreferences },
     });
   }
 
@@ -613,6 +688,7 @@ export class GameController {
     this.hangarOpen = false;
     this.radarGuideOpen = false;
     this.walkthroughOpen = false;
+    this.pilotModalOpen = false;
     this.paused = false;
     this.discoveryBanner = null;
     this.eva = emptyEvaState();
@@ -652,6 +728,7 @@ export class GameController {
     this.hangarOpen = false;
     this.radarGuideOpen = false;
     this.walkthroughOpen = false;
+    this.pilotModalOpen = false;
     this.paused = false;
     this.discoveryBanner = null;
     this.eva = emptyEvaState();
@@ -722,6 +799,7 @@ export class GameController {
     this.hangarOpen = false;
     this.radarGuideOpen = false;
     this.walkthroughOpen = false;
+    this.pilotModalOpen = false;
     this.paused = false;
     this.failure = null;
     this.accumulator = 0;
@@ -749,14 +827,15 @@ export class GameController {
     const clampedDt = Math.min(0.1, Math.max(0, dt));
     if (clampedDt === 0) return;
 
-    // Pause simulation completely whenever menus, walkthrough, radar guide, or hangar are open
+    // Pause simulation completely whenever menus, walkthrough, radar guide, pilot customizer, or hangar are open
     if (
       this.screen !== 'PLAYING' ||
       this.failure !== null ||
       this.paused ||
       this.walkthroughOpen ||
       this.radarGuideOpen ||
-      this.hangarOpen
+      this.hangarOpen ||
+      this.pilotModalOpen
     ) {
       this.accumulator = 0;
       return;
@@ -818,6 +897,36 @@ export class GameController {
         );
         this.ship = result.ship;
         this.radar = result.radar;
+
+        // Auto-Learn Controls Onboarding: fade out control hints once pilot has flown >= 22 s
+        if (this.ship.landedPlanet === null && !this.controlsLearned) {
+          this.activeFlightTimeS += subDt;
+          if (
+            Math.abs(input.pitch) > 0.05 ||
+            Math.abs(input.yaw) > 0.05 ||
+            Math.abs(input.roll) > 0.05
+          ) {
+            this.hasSteered = true;
+          }
+          if (
+            input.throttleUp ||
+            input.throttleDown ||
+            input.throttleOverride !== null ||
+            this.ship.throttle > 0.05
+          ) {
+            this.hasThrottled = true;
+          }
+          if (
+            this.activeFlightTimeS >= 22 &&
+            (this.hasLaunched || this.hasSteered || this.hasThrottled)
+          ) {
+            this.controlsLearned = true;
+            if (!this.manualShowControlsOverride) {
+              this.hudPreferences = { ...this.hudPreferences, showControls: false };
+            }
+            this.saveProgress();
+          }
+        }
 
         if (result.events.length > 0) {
           this.handlePhysicsEvents(result.events);
@@ -914,6 +1023,14 @@ export class GameController {
     this.checkpoint = null;
     this.currentLandingFlag = null;
 
+    // Auto-Learn Controls: completing a landing also marks controls learned
+    if (!this.controlsLearned) {
+      this.controlsLearned = true;
+      if (!this.manualShowControlsOverride) {
+        this.hudPreferences = { ...this.hudPreferences, showControls: false };
+      }
+    }
+
     // First-Landing Science Bonus (+5 local resource) on non-Earth planets
     if (planetId !== 'earth' && !this.discoveredPlanets.includes(planetId)) {
       this.discoveredPlanets = [...this.discoveredPlanets, planetId];
@@ -992,8 +1109,10 @@ export class GameController {
           : this.ship.chuteState,
       chuteInflate: 0,
     };
+    this.hasLaunched = true;
     this.hangarOpen = false;
     this.walkthroughOpen = false;
+    this.pilotModalOpen = false;
     this.paused = false;
     this.crystals = [];
     this.landedCrystalsPlanet = null;
@@ -1144,6 +1263,7 @@ export class GameController {
     this.hangarOpen = false;
     this.radarGuideOpen = false;
     this.walkthroughOpen = false;
+    this.pilotModalOpen = false;
     this.emitSound('UI_CLICK');
     this.pushAlert('info', `SPACEWALK — ${PLANETS[planetId].name.toUpperCase()}`, 'Mine crystals [Hold E], plant flag, or build Outpost [O].');
     this.notify();
@@ -1349,6 +1469,7 @@ export class GameController {
     this.currentLandingFlag = null;
     this.hangarOpen = false;
     this.walkthroughOpen = false;
+    this.pilotModalOpen = false;
     this.paused = false;
     this.strandedTimer = 0;
     this.isStrandedInSpace = false;
@@ -1385,6 +1506,7 @@ export class GameController {
     this.eva = emptyEvaState();
     this.hangarOpen = false;
     this.walkthroughOpen = false;
+    this.pilotModalOpen = false;
     this.paused = false;
     this.strandedTimer = 0;
     this.isStrandedInSpace = false;
@@ -1411,6 +1533,7 @@ export class GameController {
     if (v) {
       this.radarGuideOpen = false;
       this.walkthroughOpen = false;
+      this.pilotModalOpen = false;
     }
     this.emitSound('UI_CLICK');
     this.notify();
@@ -1421,6 +1544,7 @@ export class GameController {
     if (v) {
       this.hangarOpen = false;
       this.walkthroughOpen = false;
+      this.pilotModalOpen = false;
     }
     this.emitSound('UI_CLICK');
     this.notify();
@@ -1431,8 +1555,49 @@ export class GameController {
     if (v) {
       this.hangarOpen = false;
       this.radarGuideOpen = false;
+      this.pilotModalOpen = false;
     }
     this.emitSound('UI_CLICK');
+    this.notify();
+  }
+
+  setPilotModalOpen(open: boolean): void {
+    this.pilotModalOpen = open;
+    if (open) {
+      this.hangarOpen = false;
+      this.radarGuideOpen = false;
+      this.walkthroughOpen = false;
+    }
+    this.emitSound('UI_CLICK');
+    this.notify();
+  }
+
+  setPilotProfile(patch: Partial<PilotProfile>): void {
+    const next: PilotProfile = { ...this.pilot };
+    if (typeof patch.nickname === 'string') {
+      next.nickname = patch.nickname.slice(0, 24);
+    }
+    if (patch.outfitId !== undefined && isValidOutfitId(patch.outfitId)) {
+      next.outfitId = patch.outfitId;
+    }
+    if (patch.sizeId !== undefined && isValidCharacterSizeId(patch.sizeId)) {
+      next.sizeId = patch.sizeId;
+    }
+    this.pilot = next;
+    this.saveProgress();
+    this.notify();
+  }
+
+  setHudPreferences(patch: Partial<HudPreferences>): void {
+    if (patch.showControls !== undefined) {
+      this.manualShowControlsOverride = true;
+    }
+    this.hudPreferences = {
+      ...this.hudPreferences,
+      ...patch,
+    };
+    this.emitSound('UI_CLICK');
+    this.saveProgress();
     this.notify();
   }
 
@@ -1469,12 +1634,21 @@ export class GameController {
     this.flagsPlanted = fresh.flagsPlanted;
     this.currentLaunchpad = fresh.currentLaunchpad;
     this.totalLandings = fresh.totalLandings;
+    this.pilot = { ...fresh.pilot };
+    this.controlsLearned = fresh.controlsLearned;
+    this.hudPreferences = { ...fresh.hudPreferences };
+    this.activeFlightTimeS = 0;
+    this.hasLaunched = false;
+    this.hasSteered = false;
+    this.hasThrottled = false;
+    this.manualShowControlsOverride = false;
     this.timedAlerts = [];
     this.failure = null;
     this.checkpoint = null;
     this.hangarOpen = false;
     this.radarGuideOpen = false;
     this.walkthroughOpen = false;
+    this.pilotModalOpen = false;
     this.paused = false;
     this.discoveryBanner = null;
     this.eva = emptyEvaState();

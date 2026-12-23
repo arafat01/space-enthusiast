@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Flame, OctagonAlert } from 'lucide-react';
+import { Flame, OctagonAlert, Rocket, UserCheck } from 'lucide-react';
 import { useI18n } from '../i18n/i18n';
 
 export interface MobileControlsProps {
@@ -9,6 +9,10 @@ export interface MobileControlsProps {
   onThrottleChange: (val: number | null) => void;
   onBrakeHold: (active: boolean) => void;
   onJetpackHold: (active: boolean) => void;
+  onLaunch?: () => void;
+  onEnterEva?: () => void;
+  canLaunch?: boolean;
+  canEnterEva?: boolean;
 }
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
@@ -18,6 +22,10 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onThrottleChange,
   onBrakeHold,
   onJetpackHold,
+  onLaunch,
+  onEnterEva,
+  canLaunch = false,
+  canEnterEva = false,
 }) => {
   const { t } = useI18n();
   const stickBaseRef = useRef<HTMLDivElement | null>(null);
@@ -127,10 +135,32 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         </span>
       </div>
 
-      {/* RIGHT THROTTLE + BRAKE (FLIGHT) OR JETPACK (EVA) */}
+      {/* RIGHT THROTTLE + BRAKE / CONTEXT ACTION (FLIGHT) OR JETPACK (EVA) */}
       <div className="mobile-right-dock">
         {mode === 'FLIGHT' ? (
           <>
+            {canLaunch && onLaunch && (
+              <button
+                type="button"
+                className="mobile-hold-btn btn-mobile-launch"
+                onClick={onLaunch}
+              >
+                <Rocket size={18} />
+                <span>{t('mobile.launch')}</span>
+              </button>
+            )}
+
+            {canEnterEva && onEnterEva && (
+              <button
+                type="button"
+                className="mobile-hold-btn btn-mobile-eva"
+                onClick={onEnterEva}
+              >
+                <UserCheck size={18} />
+                <span>{t('mobile.eva')}</span>
+              </button>
+            )}
+
             <div className="mobile-throttle-widget">
               <button
                 type="button"

@@ -1,3 +1,6 @@
+import type { CharacterSizeId, OutfitId, PilotProfile } from '../data/outfits';
+export type { CharacterSizeId, OutfitId, PilotProfile };
+
 export type PlanetId = 'earth' | 'moon' | 'mars' | 'venus' | 'mercury' | 'titan';
 export type ResourceId = 'he3' | 'feIce' | 'sul' | 'ti' | 'ch4';
 export type DifficultyId = 'easy' | 'normal' | 'hard';
@@ -233,6 +236,13 @@ export interface ControlInput {
   evaSprint: boolean;   // Shift key sprint on foot
 }
 
+export interface HudPreferences {
+  showChecklist: boolean;
+  showControls: boolean;
+  showPlanetLabels: boolean;
+  minimalHud: boolean;
+}
+
 export interface SaveProgress {
   difficulty: DifficultyId;
   resources: ResourceInventory;
@@ -243,4 +253,7 @@ export interface SaveProgress {
   flagsPlanted: PlanetId[];
   currentLaunchpad: PlanetId;
   totalLandings: number;
+  pilot: PilotProfile;
+  controlsLearned: boolean;
+  hudPreferences: HudPreferences;
 }

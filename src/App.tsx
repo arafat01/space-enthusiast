@@ -5,6 +5,7 @@ import { FlightHUD } from './components/FlightHUD';
 import { HangarModal } from './components/HangarModal';
 import { DiscoveryBanner, FailureModal, TitleOverlay } from './components/MissionModals';
 import { MobileControls } from './components/MobileControls';
+import { PilotCustomizerModal } from './components/PilotCustomizerModal';
 import { RadarGuideModal } from './components/RadarGuideModal';
 import { WalkthroughModal, type SpotlightTarget } from './components/WalkthroughModal';
 import { PLANETS, RESOURCE_META } from './data/planets';
@@ -197,6 +198,7 @@ export default function App() {
           snapBefore.hangarOpen ||
           snapBefore.radarGuideOpen ||
           snapBefore.walkthroughOpen ||
+          snapBefore.pilotModalOpen ||
           snapBefore.failure !== null)
       ) {
         renderer.exitPointerLock();
@@ -269,6 +271,7 @@ export default function App() {
         cameraMode: snap.cameraMode,
         outposts: snap.outposts,
         crystals: snap.crystals,
+        pilot: snap.pilot,
         dt,
         elapsedTime: snap.screen === 'PLAYING' ? snap.elapsedTime : titleElapsed,
       });
@@ -312,21 +315,32 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       soundRef.current?.unlock();
-      if (e.repeat) {
-        keysRef.current.add(e.code);
-        return;
-      }
-      keysRef.current.add(e.code);
+      const targetEl = e.target as HTMLElement | null;
+      const isTyping =
+        targetEl instanceof HTMLInputElement ||
+        targetEl instanceof HTMLTextAreaElement ||
+        targetEl?.isContentEditable === true;
 
       const controller = controllerRef.current!;
       const snap = controller.getSnapshot();
 
       if (e.code === 'Escape') {
-        if (snap.walkthroughOpen) controller.setWalkthroughOpen(false);
+        if (snap.pilotModalOpen) controller.setPilotModalOpen(false);
+        else if (snap.walkthroughOpen) controller.setWalkthroughOpen(false);
         else if (snap.radarGuideOpen) controller.setRadarGuideOpen(false);
         else if (snap.hangarOpen) controller.setHangarOpen(false);
         return;
       }
+
+      if (isTyping || snap.pilotModalOpen) {
+        return;
+      }
+
+      if (e.repeat) {
+        keysRef.current.add(e.code);
+        return;
+      }
+      keysRef.current.add(e.code);
 
       if (e.code === 'KeyH') {
         controller.setRadarGuideOpen(!snap.radarGuideOpen);
@@ -343,6 +357,20 @@ export default function App() {
       }
 
       if (snap.failure) return;
+
+      // Global HUD visibility shortcuts (work in both Flight & EVA)
+      if (e.code === 'KeyL') {
+        controller.setHudPreferences({
+          showChecklist: !snap.hudPreferences.showChecklist,
+        });
+        return;
+      }
+      if (e.code === 'KeyV') {
+        controller.setHudPreferences({
+          minimalHud: !snap.hudPreferences.minimalHud,
+        });
+        return;
+      }
 
       if (snap.eva.active) {
         if (e.code === 'KeyF') {
@@ -436,6 +464,9 @@ export default function App() {
       flagsPlanted: snapshot.flagsPlanted,
       currentLaunchpad: snapshot.currentLaunchpad,
       totalLandings: snapshot.totalLandings,
+      pilot: snapshot.pilot,
+      controlsLearned: snapshot.controlsLearned,
+      hudPreferences: snapshot.hudPreferences,
     }),
     [snapshot]
   );
@@ -523,6 +554,7 @@ export default function App() {
           difficulty={snapshot.difficulty}
           progress={saveProgress}
           hasSavedExpedition={hasSavedExpedition}
+          pilot={snapshot.pilot}
           onSelectDifficulty={(d) => {
             soundRef.current?.unlock();
             controllerRef.current!.setDifficulty(d);
@@ -539,6 +571,10 @@ export default function App() {
           onOpenGuide={() => {
             soundRef.current?.unlock();
             controllerRef.current!.setRadarGuideOpen(true);
+          }}
+          onOpenPilotModal={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.setPilotModalOpen(true);
           }}
           onResetProgress={() => {
             soundRef.current?.unlock();
@@ -564,6 +600,12 @@ export default function App() {
           mouseSteerEnabled={mouseSteerEnabled}
           pointerLocked={pointerLocked}
           mouseReticle={mouseReticle}
+          pilot={snapshot.pilot}
+          hudPreferences={snapshot.hudPreferences}
+          onUpdateHudPreferences={(patch) =>
+            controllerRef.current!.setHudPreferences(patch)
+          }
+          onOpenPilotModal={() => controllerRef.current!.setPilotModalOpen(true)}
           onToggleMouseSteer={handleToggleMouseSteer}
           onLaunch={handleLaunch}
           onDropBoosters={() => controllerRef.current!.dropBoosters()}
@@ -596,6 +638,13 @@ export default function App() {
           resources={snapshot.resources}
           outposts={snapshot.outposts}
           pointerLocked={pointerLocked}
+          pilot={snapshot.pilot}
+          hudPreferences={snapshot.hudPreferences}
+          onUpdateHudPreferences={(patch) =>
+            controllerRef.current!.setHudPreferences(patch)
+          }
+          onOpenPilotModal={() => controllerRef.current!.setPilotModalOpen(true)}
+          onReturnToMenu={() => controllerRef.current!.returnToTitle()}
           onMineHold={(active) => {
             uiMineHoldRef.current = active;
           }}
@@ -612,10 +661,18 @@ export default function App() {
         !snapshot.hangarOpen &&
         !snapshot.radarGuideOpen &&
         !snapshot.walkthroughOpen &&
+        !snapshot.pilotModalOpen &&
         !snapshot.failure && (
           <MobileControls
             mode={snapshot.eva.active ? 'EVA' : 'FLIGHT'}
             throttle={snapshot.ship.throttle}
+            canLaunch={snapshot.ship.phase === 'PRELAUNCH'}
+            canEnterEva={
+              snapshot.ship.landedPlanet !== null &&
+              snapshot.ship.phase !== 'FAILURE'
+            }
+            onLaunch={handleLaunch}
+            onEnterEva={() => controllerRef.current!.enterEva()}
             onStickChange={(x, y) => {
               touchStickRef.current = { x, y };
             }}
@@ -630,6 +687,14 @@ export default function App() {
             }}
           />
         )}
+
+      {/* Pilot Locker: Nickname, 20 Outfits, 5 Character Sizes */}
+      <PilotCustomizerModal
+        open={snapshot.pilotModalOpen}
+        pilot={snapshot.pilot}
+        onUpdatePilot={(patch) => controllerRef.current!.setPilotProfile(patch)}
+        onClose={() => controllerRef.current!.setPilotModalOpen(false)}
+      />
 
       {/* Interactive Hangar & Outpost Launchpad Modal */}
       <HangarModal
