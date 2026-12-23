@@ -55,7 +55,8 @@ function seededUnit(seed: number, index: number): number {
 
 export function spawnPlanetCrystals(
   planetId: PlanetId,
-  anchorPos: Vec3Tuple
+  anchorPos: Vec3Tuple,
+  waveIndex = 0
 ): CrystalNode[] {
   const planet = PLANETS[planetId];
   if (!planet.resource) {
@@ -73,7 +74,7 @@ export function spawnPlanetCrystals(
 
   const { east, north } = buildEvaTangentBasis(up);
   const seed = hashSeed(
-    `${planetId}:${Math.round(anchorPos.x)}:${Math.round(anchorPos.y)}:${Math.round(anchorPos.z)}`
+    `${planetId}:${Math.round(anchorPos.x)}:${Math.round(anchorPos.y)}:${Math.round(anchorPos.z)}:w${waveIndex}`
   );
 
   const nodes: CrystalNode[] = [];
@@ -82,7 +83,7 @@ export function spawnPlanetCrystals(
     const rDist = seededUnit(seed, i * 3 + 1);
     const rAmt = seededUnit(seed, i * 3 + 2);
 
-    const baseSector = (i / EVA_CRYSTAL_COUNT) * Math.PI * 2;
+    const baseSector = (i / EVA_CRYSTAL_COUNT) * Math.PI * 2 + waveIndex * 0.45;
     const angle = baseSector + (rAngle - 0.5) * 0.45;
     const surfaceDist = MathUtils.lerp(15, 46, rDist);
     const arcRad = surfaceDist / planet.radius;
@@ -103,7 +104,7 @@ export function spawnPlanetCrystals(
     const amount = rAmt > 0.42 ? 3 : 2;
 
     nodes.push({
-      id: `${planetId}_crystal_${i}`,
+      id: `${planetId}_crystal_${waveIndex}_${i}`,
       planetId,
       position: toTuple(position),
       normal: toTuple(normal),

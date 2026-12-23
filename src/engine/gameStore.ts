@@ -1790,6 +1790,19 @@ export class GameController {
             `+${boostedAmount} ${meta.short.toUpperCase()} COLLECTED`,
             perks.miningYieldMult > 1 ? `${meta.name} (Foundry Bonus!)` : meta.name
           );
+          if (
+            this.eva.planetId &&
+            this.crystals.length > 0 &&
+            this.crystals.every((c) => c.collected)
+          ) {
+            const wave = Math.max(1, Math.floor(this.elapsedTime) % 9999);
+            this.crystals = spawnPlanetCrystals(this.eva.planetId, this.eva.position, wave);
+            this.pushAlert(
+              'info',
+              'NEW MINERAL VEINS DETECTED',
+              `Fresh ${meta.name} deposits located nearby.`
+            );
+          }
           this.saveProgress();
         }
       } else {

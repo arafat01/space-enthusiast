@@ -22,7 +22,13 @@ import {
   type PlanetScreenMarker,
   type ScreenMarker,
 } from './scene/SolarSystemRenderer';
-import type { ControlInput, PlanetId, SaveProgress, UpgradeKey } from './types/game';
+import type {
+  ControlInput,
+  PlanetId,
+  ResourceInventory,
+  SaveProgress,
+  UpgradeKey,
+} from './types/game';
 
 function detectTouchDevice(): boolean {
   if (typeof window === 'undefined') return false;
@@ -495,6 +501,18 @@ export default function App() {
     [snapshot]
   );
 
+  // Combined banked resources + current expedition tripCargo (exact pool buildOutpost uses)
+  const availableResources: ResourceInventory = useMemo(
+    () => ({
+      he3: (snapshot.resources.he3 ?? 0) + (snapshot.tripCargo.he3 ?? 0),
+      feIce: (snapshot.resources.feIce ?? 0) + (snapshot.tripCargo.feIce ?? 0),
+      sul: (snapshot.resources.sul ?? 0) + (snapshot.tripCargo.sul ?? 0),
+      ti: (snapshot.resources.ti ?? 0) + (snapshot.tripCargo.ti ?? 0),
+      ch4: (snapshot.resources.ch4 ?? 0) + (snapshot.tripCargo.ch4 ?? 0),
+    }),
+    [snapshot.resources, snapshot.tripCargo]
+  );
+
   // Merge live screenMarker into radar prop for FlightHUD
   const liveRadar = useMemo(
     () => ({
@@ -690,7 +708,7 @@ export default function App() {
           eva={snapshot.eva}
           ship={snapshot.ship}
           crystals={snapshot.crystals}
-          resources={snapshot.resources}
+          resources={availableResources}
           outposts={snapshot.outposts}
           pointerLocked={pointerLocked}
           pilot={snapshot.pilot}
@@ -766,7 +784,7 @@ export default function App() {
         open={snapshot.stationsModalOpen}
         outposts={snapshot.outposts}
         discoveredPlanets={snapshot.discoveredPlanets}
-        resources={snapshot.resources}
+        resources={availableResources}
         mode={snapshot.mode}
         activeConstruction={snapshot.activeConstruction}
         onSelectTarget={(planetId) => {
