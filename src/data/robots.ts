@@ -1,4 +1,78 @@
-import type { PlanetId, ResourceId } from '../types/game';
+import { Vector3 } from 'three';
+import { PLANETS } from './planets';
+import type { PlanetId, ResourceId, StationLocation, Vec3Tuple } from '../types/game';
+
+export type RobotToyId = 'laser_cannon' | 'bounce_pad' | 'party_stage';
+
+export const ROBOT_TOY_ORDER: RobotToyId[] = [
+  'laser_cannon',
+  'bounce_pad',
+  'party_stage',
+];
+
+export interface RobotToyBlueprint {
+  readonly id: RobotToyId;
+  readonly buildDurationS: number;
+  readonly nameEn: string;
+  readonly nameRu: string;
+  readonly descEn: string;
+  readonly descRu: string;
+  readonly actionLabelEn: string;
+  readonly actionLabelRu: string;
+  readonly icon: string;
+  readonly accentColor: string;
+  readonly offsetAngleRad: number;
+  readonly offsetDistM: number;
+}
+
+export const ROBOT_TOYS: Record<RobotToyId, RobotToyBlueprint> = {
+  laser_cannon: {
+    id: 'laser_cannon',
+    buildDurationS: 300, // 5 minutes
+    nameEn: 'Laser Sky-Blaster',
+    nameRu: 'Лазерная пушка',
+    descEn: 'Fires dazzling cyan plasma beams skyward for light shows!',
+    descRu: 'Стреляет яркими плазменными лучами прямо в космос!',
+    actionLabelEn: 'Fire Laser',
+    actionLabelRu: 'Выстрел лазером',
+    icon: '🔫',
+    accentColor: '#2CE6FF',
+    offsetAngleRad: 0.65,
+    offsetDistM: 19.5,
+  },
+  bounce_pad: {
+    id: 'bounce_pad',
+    buildDurationS: 600, // 10 minutes
+    nameEn: 'Cosmic Bounce Pad',
+    nameRu: 'Космо-батут',
+    descEn: 'Anti-gravity trampoline that catapults you high over the base!',
+    descRu: 'Антигравитационный батут для гигантских прыжков над станцией!',
+    actionLabelEn: 'Super Bounce',
+    actionLabelRu: 'Супер-прыжок',
+    icon: '🚀',
+    accentColor: '#38E59B',
+    offsetAngleRad: 2.55,
+    offsetDistM: 20.5,
+  },
+  party_stage: {
+    id: 'party_stage',
+    buildDurationS: 1200, // 20 minutes
+    nameEn: 'Space Party Stage',
+    nameRu: 'Космо-дискотека',
+    descEn: 'Neon dance floor with zero-G fireworks & laser disco beats!',
+    descRu: 'Неоновый танцпол с космическим салютом и диско-огнями!',
+    actionLabelEn: 'Party Fireworks',
+    actionLabelRu: 'Салют!',
+    icon: '🎆',
+    accentColor: '#FFB020',
+    offsetAngleRad: 4.45,
+    offsetDistM: 21.0,
+  },
+};
+
+export const ROBOT_TOY_LIST: RobotToyBlueprint[] = ROBOT_TOY_ORDER.map(
+  (id) => ROBOT_TOYS[id]
+);
 
 export interface DeployedRobotState {
   planetId: PlanetId;
@@ -6,6 +80,71 @@ export interface DeployedRobotState {
   exploreElapsedS: number;
   discoveredCount: number; // 1..6
   unreadFacts: number;
+  builtToys: RobotToyId[];
+  buildingToyId: RobotToyId | null;
+  toyBuildElapsedS: number;
+  unreadBuilds: number;
+}
+
+export interface RobotCallState {
+  planetId: PlanetId;
+  active: boolean;
+  arrived: boolean;
+  remainingS: number;
+  travelRemainingS: number;
+  greetingEn: string;
+  greetingRu: string;
+}
+
+export interface ToyInteractionEvent {
+  id: number;
+  planetId: PlanetId;
+  toyId: RobotToyId;
+  aimDir: Vec3Tuple;
+}
+
+export function getToySurfaceAnchor(
+  planetId: PlanetId,
+  toyId: RobotToyId,
+  stationLoc?: StationLocation
+): { position: Vec3Tuple; normal: Vec3Tuple } {
+  const planet = PLANETS[planetId];
+  const toy = ROBOT_TOYS[toyId];
+  const center = new Vector3(planet.position.x, planet.position.y, planet.position.z);
+
+  const up = stationLoc
+    ? new Vector3(stationLoc.normal.x, stationLoc.normal.y, stationLoc.normal.z)
+    : new Vector3(0, 1, 0);
+  if (up.lengthSq() < 1e-6) {
+    up.set(0, 1, 0);
+  } else {
+    up.normalize();
+  }
+
+  // Exact same canonical tangent basis as buildEvaTangentBasis(up)
+  const ref = Math.abs(up.z) < 0.92 ? new Vector3(0, 0, -1) : new Vector3(0, 1, 0);
+  const east = new Vector3().crossVectors(ref, up).normalize();
+  const north = new Vector3().crossVectors(up, east).normalize();
+
+  const tangentDir = east
+    .clone()
+    .multiplyScalar(Math.cos(toy.offsetAngleRad))
+    .addScaledVector(north, Math.sin(toy.offsetAngleRad))
+    .normalize();
+
+  const arcRad = toy.offsetDistM / planet.radius;
+  const normal = up
+    .clone()
+    .multiplyScalar(Math.cos(arcRad))
+    .addScaledVector(tangentDir, Math.sin(arcRad))
+    .normalize();
+
+  const position = center.clone().addScaledVector(normal, planet.radius);
+
+  return {
+    position: { x: position.x, y: position.y, z: position.z },
+    normal: { x: normal.x, y: normal.y, z: normal.z },
+  };
 }
 
 export interface PlanetRobotBlueprint {

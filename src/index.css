@@ -4994,7 +4994,7 @@ kbd {
 /* EVA Emote Bar (Whisper-minimal pill at bottom-center) */
 .emote-bar {
   position: fixed;
-  left: 40%;
+  left: 33%;
   bottom: 14px;
   transform: translateX(-50%);
   display: inline-flex;
@@ -5037,7 +5037,7 @@ kbd {
 
 .emote-toast {
   position: fixed;
-  left: 40%;
+  left: 33%;
   bottom: 66px;
   transform: translateX(-50%);
   padding: 6px 14px;
@@ -7478,4 +7478,359 @@ body,
     min-height: 170px;
   }
 }
+
+/* ============================================================================
+   ROBOT PLANET PROJECTS (3 INTERACTIVE TOYS), CALL BOT [R] & SPEECH BUBBLE
+   ============================================================================ */
+
+.robot-card-toy-mini {
+  color: var(--accent-gold);
+  font-weight: 700;
+}
+
+.robots-projects-section {
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: rgba(11, 16, 32, 0.78);
+  border: 1px solid rgba(255, 176, 32, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.robots-projects-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-sandbox-instant-toy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(255, 176, 32, 0.24), rgba(255, 90, 38, 0.24));
+  border: 1px solid rgba(255, 176, 32, 0.75);
+  color: var(--accent-gold);
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  transition: filter 0.14s, color 0.14s, transform 0.1s;
+}
+
+.btn-sandbox-instant-toy:hover {
+  filter: brightness(1.16);
+  color: #fff;
+}
+
+.btn-sandbox-instant-toy:active {
+  transform: scale(0.97);
+}
+
+.robot-toys-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.robot-toy-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(18, 28, 50, 0.82);
+  border: 1px solid var(--border-metal);
+}
+
+.robot-toy-row.is-built {
+  border-color: rgba(56, 229, 155, 0.52);
+  background: rgba(16, 42, 42, 0.56);
+}
+
+.robot-toy-row.is-building {
+  border-color: rgba(255, 176, 32, 0.65);
+  box-shadow: 0 0 14px rgba(255, 176, 32, 0.14);
+}
+
+.robot-toy-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.robot-toy-icon {
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.robot-toy-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.robot-toy-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.robot-toy-title-line strong {
+  font-family: var(--font-display);
+  font-size: 12px;
+  color: var(--text-ceramic);
+}
+
+.robot-toy-dur {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(30, 41, 66, 0.85);
+  border: 1px solid rgba(154, 179, 214, 0.25);
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.robot-toy-info p {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.robot-toy-built-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(56, 229, 155, 0.18);
+  border: 1px solid rgba(56, 229, 155, 0.65);
+  color: var(--accent-mint);
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.robot-toy-muted-pill {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(30, 41, 66, 0.68);
+  border: 1px solid rgba(154, 179, 214, 0.22);
+  color: var(--text-dim);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.robot-toy-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.robot-toy-progress-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(7, 11, 23, 0.92);
+  overflow: hidden;
+}
+
+.robot-toy-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s linear;
+}
+
+.robot-toy-timer {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-gold);
+  white-space: nowrap;
+}
+
+/* EVA Action Chips: Call Bot [R] & Interactive Toy [T] */
+.eva-chip-action.is-bot {
+  border-color: rgba(44, 230, 255, 0.55);
+  background: rgba(18, 42, 64, 0.88);
+  color: var(--accent-cyan);
+}
+
+.eva-chip-action.is-bot:hover:not(:disabled) {
+  border-color: var(--accent-cyan);
+  background: rgba(24, 58, 86, 0.94);
+  color: #fff;
+}
+
+.eva-chip-action.is-bot.is-calling {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 14px rgba(44, 230, 255, 0.42);
+  animation: pulseGlow 1.15s infinite;
+}
+
+.eva-chip-action.is-toy {
+  background: linear-gradient(135deg, rgba(26, 62, 78, 0.94), rgba(20, 42, 68, 0.95));
+  border-width: 1.5px;
+  color: #fff;
+  box-shadow: 0 0 18px rgba(44, 230, 255, 0.4);
+  animation: pulseGlow 1.2s infinite;
+}
+
+.eva-chip-action.is-toy:hover {
+  filter: brightness(1.14);
+}
+
+/* Subtle Floating Toy Prompt above Bottom Center */
+.eva-toy-floating-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 174px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(12, 22, 42, 0.9);
+  border: 1.5px solid var(--accent-cyan);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 16px rgba(44, 230, 255, 0.34);
+  backdrop-filter: blur(8px);
+  color: var(--text-ceramic);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  pointer-events: auto;
+  z-index: 27;
+  animation: emotePopIn 0.2s ease-out;
+}
+
+/* Charming WALL-E Comic Speech Bubble (Upper-Middle Sky, Zero Overlap) */
+.robot-speech-bubble {
+  position: fixed;
+  top: calc(64px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(92vw, 490px);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(16, 28, 52, 0.95), rgba(11, 18, 36, 0.96));
+  border: 1.5px solid rgba(44, 230, 255, 0.68);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58), 0 0 22px rgba(44, 230, 255, 0.24);
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+  z-index: 32;
+  animation: emotePopIn 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.robot-speech-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: rgba(12, 20, 40, 0.96);
+  border-right: 1.5px solid rgba(44, 230, 255, 0.68);
+  border-bottom: 1.5px solid rgba(44, 230, 255, 0.68);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.robot-speech-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(244, 241, 234, 0.78);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  flex-shrink: 0;
+}
+
+.robot-speech-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.robot-speech-sender {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent-cyan);
+}
+
+.robot-speech-quote {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-ceramic);
+  line-height: 1.25;
+}
+
+.robot-speech-rolling {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-cyan);
+}
+
+.robot-speech-status {
+  font-size: 10.5px;
+  color: var(--accent-mint);
+}
+
+.btn-speech-open-bot {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(44, 230, 255, 0.16);
+  border: 1px solid rgba(44, 230, 255, 0.6);
+  color: var(--accent-cyan);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.14s, color 0.14s;
+}
+
+.btn-speech-open-bot:hover {
+  background: rgba(44, 230, 255, 0.3);
+  color: #fff;
+}
+
+@media (max-width: 767px) {
+  .robot-speech-bubble {
+    top: calc(100px + env(safe-area-inset-top));
+    padding: 8px 11px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .robot-speech-quote {
+    font-size: 13px;
+  }
+
+  .eva-toy-floating-prompt {
+    bottom: calc(192px + env(safe-area-inset-bottom));
+    font-size: 11.5px;
+    padding: 5px 11px;
+  }
+
+  .robot-toy-top {
+    flex-wrap: wrap;
+  }
+}
+
 

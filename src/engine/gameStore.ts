@@ -6,7 +6,12 @@ import {
   isValidOutfitId,
 } from '../data/outfits';
 import { PLANET_ORDER, PLANETS, RESOURCE_META } from '../data/planets';
-import { ROBOT_CATALOG } from '../data/robots';
+import {
+  getToySurfaceAnchor,
+  ROBOT_CATALOG,
+  ROBOT_TOY_ORDER,
+  ROBOT_TOYS,
+} from '../data/robots';
 import { DEFAULT_ROCKET_DESIGN, sanitizeRocketDesign } from '../data/rocketDesign';
 import {
   computeStationPerks,
@@ -35,6 +40,8 @@ import type {
   RadarTelemetry,
   ResourceId,
   ResourceInventory,
+  RobotCallState,
+  RobotToyId,
   RocketDesign,
   SavedEvaCheckpoint,
   SavedShipCheckpoint,
@@ -42,6 +49,7 @@ import type {
   ShipPhysicsState,
   StationConstructionState,
   StationLocation,
+  ToyInteractionEvent,
   UpgradeKey,
   UpgradeLevels,
   Vec3Tuple,
@@ -97,6 +105,10 @@ export type SoundEventType =
   | 'OUTPOST_BUILT'
   | 'UPGRADE_BOUGHT'
   | 'CHECKPOINT_SAVED'
+  | 'ROBOT_CHIRP'
+  | 'LASER_SHOT'
+  | 'BOUNCE_PAD'
+  | 'PARTY_FIREWORKS'
   | 'UI_CLICK';
 
 export type SoundEventCallback = (event: SoundEventType) => void;
@@ -141,6 +153,8 @@ export interface GameSnapshot {
   pilot: PilotProfile;
   rocketDesign: RocketDesign;
   robots: Partial<Record<PlanetId, DeployedRobotState>>;
+  robotCall: RobotCallState | null;
+  lastToyEvent: ToyInteractionEvent | null;
   controlsLearned: boolean;
   hudPreferences: HudPreferences;
   activeSlotId: string | null;
@@ -178,6 +192,7 @@ function emptyEvaState(): EvaState {
     walking: false,
     miningNodeId: null,
     nearbyNodeId: null,
+    nearbyToyId: null,
     nearShip: false,
     distanceToShip: 0,
     flagPlanted: false,
@@ -227,6 +242,10 @@ function createDefaultSave(
           exploreElapsedS: 0,
           discoveredCount: 1,
           unreadFacts: 1,
+          builtToys: [],
+          buildingToyId: null,
+          toyBuildElapsedS: 0,
+          unreadBuilds: 0,
         },
       },
       controlsLearned,
@@ -369,6 +388,10 @@ function sanitizeHudPreferences(raw: unknown, controlsLearned: boolean): HudPref
   };
 }
 
+function isValidToyId(value: unknown): value is RobotToyId {
+  return typeof value === 'string' && ROBOT_TOY_ORDER.includes(value as RobotToyId);
+}
+
 function sanitizeDeployedRobots(
   raw: unknown
 ): Partial<Record<PlanetId, DeployedRobotState>> {
@@ -396,12 +419,42 @@ function sanitizeDeployedRobots(
       typeof r.unreadFacts === 'number' && Number.isFinite(r.unreadFacts)
         ? MathUtils.clamp(Math.floor(r.unreadFacts), 0, discoveredCount)
         : 0;
+
+    const builtToys: RobotToyId[] = Array.isArray(r.builtToys)
+      ? Array.from(new Set(r.builtToys.filter(isValidToyId)))
+      : [];
+    let buildingToyId: RobotToyId | null =
+      isValidToyId(r.buildingToyId) && !builtToys.includes(r.buildingToyId)
+        ? r.buildingToyId
+        : null;
+    const toyBuildElapsedS =
+      typeof r.toyBuildElapsedS === 'number' && Number.isFinite(r.toyBuildElapsedS)
+        ? Math.max(0, r.toyBuildElapsedS)
+        : 0;
+    const unreadBuilds =
+      typeof r.unreadBuilds === 'number' && Number.isFinite(r.unreadBuilds)
+        ? MathUtils.clamp(Math.floor(r.unreadBuilds), 0, builtToys.length)
+        : 0;
+
+    // Auto-start next toy build if an older save already unlocked all 6 facts
+    if (
+      discoveredCount >= maxFacts &&
+      builtToys.length < ROBOT_TOY_ORDER.length &&
+      buildingToyId === null
+    ) {
+      buildingToyId = ROBOT_TOY_ORDER.find((t) => !builtToys.includes(t)) ?? null;
+    }
+
     out[id] = {
       planetId: id,
       deployedAt,
       exploreElapsedS,
       discoveredCount,
       unreadFacts,
+      builtToys,
+      buildingToyId,
+      toyBuildElapsedS,
+      unreadBuilds,
     };
   }
   return out;
@@ -413,7 +466,12 @@ function cloneRobotsMap(
   const out: Partial<Record<PlanetId, DeployedRobotState>> = {};
   for (const id of PLANET_ORDER) {
     const r = robots[id];
-    if (r) out[id] = { ...r };
+    if (r) {
+      out[id] = {
+        ...r,
+        builtToys: [...r.builtToys],
+      };
+    }
   }
   return out;
 }
@@ -939,6 +997,9 @@ export class GameController {
   private pilot: PilotProfile;
   private rocketDesign: RocketDesign;
   private robots: Partial<Record<PlanetId, DeployedRobotState>>;
+  private robotCall: RobotCallState | null = null;
+  private lastToyEvent: ToyInteractionEvent | null = null;
+  private toyEventNonce = 0;
   private controlsLearned: boolean;
   private hudPreferences: HudPreferences;
   private discoveryBanner: DiscoveryBanner | null = null;
@@ -1103,6 +1164,8 @@ export class GameController {
       pilot: { ...this.pilot },
       rocketDesign: { ...this.rocketDesign },
       robots: cloneRobotsMap(this.robots),
+      robotCall: this.robotCall ? { ...this.robotCall } : null,
+      lastToyEvent: this.lastToyEvent ? { ...this.lastToyEvent, aimDir: { ...this.lastToyEvent.aimDir } } : null,
       controlsLearned: this.controlsLearned,
       hudPreferences: { ...this.hudPreferences },
       activeSlotId: this.activeSlotId,
@@ -1454,6 +1517,8 @@ export class GameController {
     this.totalLandings = 0;
     this.rocketDesign = { ...fresh.rocketDesign };
     this.robots = cloneRobotsMap(fresh.robots);
+    this.robotCall = null;
+    this.lastToyEvent = null;
     this.playTimeS = 0;
     this.autoSaveTimer = 0;
     this.activeConstruction = null;
@@ -1537,6 +1602,8 @@ export class GameController {
     this.pilot = { ...prog.pilot };
     this.rocketDesign = { ...prog.rocketDesign };
     this.robots = cloneRobotsMap(prog.robots);
+    this.robotCall = null;
+    this.lastToyEvent = null;
     this.controlsLearned = prog.controlsLearned;
     this.hudPreferences = { ...prog.hudPreferences };
     this.playTimeS = slot.playTimeS;
@@ -1597,6 +1664,7 @@ export class GameController {
         walking: false,
         miningNodeId: null,
         nearbyNodeId: null,
+        nearbyToyId: null,
         nearShip: distToShip <= 7.0,
         distanceToShip: distToShip,
         flagPlanted: slot.lastEva.flagPlanted,
@@ -1882,7 +1950,7 @@ export class GameController {
   }
 
   private tickRobots(dt: number): void {
-    let anyDiscovery = false;
+    let shouldSave = false;
     let changed = false;
     const nextRobots: Partial<Record<PlanetId, DeployedRobotState>> = { ...this.robots };
 
@@ -1892,24 +1960,69 @@ export class GameController {
 
       const bp = ROBOT_CATALOG[planetId];
       const maxFacts = bp.factsEn.length;
-      const nextElapsed = bot.exploreElapsedS + dt;
+      let nextElapsed = bot.exploreElapsedS;
       let nextDiscovered = bot.discoveredCount;
       let nextUnread = bot.unreadFacts;
+      let builtToys = [...bot.builtToys];
+      let buildingToyId = bot.buildingToyId;
+      let toyBuildElapsedS = bot.toyBuildElapsedS;
+      let unreadBuilds = bot.unreadBuilds;
 
-      while (
-        nextDiscovered < maxFacts &&
-        nextElapsed >= nextDiscovered * bp.discoveryIntervalS
-      ) {
-        nextDiscovered += 1;
-        nextUnread += 1;
-        anyDiscovery = true;
-        this.emitSound('CHECKPOINT_SAVED');
-        this.pushAlert(
-          'info',
-          `🤖 ${bp.code} "${bp.nameEn}" — NEW ${PLANETS[planetId].name.toUpperCase()} FACT!`,
-          `Open Explorer Robots to read discovery #${nextDiscovered}`,
-          5.5
-        );
+      if (nextDiscovered < maxFacts) {
+        nextElapsed += dt;
+        while (
+          nextDiscovered < maxFacts &&
+          nextElapsed >= nextDiscovered * bp.discoveryIntervalS
+        ) {
+          nextDiscovered += 1;
+          nextUnread += 1;
+          shouldSave = true;
+          this.emitSound('CHECKPOINT_SAVED');
+          this.pushAlert(
+            'info',
+            `🤖 ${bp.code} "${bp.nameEn}" — NEW ${PLANETS[planetId].name.toUpperCase()} FACT!`,
+            `Open Explorer Robots to read discovery #${nextDiscovered}`,
+            5.5
+          );
+        }
+      }
+
+      // Post-facts interactive toy construction (5 min -> 10 min -> 20 min) in background!
+      if (nextDiscovered >= maxFacts && builtToys.length < ROBOT_TOY_ORDER.length) {
+        if (!buildingToyId) {
+          const nextToyId = ROBOT_TOY_ORDER.find((t) => !builtToys.includes(t)) ?? null;
+          if (nextToyId) {
+            buildingToyId = nextToyId;
+            toyBuildElapsedS = 0;
+            shouldSave = true;
+            const toy = ROBOT_TOYS[nextToyId];
+            this.emitSound('CHECKPOINT_SAVED');
+            this.pushAlert(
+              'info',
+              `🤖 ${bp.code} "${bp.nameEn}" STARTED BUILDING ${toy.nameEn.toUpperCase()}!`,
+              `All 6 facts found! Ready in ${Math.round(toy.buildDurationS / 60)} min on ${PLANETS[planetId].name}.`,
+              6.0
+            );
+          }
+        } else {
+          const toy = ROBOT_TOYS[buildingToyId];
+          toyBuildElapsedS += dt;
+          if (toyBuildElapsedS >= toy.buildDurationS) {
+            builtToys = [...builtToys, buildingToyId];
+            unreadBuilds += 1;
+            toyBuildElapsedS = 0;
+            shouldSave = true;
+            const completedToy = toy;
+            buildingToyId = ROBOT_TOY_ORDER.find((t) => !builtToys.includes(t)) ?? null;
+            this.emitSound('OUTPOST_BUILT');
+            this.pushAlert(
+              'success',
+              `🎉 ${bp.code} "${bp.nameEn}" BUILT ${completedToy.nameEn.toUpperCase()} ON ${PLANETS[planetId].name.toUpperCase()}!`,
+              `${completedToy.icon} Visit ${PLANETS[planetId].name} on foot to try it out!`,
+              7.0
+            );
+          }
+        }
       }
 
       nextRobots[planetId] = {
@@ -1917,6 +2030,10 @@ export class GameController {
         exploreElapsedS: nextElapsed,
         discoveredCount: nextDiscovered,
         unreadFacts: nextUnread,
+        builtToys,
+        buildingToyId,
+        toyBuildElapsedS,
+        unreadBuilds,
       };
       changed = true;
     }
@@ -1924,8 +2041,48 @@ export class GameController {
     if (changed) {
       this.robots = nextRobots;
     }
-    if (anyDiscovery) {
+    if (shouldSave) {
       this.saveProgress();
+    }
+  }
+
+  private tickRobotCall(dt: number): void {
+    if (!this.robotCall) return;
+    if (
+      !this.eva.active ||
+      !this.eva.planetId ||
+      this.robotCall.planetId !== this.eva.planetId
+    ) {
+      this.robotCall = null;
+      return;
+    }
+
+    if (!this.robotCall.arrived) {
+      const nextTravel = this.robotCall.travelRemainingS - dt;
+      if (nextTravel <= 0) {
+        this.robotCall = {
+          ...this.robotCall,
+          arrived: true,
+          travelRemainingS: 0,
+          remainingS: 9.5,
+        };
+        this.emitSound('ROBOT_CHIRP');
+      } else {
+        this.robotCall = {
+          ...this.robotCall,
+          travelRemainingS: nextTravel,
+        };
+      }
+    } else {
+      const nextRemaining = this.robotCall.remainingS - dt;
+      if (nextRemaining <= 0) {
+        this.robotCall = null;
+      } else {
+        this.robotCall = {
+          ...this.robotCall,
+          remainingS: nextRemaining,
+        };
+      }
     }
   }
 
@@ -1960,10 +2117,26 @@ export class GameController {
     // Advance on-planet station construction cleanly in real time (or 4x fast-forward)
     this.tickStationConstruction(clampedDt);
 
-    // Continuously explore & unlock planet facts for all deployed WALL-E robots in background
+    // Continuously explore & build interactive toys for all deployed WALL-E robots in background
     this.tickRobots(clampedDt);
 
+    // Advance active Call-Robot greeting state
+    this.tickRobotCall(clampedDt);
+
     const perks = this.getStationPerks();
+
+    // Precompute built toys on current EVA planet for proximity detection & auto bounce pad
+    let evaBuiltToys: { id: RobotToyId; position: Vec3Tuple }[] | undefined;
+    if (this.eva.active && this.eva.planetId) {
+      const planetBot = this.robots[this.eva.planetId];
+      if (planetBot && planetBot.builtToys.length > 0) {
+        const stationLoc = this.stationLocations[this.eva.planetId];
+        evaBuiltToys = planetBot.builtToys.map((toyId) => ({
+          id: toyId,
+          position: getToySurfaceAnchor(this.eva.planetId!, toyId, stationLoc).position,
+        }));
+      }
+    }
 
     // Evenly sub-step exact frame dt (subDt <= FIXED_DT) so every rendered frame advances
     // rocket & astronaut positions smoothly with zero 0-step/2-step beat jitter!
@@ -1979,10 +2152,21 @@ export class GameController {
           input,
           interactHold,
           subDt,
-          perks.jetpackMult
+          perks.jetpackMult,
+          evaBuiltToys
         );
         this.eva = res.eva;
         this.crystals = res.crystals;
+
+        if (res.autoBounced && this.eva.planetId) {
+          this.lastToyEvent = {
+            id: ++this.toyEventNonce,
+            planetId: this.eva.planetId,
+            toyId: 'bounce_pad',
+            aimDir: { x: 0, y: 1, z: 0 },
+          };
+          this.emitSound('BOUNCE_PAD');
+        }
 
         if (res.collected) {
           const { resource, amount } = res.collected;
@@ -2440,10 +2624,12 @@ export class GameController {
       walking: false,
       jetpackFiring: false,
       miningNodeId: null,
+      nearbyToyId: null,
       activeEmote: null,
       emoteTimer: 0,
       emoteElapsed: 0,
     };
+    this.robotCall = null;
     this.ship = {
       ...this.ship,
       phase: 'PRELAUNCH',
@@ -2921,6 +3107,10 @@ export class GameController {
         exploreElapsedS: 0,
         discoveredCount: 1,
         unreadFacts: 1,
+        builtToys: [],
+        buildingToyId: null,
+        toyBuildElapsedS: 0,
+        unreadBuilds: 0,
       },
     };
 
@@ -2936,16 +3126,162 @@ export class GameController {
 
   markRobotRead(planetId: PlanetId): void {
     const bot = this.robots[planetId];
-    if (!bot || bot.unreadFacts === 0) return;
+    if (!bot || (bot.unreadFacts === 0 && bot.unreadBuilds === 0)) return;
     this.robots = {
       ...this.robots,
       [planetId]: {
         ...bot,
         unreadFacts: 0,
+        unreadBuilds: 0,
       },
     };
     this.saveProgress();
     this.notify();
+  }
+
+  callRobot(): void {
+    if (!this.eva.active || !this.eva.planetId) return;
+    const planetId = this.eva.planetId;
+    const bot = this.robots[planetId];
+    if (!bot) {
+      this.pushAlert(
+        'info',
+        'NO ROBOT ON THIS PLANET',
+        `Open Explorer Robots (🤖) to deploy ${ROBOT_CATALOG[planetId].code} "${ROBOT_CATALOG[planetId].nameEn}" here!`
+      );
+      this.notify();
+      return;
+    }
+
+    this.robotCall = {
+      planetId,
+      active: true,
+      arrived: false,
+      travelRemainingS: 2.2,
+      remainingS: 9.5,
+      greetingEn: 'Hi boss! What do you need?',
+      greetingRu: 'Привет, босс! Что тебе нужно?',
+    };
+    this.emitSound('ROBOT_CHIRP');
+    this.notify();
+  }
+
+  interactWithToy(aimDir?: Vec3Tuple): void {
+    if (!this.eva.active || !this.eva.planetId || !this.eva.nearbyToyId) return;
+    const planetId = this.eva.planetId;
+    const toyId = this.eva.nearbyToyId;
+
+    this.lastToyEvent = {
+      id: ++this.toyEventNonce,
+      planetId,
+      toyId,
+      aimDir: aimDir ? { ...aimDir } : { x: 0, y: 1, z: 0 },
+    };
+
+    if (toyId === 'laser_cannon') {
+      this.emitSound('LASER_SHOT');
+    } else if (toyId === 'bounce_pad') {
+      const planet = PLANETS[planetId];
+      const up = new Vector3(
+        this.eva.position.x - planet.position.x,
+        this.eva.position.y - planet.position.y,
+        this.eva.position.z - planet.position.z
+      ).normalize();
+      const vel = new Vector3(
+        this.eva.velocity.x,
+        this.eva.velocity.y,
+        this.eva.velocity.z
+      );
+      const radNow = vel.dot(up);
+      vel.addScaledVector(up, Math.max(0, 16.0 - radNow));
+      this.eva = {
+        ...this.eva,
+        position: {
+          x: this.eva.position.x + up.x * 0.3,
+          y: this.eva.position.y + up.y * 0.3,
+          z: this.eva.position.z + up.z * 0.3,
+        },
+        velocity: { x: vel.x, y: vel.y, z: vel.z },
+        grounded: false,
+      };
+      this.emitSound('BOUNCE_PAD');
+    } else if (toyId === 'party_stage') {
+      this.eva = {
+        ...this.eva,
+        activeEmote: 'dance',
+        emoteElapsed: 0,
+        emoteTimer: 4.5,
+      };
+      this.emitSound('PARTY_FIREWORKS');
+    }
+
+    this.notify();
+  }
+
+  fastBuildRobotToy(planetId: PlanetId): void {
+    if (this.mode !== 'freeflight') return;
+    const bot = this.robots[planetId];
+    if (!bot) return;
+
+    const bp = ROBOT_CATALOG[planetId];
+    const maxFacts = bp.factsEn.length;
+
+    if (bot.discoveredCount < maxFacts) {
+      const firstToyId = ROBOT_TOY_ORDER.find((t) => !bot.builtToys.includes(t)) ?? null;
+      const addedFacts = maxFacts - bot.discoveredCount;
+      this.robots = {
+        ...this.robots,
+        [planetId]: {
+          ...bot,
+          discoveredCount: maxFacts,
+          exploreElapsedS: maxFacts * bp.discoveryIntervalS,
+          unreadFacts: bot.unreadFacts + addedFacts,
+          buildingToyId: firstToyId,
+          toyBuildElapsedS: 0,
+        },
+      };
+      if (firstToyId) {
+        const toy = ROBOT_TOYS[firstToyId];
+        this.emitSound('CHECKPOINT_SAVED');
+        this.pushAlert(
+          'info',
+          `🤖 ${bp.code} "${bp.nameEn}" STARTED BUILDING ${toy.nameEn.toUpperCase()}!`,
+          `All 6 facts unlocked! Ready in ${Math.round(toy.buildDurationS / 60)} min on ${PLANETS[planetId].name}.`
+        );
+      }
+      this.saveProgress();
+      this.notify();
+      return;
+    }
+
+    if (bot.buildingToyId) {
+      const completedId = bot.buildingToyId;
+      const completedToy = ROBOT_TOYS[completedId];
+      const nextBuilt = bot.builtToys.includes(completedId)
+        ? [...bot.builtToys]
+        : [...bot.builtToys, completedId];
+      const nextBuilding = ROBOT_TOY_ORDER.find((t) => !nextBuilt.includes(t)) ?? null;
+
+      this.robots = {
+        ...this.robots,
+        [planetId]: {
+          ...bot,
+          builtToys: nextBuilt,
+          buildingToyId: nextBuilding,
+          toyBuildElapsedS: 0,
+          unreadBuilds: bot.unreadBuilds + 1,
+        },
+      };
+      this.emitSound('OUTPOST_BUILT');
+      this.pushAlert(
+        'success',
+        `🎉 ${bp.code} "${bp.nameEn}" BUILT ${completedToy.nameEn.toUpperCase()} ON ${PLANETS[planetId].name.toUpperCase()}!`,
+        `${completedToy.icon} Visit ${PLANETS[planetId].name} on foot to try it out!`,
+        7.0
+      );
+      this.saveProgress();
+      this.notify();
+    }
   }
 
   setPilotProfile(patch: Partial<PilotProfile>): void {
@@ -3015,6 +3351,8 @@ export class GameController {
     this.pilot = { ...fresh.pilot };
     this.rocketDesign = { ...fresh.rocketDesign };
     this.robots = cloneRobotsMap(fresh.robots);
+    this.robotCall = null;
+    this.lastToyEvent = null;
     this.controlsLearned = fresh.controlsLearned;
     this.hudPreferences = { ...fresh.hudPreferences };
     this.saveSlots = [];

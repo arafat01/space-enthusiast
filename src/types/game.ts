@@ -1,5 +1,10 @@
 import type { CharacterSizeId, OutfitId, PilotProfile } from '../data/outfits';
-import type { DeployedRobotState } from '../data/robots';
+import type {
+  DeployedRobotState,
+  RobotCallState,
+  RobotToyId,
+  ToyInteractionEvent,
+} from '../data/robots';
 import type {
   RocketBoosterStyle,
   RocketDecalId,
@@ -14,6 +19,8 @@ export type {
   DeployedRobotState,
   OutfitId,
   PilotProfile,
+  RobotCallState,
+  RobotToyId,
   RocketBoosterStyle,
   RocketDecalId,
   RocketDesign,
@@ -21,6 +28,7 @@ export type {
   RocketLiveryId,
   RocketNoseStyle,
   RocketPlumeId,
+  ToyInteractionEvent,
 };
 
 export type PlanetId = 'earth' | 'moon' | 'mars' | 'venus' | 'mercury' | 'titan';
@@ -156,6 +164,7 @@ export interface EvaState {
   walking: boolean;
   miningNodeId: string | null;
   nearbyNodeId: string | null;
+  nearbyToyId: RobotToyId | null;
   nearShip: boolean;
   distanceToShip: number;
   flagPlanted: boolean;

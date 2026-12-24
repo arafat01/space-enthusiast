@@ -17,6 +17,12 @@ import {
 } from 'lucide-react';
 import { getOutfitById, type PilotProfile } from '../data/outfits';
 import { PLANETS, RESOURCE_META } from '../data/planets';
+import {
+  ROBOT_CATALOG,
+  ROBOT_TOYS,
+  type DeployedRobotState,
+  type RobotCallState,
+} from '../data/robots';
 import { STATIONS } from '../data/stations';
 import { canAfford } from '../data/upgrades';
 import { LanguageSwitcher, useI18n } from '../i18n/i18n';
@@ -49,10 +55,15 @@ export interface EvaHUDProps {
   activeConstruction?: StationConstructionState | null;
   robotsCount?: number;
   unreadRobotFacts?: number;
+  hasPlanetRobot?: boolean;
+  planetRobot?: DeployedRobotState | null;
+  robotCall?: RobotCallState | null;
   onUpdateHudPreferences?: (patch: Partial<HudPreferences>) => void;
   onOpenPilotModal?: () => void;
   onOpenShipDesigner?: () => void;
   onOpenRobots?: () => void;
+  onCallRobot?: () => void;
+  onInteractToy?: () => void;
   onReturnToMenu?: () => void;
   onTriggerEmote?: (emote: EmoteId) => void;
   onToggleFastForward?: () => void;
@@ -103,10 +114,15 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
   activeConstruction = null,
   robotsCount = 0,
   unreadRobotFacts = 0,
+  hasPlanetRobot = false,
+  planetRobot = null,
+  robotCall = null,
   onUpdateHudPreferences,
   onOpenPilotModal,
   onOpenShipDesigner,
   onOpenRobots,
+  onCallRobot,
+  onInteractToy,
   onReturnToMenu,
   onTriggerEmote,
   onToggleFastForward,
@@ -139,6 +155,7 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
 
   const planetId: PlanetId = eva.planetId ?? ship.landedPlanet ?? 'earth';
   const planet = PLANETS[planetId];
+  const robotBp = ROBOT_CATALOG[planetId];
 
   const planetCrystals = crystals.filter((c) => c.planetId === planetId);
   const remainingCrystals = planetCrystals.filter((c) => !c.collected).length;
@@ -168,6 +185,29 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
     ? Math.max(0, activeConstruction.durationS - activeConstruction.elapsedS) /
       (activeConstruction.fastForward ? 4 : 1)
     : 0;
+
+  // Interactive nearby robot toy
+  const nearbyToy = eva.nearbyToyId ? ROBOT_TOYS[eva.nearbyToyId] : null;
+
+  // Active WALL-E speech bubble state on this planet
+  const showBotSpeech = Boolean(robotCall?.active && robotCall.planetId === planetId);
+  const botTraveling = Boolean(showBotSpeech && robotCall && !robotCall.arrived);
+
+  let botStatusLine = '';
+  if (planetRobot) {
+    if (planetRobot.discoveredCount < 6) {
+      botStatusLine = t('eva.botStatusFacts', { count: planetRobot.discoveredCount });
+    } else if (planetRobot.buildingToyId) {
+      const buildingToy = ROBOT_TOYS[planetRobot.buildingToyId];
+      const remS = Math.max(0, buildingToy.buildDurationS - planetRobot.toyBuildElapsedS);
+      botStatusLine = t('eva.botStatusBuilding', {
+        toy: lang === 'ru' ? buildingToy.nameRu : buildingToy.nameEn,
+        time: formatCountdown(remS),
+      });
+    } else if (planetRobot.builtToys.length >= 3) {
+      botStatusLine = t('eva.botStatusAllReady');
+    }
+  }
 
   return (
     <div className="eva-hud-layer">
@@ -321,6 +361,59 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
         </div>
       </header>
 
+      {/* CHARMING WALL-E SPEECH BUBBLE (UPPER-MIDDLE SKY) */}
+      {showBotSpeech && robotCall && (
+        <div
+          className={`robot-speech-bubble ${robotCall.arrived ? 'is-arrived' : 'is-rolling'}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span
+            className="robot-speech-avatar"
+            style={{
+              background: `linear-gradient(135deg, ${robotBp.bodyColor} 55%, ${robotBp.accentColor} 55%)`,
+            }}
+          >
+            🤖
+          </span>
+          <div className="robot-speech-content">
+            {!robotCall.arrived ? (
+              <p className="robot-speech-rolling">
+                {t('eva.botRolling', {
+                  code: robotBp.code,
+                  name: lang === 'ru' ? robotBp.nameRu : robotBp.nameEn,
+                })}
+              </p>
+            ) : (
+              <>
+                <span className="robot-speech-sender mono">
+                  {robotBp.code} &ldquo;{lang === 'ru' ? robotBp.nameRu : robotBp.nameEn}&rdquo;
+                </span>
+                <p className="robot-speech-quote">
+                  &ldquo;
+                  {lang === 'ru'
+                    ? robotCall.greetingRu || 'Привет, босс! Что тебе нужно?'
+                    : robotCall.greetingEn || 'Hi boss! What do you need?'}
+                  &rdquo;
+                </p>
+                {botStatusLine && (
+                  <span className="robot-speech-status mono">{botStatusLine}</span>
+                )}
+              </>
+            )}
+          </div>
+          {robotCall.arrived && onOpenRobots && (
+            <button
+              type="button"
+              className="btn-speech-open-bot"
+              onClick={onOpenRobots}
+            >
+              {t('eva.openBotMenu')}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* LIVE STATION CONSTRUCTION PROGRESS CARD */}
       {activeConstruction && constructionBp && (
         <div className="construction-hud-card" role="status" aria-live="polite">
@@ -382,6 +475,20 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
             />
           </div>
         </div>
+      )}
+
+      {/* SUBTLE INTERACTIVE TOY KEY PROMPT WHEN NEAR A ROBOT TOY */}
+      {nearbyToy && prefs.showControls && !prefs.minimalHud && (
+        <button
+          type="button"
+          className="eva-toy-floating-prompt"
+          style={{ borderColor: nearbyToy.accentColor }}
+          onClick={() => onInteractToy?.()}
+        >
+          <span>{nearbyToy.icon}</span>
+          <strong>{lang === 'ru' ? nearbyToy.actionLabelRu : nearbyToy.actionLabelEn}</strong>
+          <kbd>T</kbd>
+        </button>
       )}
 
       {/* TINY GTA/CS2 CENTER AIM DOT WHEN MOUSE-LOOK IS LOCKED */}
@@ -476,6 +583,36 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
 
           {/* Compact Keycap Action Chips */}
           <section className="eva-action-bank is-compact-eva-bank" aria-label="Surface EVA Actions">
+            {/* INTERACTIVE TOY ACTION CHIP [T] */}
+            {nearbyToy && onInteractToy && (
+              <button
+                type="button"
+                className="eva-chip-action is-toy"
+                style={{ borderColor: nearbyToy.accentColor }}
+                onClick={onInteractToy}
+                title={lang === 'ru' ? nearbyToy.descRu : nearbyToy.descEn}
+              >
+                <span aria-hidden="true">{nearbyToy.icon}</span>
+                <span>{lang === 'ru' ? nearbyToy.actionLabelRu : nearbyToy.actionLabelEn}</span>
+                <kbd>T</kbd>
+              </button>
+            )}
+
+            {/* CALL BOT [R] ACTION CHIP */}
+            {hasPlanetRobot && onCallRobot && (
+              <button
+                type="button"
+                className={`eva-chip-action is-bot ${showBotSpeech ? 'is-calling' : ''}`}
+                disabled={botTraveling}
+                onClick={onCallRobot}
+                title={t('hud.robotsTip')}
+              >
+                <span aria-hidden="true">🤖</span>
+                <span>{botTraveling ? t('eva.botOnTheWay') : t('eva.callBot')}</span>
+                <kbd>R</kbd>
+              </button>
+            )}
+
             <button
               type="button"
               className={`eva-chip-action ${

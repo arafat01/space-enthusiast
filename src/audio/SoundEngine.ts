@@ -480,4 +480,110 @@ export class SoundEngine {
     // Crisp tactile switch click
     this.playTone(1350, 720, 0.028, 'triangle', 0.09, 0);
   }
+
+  public playRobotChirp(): void {
+    // Adorable expressive WALL-E melodic rising/warbling synth chirp
+    const ready = this.ensureReady();
+    if (!ready) return;
+    const { ctx, master } = ready;
+    const now = ctx.currentTime;
+
+    const oscA = ctx.createOscillator();
+    const oscB = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    oscA.type = 'sine';
+    oscB.type = 'triangle';
+
+    // Expressive melodic glide: 540 -> 880 -> 760 -> 1080 Hz
+    oscA.frequency.setValueAtTime(540, now);
+    oscA.frequency.exponentialRampToValueAtTime(880, now + 0.11);
+    oscA.frequency.exponentialRampToValueAtTime(760, now + 0.2);
+    oscA.frequency.exponentialRampToValueAtTime(1080, now + 0.34);
+
+    oscB.frequency.setValueAtTime(540 * 1.5, now);
+    oscB.frequency.exponentialRampToValueAtTime(880 * 1.5, now + 0.11);
+    oscB.frequency.exponentialRampToValueAtTime(760 * 1.5, now + 0.2);
+    oscB.frequency.exponentialRampToValueAtTime(1080 * 1.5, now + 0.34);
+
+    const oscBGain = ctx.createGain();
+    oscBGain.gain.value = 0.28;
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.16, now + 0.025);
+    gain.gain.setValueAtTime(0.14, now + 0.22);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+
+    oscA.connect(gain);
+    oscB.connect(oscBGain);
+    oscBGain.connect(gain);
+    gain.connect(master);
+
+    oscA.start(now);
+    oscB.start(now);
+    oscA.stop(now + 0.4);
+    oscB.stop(now + 0.4);
+  }
+
+  public playLaserShot(): void {
+    // Punchy Retro-NASA twin pew-pew laser sweep (1350 Hz -> 190 Hz x2 staggered 65ms)
+    this.playTone(1350, 190, 0.15, 'sawtooth', 0.14, 0);
+    this.playTone(1580, 260, 0.13, 'triangle', 0.11, 0.006);
+    this.playTone(1350, 190, 0.16, 'sawtooth', 0.14, 0.065);
+    this.playTone(1620, 240, 0.14, 'triangle', 0.11, 0.071);
+    this.playNoiseBurst(0.07, 'highpass', 2600, 1200, 0.08, 1.2, 0.01);
+  }
+
+  public playBouncePad(): void {
+    // Playful spring-boing upward synth whoosh (180 Hz -> 780 Hz with subtle wobble)
+    const ready = this.ensureReady();
+    if (!ready) return;
+    const { ctx, master } = ready;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(780, now + 0.36);
+
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(22, now);
+    lfoGain.gain.setValueAtTime(36, now);
+    lfoGain.gain.exponentialRampToValueAtTime(6, now + 0.36);
+
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.22, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+
+    osc.connect(gain);
+    gain.connect(master);
+
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + 0.44);
+    lfo.stop(now + 0.44);
+
+    // Subtle upward air whoosh
+    this.playNoiseBurst(0.24, 'bandpass', 420, 1650, 0.1, 1.1, 0.02);
+  }
+
+  public playPartyFireworks(): void {
+    // Cheerful 4-note major disco arpeggio + 2 soft filtered noise firework pops
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, idx) => {
+      const delay = idx * 0.075;
+      this.playTone(freq, freq * 1.015, 0.22, 'triangle', 0.13, delay);
+      this.playTone(freq * 2, freq * 2, 0.14, 'sine', 0.05, delay + 0.01);
+    });
+    // Two soft firework crackle pops
+    this.playNoiseBurst(0.26, 'bandpass', 1900, 480, 0.18, 1.4, 0.24);
+    this.playNoiseBurst(0.32, 'bandpass', 2400, 390, 0.2, 1.2, 0.42);
+  }
 }

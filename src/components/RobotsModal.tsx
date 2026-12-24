@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   Check,
+  Hammer,
   Lock,
   RefreshCw,
   Rocket,
@@ -9,9 +10,15 @@ import {
   Search,
   Sparkles,
   X,
+  Zap,
 } from 'lucide-react';
 import { RESOURCE_META } from '../data/planets';
-import { ROBOT_CATALOG, ROBOT_LIST, type DeployedRobotState } from '../data/robots';
+import {
+  ROBOT_CATALOG,
+  ROBOT_LIST,
+  ROBOT_TOY_LIST,
+  type DeployedRobotState,
+} from '../data/robots';
 import { STATIONS } from '../data/stations';
 import { canAfford } from '../data/upgrades';
 import { useI18n } from '../i18n/i18n';
@@ -26,7 +33,15 @@ export interface RobotsModalProps {
   mode: GameMode;
   onDeployRobot: (planetId: PlanetId) => void;
   onMarkRead: (planetId: PlanetId) => void;
+  onFastBuildToy?: (planetId: PlanetId) => void;
   onClose: () => void;
+}
+
+function formatTimer(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
 }
 
 export const RobotsModal: React.FC<RobotsModalProps> = ({
@@ -37,6 +52,7 @@ export const RobotsModal: React.FC<RobotsModalProps> = ({
   mode,
   onDeployRobot,
   onMarkRead,
+  onFastBuildToy,
   onClose,
 }) => {
   const { lang, t, planetName, resourceShort } = useI18n();
@@ -65,15 +81,19 @@ export const RobotsModal: React.FC<RobotsModalProps> = ({
     [robots]
   );
 
-  // When modal opens, prefer focusing a robot with unread facts and mark it read
+  // When modal opens, prefer focusing a robot with unread facts or builds and mark it read
   useEffect(() => {
     if (!open) return;
-    const unreadBot = ROBOT_LIST.find((r) => (robots[r.planetId]?.unreadFacts ?? 0) > 0);
+    const unreadBot = ROBOT_LIST.find((r) => {
+      const st = robots[r.planetId];
+      return st ? st.unreadFacts + st.unreadBuilds > 0 : false;
+    });
     const initialId = unreadBot ? unreadBot.planetId : selectedId;
     if (initialId !== selectedId) {
       setSelectedId(initialId);
     }
-    if ((robots[initialId]?.unreadFacts ?? 0) > 0) {
+    const initState = robots[initialId];
+    if (initState && initState.unreadFacts + initState.unreadBuilds > 0) {
       onMarkRead(initialId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -146,6 +166,7 @@ export const RobotsModal: React.FC<RobotsModalProps> = ({
     (mode === 'freeflight' || costEntries.length === 0 || canAfford(resources, selectedBp.cost));
 
   const discoveredCount = selectedState ? Math.min(6, selectedState.discoveredCount) : 0;
+  const builtToys = selectedState?.builtToys ?? [];
   const factsPool = lang === 'ru' ? selectedBp.factsRu : selectedBp.factsEn;
   const visibleFacts = factsPool.slice(0, discoveredCount);
 
@@ -161,7 +182,8 @@ export const RobotsModal: React.FC<RobotsModalProps> = ({
 
   const handleSelectRobot = (planetId: PlanetId) => {
     setSelectedId(planetId);
-    if ((robots[planetId]?.unreadFacts ?? 0) > 0) {
+    const st = robots[planetId];
+    if (st && st.unreadFacts + st.unreadBuilds > 0) {
       onMarkRead(planetId);
     }
   };
@@ -210,14 +232,29 @@ export const RobotsModal: React.FC<RobotsModalProps> = ({
               const state = robots[bp.planetId];
               const isSelected = bp.planetId === selectedId;
               const stationReady = builtSet.has(bp.planetId);
-              const unread = state?.unreadFacts ?? 0;
+              const unreadTotal = state ? state.unreadFacts + state.unreadBuilds : 0;
               const count = state ? Math.min(6, state.discoveredCount) : 0;
+              const toysCount = state ? state.builtToys.length : 0;
+              const isBuildingToy = Boolean(state?.buildingToyId);
+
               const miniProgress =
                 state && count < 6
                   ? Math.round(
                       ((state.exploreElapsedS % Math.max(1, bp.discoveryIntervalS)) /
                         Math.max(1, bp.discoveryIntervalS)) *
                         100
+                    )
+                  : state?.buildingToyId
+                  ? Math.round(
+                      Math.min(
+                        1,
+                        state.toyBuildElapsedS /
+                          Math.max(
+                            1,
+                            ROBOT_TOY_LIST.find((x) => x.id === state.buildingToyId)
+                              ?.buildDurationS ?? 300
+                          )
+                      ) * 100
                     )
                   : count >= 6
                   ? 100
@@ -243,13 +280,21 @@ export const RobotsModal: React.FC<RobotsModalProps> = ({
                       <strong>
                         {bp.code} &ldquo;{lang === 'ru' ? bp.nameRu : bp.nameEn}&rdquo;
                       </strong>
-                      <span className="robot-card-planet">{planetName(bp.planetId)}</span>
+                      <span className="robot-card-planet">
+                        {planetName(bp.planetId)}
+                        {state && (toysCount > 0 || isBuildingToy) && (
+                          <span className="robot-card-toy-mini mono">
+                            {' '}
+                            · {toysCount >= 3 ? `★ 3/3` : `🔨 ${toysCount}/3`}
+                          </span>
+                        )}
+                      </span>
                     </div>
 
                     <div className="robot-card-badges">
-                      {unread > 0 && (
+                      {unreadTotal > 0 && (
                         <span className="robot-unread-pill mono">
-                          {t('robots.statusNew', { count: unread })}
+                          {t('robots.statusNew', { count: unreadTotal })}
                         </span>
                       )}
                       {state ? (
@@ -276,7 +321,7 @@ export const RobotsModal: React.FC<RobotsModalProps> = ({
                         className="robot-mini-progress-fill"
                         style={{
                           width: `${miniProgress}%`,
-                          background: bp.eyeGlowColor,
+                          background: isBuildingToy ? '#FFB020' : bp.eyeGlowColor,
                         }}
                       />
                     </div>
@@ -286,7 +331,7 @@ export const RobotsModal: React.FC<RobotsModalProps> = ({
             })}
           </div>
 
-          {/* RIGHT COLUMN: 3D WALL-E Preview + Deploy / Discovered Facts Bullet List */}
+          {/* RIGHT COLUMN: 3D WALL-E Preview + Deploy + Facts + Planet Projects */}
           <div className="robots-detail-col">
             <div className="preview-3d-box robot-3d-stage">
               <div ref={previewContainerRef} className="preview-3d-canvas-mount" />
@@ -439,6 +484,105 @@ export const RobotsModal: React.FC<RobotsModalProps> = ({
               {selectedState && discoveredCount >= 6 && (
                 <div className="robot-all-found-pill">{t('robots.allFound')}</div>
               )}
+            </section>
+
+            {/* PLANET PROJECTS (3 Interactive Robot Toys: 5m / 10m / 20m) */}
+            <section className="robots-projects-section">
+              <div className="robots-projects-head">
+                <span className="station-bp-kicker mono">
+                  <Hammer size={11} className="inline-icon" />{' '}
+                  {t('robots.projectsTitle', { built: builtToys.length })}
+                </span>
+
+                {mode === 'freeflight' &&
+                  selectedState &&
+                  builtToys.length < 3 &&
+                  onFastBuildToy && (
+                    <button
+                      type="button"
+                      className="btn-sandbox-instant-toy"
+                      onClick={() => onFastBuildToy(selectedId)}
+                    >
+                      <Zap size={12} />
+                      <span>{t('robots.instantBuild')}</span>
+                    </button>
+                  )}
+              </div>
+
+              <div className="robot-toys-list">
+                {ROBOT_TOY_LIST.map((toy) => {
+                  const isBuilt = builtToys.includes(toy.id);
+                  const isBuilding = selectedState?.buildingToyId === toy.id;
+                  const durationMin = Math.round(toy.buildDurationS / 60);
+                  const buildRatio = isBuilding && selectedState
+                    ? Math.max(
+                        0,
+                        Math.min(1, selectedState.toyBuildElapsedS / Math.max(1, toy.buildDurationS))
+                      )
+                    : 0;
+                  const buildPct = Math.round(buildRatio * 100);
+                  const remS =
+                    isBuilding && selectedState
+                      ? Math.max(0, toy.buildDurationS - selectedState.toyBuildElapsedS)
+                      : toy.buildDurationS;
+
+                  return (
+                    <div
+                      key={toy.id}
+                      className={`robot-toy-row ${
+                        isBuilt ? 'is-built' : isBuilding ? 'is-building' : 'is-queued'
+                      }`}
+                    >
+                      <div className="robot-toy-top">
+                        <span className="robot-toy-icon" aria-hidden="true">
+                          {toy.icon}
+                        </span>
+                        <div className="robot-toy-info">
+                          <div className="robot-toy-title-line">
+                            <strong>{lang === 'ru' ? toy.nameRu : toy.nameEn}</strong>
+                            <span className="robot-toy-dur mono">{durationMin}m</span>
+                          </div>
+                          <p>{lang === 'ru' ? toy.descRu : toy.descEn}</p>
+                        </div>
+
+                        {isBuilt && (
+                          <span className="robot-toy-built-pill mono">
+                            <Check size={10} />
+                            {t('robots.builtPlay')}
+                          </span>
+                        )}
+                        {!isBuilt && !isBuilding && (
+                          <span className="robot-toy-muted-pill mono">
+                            {!selectedState || discoveredCount < 6
+                              ? t('robots.unlockAfterFacts')
+                              : t('robots.queuedNext')}
+                          </span>
+                        )}
+                      </div>
+
+                      {isBuilding && (
+                        <div className="robot-toy-progress-wrap">
+                          <div className="robot-toy-progress-track">
+                            <div
+                              className="robot-toy-progress-fill"
+                              style={{
+                                width: `${buildPct}%`,
+                                background: `linear-gradient(90deg, ${toy.accentColor}, #FFB020)`,
+                              }}
+                            />
+                          </div>
+                          <span className="robot-toy-timer mono">
+                            {t('robots.buildingLeft', {
+                              pct: buildPct,
+                              time: formatTimer(remS),
+                            })}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </section>
           </div>
         </div>

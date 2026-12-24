@@ -6,6 +6,7 @@ import type {
   EvaState,
   PlanetId,
   ResourceId,
+  RobotToyId,
   ShipPhysicsState,
   Vec3Tuple,
 } from '../types/game';
@@ -159,6 +160,7 @@ export function createInitialEvaState(
     walking: false,
     miningNodeId: null,
     nearbyNodeId: null,
+    nearbyToyId: null,
     nearShip: distanceToShip <= EVA_SHIP_BOARD_RADIUS,
     distanceToShip,
     flagPlanted: alreadyFlagged,
@@ -175,6 +177,7 @@ export interface StepEvaResult {
   crystals: CrystalNode[];
   collected: { resource: ResourceId; amount: number } | null;
   events: string[];
+  autoBounced: boolean;
 }
 
 export function stepEvaPhysics(
@@ -184,10 +187,11 @@ export function stepEvaPhysics(
   input: ControlInput,
   interactHold: boolean,
   dt: number,
-  jetpackMult = 1
+  jetpackMult = 1,
+  builtToys?: { id: RobotToyId; position: Vec3Tuple }[]
 ): StepEvaResult {
   if (!eva.active || !eva.planetId) {
-    return { eva, crystals, collected: null, events: [] };
+    return { eva, crystals, collected: null, events: [], autoBounced: false };
   }
 
   const planet = PLANETS[eva.planetId];
@@ -306,8 +310,8 @@ export function stepEvaPhysics(
     }
   }
 
-  // Soft vertical velocity cap to prevent escaping into orbit on low-g moons
-  vRad = MathUtils.clamp(vRad, -22, 13.5);
+  // Soft vertical velocity cap (generous enough for Cosmic Bounce Pad +16 m/s jumps!)
+  vRad = MathUtils.clamp(vRad, -24, 20.0);
 
   const nextVel = vTan.clone().addScaledVector(up, vRad);
   const nextPos = pos.clone().addScaledVector(nextVel, dt);
@@ -384,6 +388,32 @@ export function stepEvaPhysics(
   const distanceToShip = nextPos.distanceTo(shipVec);
   const nearShip = distanceToShip <= EVA_SHIP_BOARD_RADIUS;
 
+  // Detect nearest built robot toy within 6.8 m and auto-launch on Cosmic Bounce Pad (< 2.6 m)
+  let nearbyToyId: RobotToyId | null = null;
+  let nearestToyDist = 6.8;
+  let autoBounced = false;
+
+  if (builtToys && builtToys.length > 0) {
+    for (const toy of builtToys) {
+      const dx = toy.position.x - nextPos.x;
+      const dy = toy.position.y - nextPos.y;
+      const dz = toy.position.z - nextPos.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist <= nearestToyDist) {
+        nearestToyDist = dist;
+        nearbyToyId = toy.id;
+      }
+      if (toy.id === 'bounce_pad' && dist < 2.6 && grounded) {
+        const radNow = nextVel.dot(nextUp);
+        nextVel.addScaledVector(nextUp, Math.max(0, 14.5 - radNow));
+        nextPos.addScaledVector(nextUp, 0.25);
+        grounded = false;
+        autoBounced = true;
+        events.push('BOUNCE_PAD');
+      }
+    }
+  }
+
   const nextEva: EvaState = {
     ...eva,
     position: toTuple(nextPos),
@@ -395,6 +425,7 @@ export function stepEvaPhysics(
     walking,
     miningNodeId,
     nearbyNodeId,
+    nearbyToyId,
     nearShip,
     distanceToShip,
     activeEmote,
@@ -407,5 +438,6 @@ export function stepEvaPhysics(
     crystals: crystalsChanged ? updatedCrystals : crystals,
     collected,
     events,
+    autoBounced,
   };
 }

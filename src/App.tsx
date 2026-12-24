@@ -152,6 +152,18 @@ export default function App() {
         case 'UPGRADE_BOUGHT':
           sound.playUpgrade();
           break;
+        case 'ROBOT_CHIRP':
+          sound.playRobotChirp();
+          break;
+        case 'LASER_SHOT':
+          sound.playLaserShot();
+          break;
+        case 'BOUNCE_PAD':
+          sound.playBouncePad();
+          break;
+        case 'PARTY_FIREWORKS':
+          sound.playPartyFireworks();
+          break;
         case 'CHECKPOINT_SAVED':
         case 'UI_CLICK':
           sound.playUiClick();
@@ -290,6 +302,8 @@ export default function App() {
         pilot: snap.pilot,
         rocketDesign: snap.rocketDesign,
         robots: snap.robots,
+        robotCall: snap.robotCall,
+        lastToyEvent: snap.lastToyEvent,
         activeConstruction: snap.activeConstruction,
         stationLocations: snap.stationLocations,
         dt,
@@ -415,6 +429,10 @@ export default function App() {
           controller.triggerEmote('moonwalk');
         } else if (e.code === 'Digit5') {
           controller.triggerEmote('flex');
+        } else if (e.code === 'KeyR') {
+          controller.callRobot();
+        } else if (e.code === 'KeyT') {
+          controller.interactWithToy(rendererRef.current?.getCameraForward());
         } else if (e.code === 'KeyF') {
           controller.plantFlag();
         } else if (e.code === 'KeyO') {
@@ -599,7 +617,7 @@ export default function App() {
   const deployedRobotValues = Object.values(snapshot.robots).filter(Boolean);
   const robotsCount = deployedRobotValues.length;
   const unreadRobotFacts = deployedRobotValues.reduce(
-    (sum, r) => sum + (r?.unreadFacts ?? 0),
+    (sum, r) => sum + (r?.unreadFacts ?? 0) + (r?.unreadBuilds ?? 0),
     0
   );
 
@@ -765,6 +783,25 @@ export default function App() {
           activeConstruction={snapshot.activeConstruction}
           robotsCount={robotsCount}
           unreadRobotFacts={unreadRobotFacts}
+          hasPlanetRobot={Boolean(
+            snapshot.eva.planetId && snapshot.robots[snapshot.eva.planetId]
+          )}
+          planetRobot={
+            snapshot.eva.planetId
+              ? snapshot.robots[snapshot.eva.planetId] ?? null
+              : null
+          }
+          robotCall={snapshot.robotCall}
+          onCallRobot={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.callRobot();
+          }}
+          onInteractToy={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.interactWithToy(
+              rendererRef.current?.getCameraForward()
+            );
+          }}
           onUpdateHudPreferences={(patch) =>
             controllerRef.current!.setHudPreferences(patch)
           }
@@ -853,6 +890,10 @@ export default function App() {
           controllerRef.current!.deployRobot(planetId);
         }}
         onMarkRead={(planetId) => controllerRef.current!.markRobotRead(planetId)}
+        onFastBuildToy={(planetId) => {
+          soundRef.current?.unlock();
+          controllerRef.current!.fastBuildRobotToy(planetId);
+        }}
         onClose={() => controllerRef.current!.setRobotsModalOpen(false)}
       />
 

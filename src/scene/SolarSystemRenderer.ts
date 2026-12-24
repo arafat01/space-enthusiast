@@ -8,11 +8,13 @@ import type {
   EvaState,
   PlanetId,
   RadarTelemetry,
+  RobotCallState,
   RocketDesign,
   ShipPhysicsState,
   StationConstructionState,
   StationLocation,
   StationScreenMarker,
+  ToyInteractionEvent,
   Vec3Tuple,
 } from '../types/game';
 import { AstronautModel } from './AstronautModel';
@@ -41,6 +43,8 @@ export interface RenderFrameParams {
   pilot?: PilotProfile;
   rocketDesign?: RocketDesign;
   robots?: Partial<Record<PlanetId, DeployedRobotState>>;
+  robotCall?: RobotCallState | null;
+  lastToyEvent?: ToyInteractionEvent | null;
   activeConstruction?: StationConstructionState | null;
   stationLocations?: Partial<Record<PlanetId, StationLocation>>;
   flagsPlanted?: Array<{ planetId: PlanetId; position: Vec3Tuple; normal: Vec3Tuple }>;
@@ -413,6 +417,11 @@ export class SolarSystemRenderer {
 
   public getPlanetMarkers(): Record<PlanetId, PlanetScreenMarker> {
     return this.planetMarkers;
+  }
+
+  public getCameraForward(): Vec3Tuple {
+    this.camera.getWorldDirection(this.tmpCamSpace).normalize();
+    return { x: this.tmpCamSpace.x, y: this.tmpCamSpace.y, z: this.tmpCamSpace.z };
   }
 
   public getStationMarkers(): StationScreenMarker[] {
@@ -938,6 +947,8 @@ export class SolarSystemRenderer {
       pilot,
       rocketDesign,
       robots,
+      robotCall,
+      lastToyEvent,
       activeConstruction,
       stationLocations,
       flagsPlanted,
@@ -984,7 +995,19 @@ export class SolarSystemRenderer {
         this.world.syncFlags(f.planetId, f.position, f.normal);
       }
     }
-    this.world.update(ship, eva, outposts, crystals, elapsedTime, dt, activeConstruction, stationLocations, robots);
+    this.world.update(
+      ship,
+      eva,
+      outposts,
+      crystals,
+      elapsedTime,
+      dt,
+      activeConstruction,
+      stationLocations,
+      robots,
+      robotCall,
+      lastToyEvent
+    );
 
     // 5. Update active camera (EVA / COCKPIT / CHASE) + cockpit interior live telemetry
     this.updateCamera(ship, eva, cameraMode, dt, elapsedTime);

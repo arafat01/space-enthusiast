@@ -555,7 +555,13 @@ export class RoverModel {
     }
   }
 
-  public update(dt: number, elapsedTime: number, isScanning: boolean, moveSpeed: number): void {
+  public update(
+    dt: number,
+    elapsedTime: number,
+    isScanning: boolean,
+    moveSpeed: number,
+    excitedGreeting = false
+  ): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.1);
     const lerpF = 1 - Math.exp(-safeDt * 10);
 
@@ -567,43 +573,72 @@ export class RoverModel {
       }
     }
 
-    // 2. Cute chassis bounce while rolling / gentle breathing while scanning
-    const rollBob = moveSpeed > 0.05 ? Math.sin(elapsedTime * 11.0) * 0.018 : Math.sin(elapsedTime * 2.5) * 0.008;
+    // 2. Cute chassis bounce (happy hop when greeting boss, gentle roll bob when moving)
+    const rollBob = excitedGreeting
+      ? Math.abs(Math.sin(elapsedTime * 7.2)) * 0.055
+      : moveSpeed > 0.05
+        ? Math.sin(elapsedTime * 11.0) * 0.018
+        : Math.sin(elapsedTime * 2.5) * 0.008;
     this.chassisGroup.position.y = THREE.MathUtils.lerp(this.chassisGroup.position.y, 0.52 + rollBob, lerpF);
 
-    // 3. Expressive articulated neck & head look-around
-    const targetNeckY = isScanning ? 0.38 : 0.28;
+    // 3. Expressive articulated neck & binocular head look-around
+    const targetNeckY = excitedGreeting ? 0.42 : isScanning ? 0.38 : 0.28;
     this.neckPivot.position.y = THREE.MathUtils.lerp(this.neckPivot.position.y, targetNeckY, lerpF);
 
-    const headYaw = isScanning
-      ? Math.sin(elapsedTime * 1.9) * 0.46
-      : Math.sin(elapsedTime * 0.9) * 0.18;
-    const headPitch = isScanning
-      ? 0.24 + Math.sin(elapsedTime * 3.1) * 0.08
-      : Math.sin(elapsedTime * 1.4) * 0.06;
-    const headTilt = isScanning
-      ? Math.cos(elapsedTime * 1.5) * 0.12
-      : Math.sin(elapsedTime * 1.1) * 0.05;
+    const headYaw = excitedGreeting
+      ? Math.sin(elapsedTime * 2.4) * 0.16
+      : isScanning
+        ? Math.sin(elapsedTime * 1.9) * 0.46
+        : Math.sin(elapsedTime * 0.9) * 0.18;
+    const headPitch = excitedGreeting
+      ? -0.22 + Math.sin(elapsedTime * 4.5) * 0.06
+      : isScanning
+        ? 0.24 + Math.sin(elapsedTime * 3.1) * 0.08
+        : Math.sin(elapsedTime * 1.4) * 0.06;
+    const headTilt = excitedGreeting
+      ? Math.sin(elapsedTime * 3.6) * 0.18
+      : isScanning
+        ? Math.cos(elapsedTime * 1.5) * 0.12
+        : Math.sin(elapsedTime * 1.1) * 0.05;
 
     this.headPivot.rotation.y = THREE.MathUtils.lerp(this.headPivot.rotation.y, headYaw, lerpF);
     this.headPivot.rotation.x = THREE.MathUtils.lerp(this.headPivot.rotation.x, headPitch, lerpF);
     this.headPivot.rotation.z = THREE.MathUtils.lerp(this.headPivot.rotation.z, headTilt, lerpF);
 
-    // 4. Periodic expressive WALL-E eye blinks (~every 3.4s)
-    const blinkPhase = elapsedTime % 3.4;
-    const eyeScaleY = blinkPhase > 3.26 ? Math.max(0.1, Math.abs(blinkPhase - 3.33) / 0.07) : 1.0;
+    // 4. Periodic expressive WALL-E eye blinks (happy faster blinks when greeting!)
+    const blinkPeriod = excitedGreeting ? 1.55 : 3.4;
+    const blinkPhase = elapsedTime % blinkPeriod;
+    const blinkThreshold = blinkPeriod - 0.14;
+    const eyeScaleY =
+      blinkPhase > blinkThreshold
+        ? Math.max(0.1, Math.abs(blinkPhase - (blinkPeriod - 0.07)) / 0.07)
+        : 1.0;
     this.leftEyeLens.scale.y = eyeScaleY;
     this.rightEyeLens.scale.y = eyeScaleY;
 
-    // 5. Little pincer arms tuck forward when rolling & gesture excitedly when scanning!
-    const lArmTargetX = isScanning ? -0.45 + Math.sin(elapsedTime * 6.5) * 0.22 : 0.08;
-    const rArmTargetX = isScanning ? -0.45 + Math.cos(elapsedTime * 6.5) * 0.22 : 0.08;
+    // 5. Little pincer arms wave cheerfully on excitedGreeting, gesture when scanning, or tuck forward when rolling
+    const lArmTargetX = excitedGreeting
+      ? -1.25 + Math.sin(elapsedTime * 11.5) * 0.42
+      : isScanning
+        ? -0.45 + Math.sin(elapsedTime * 6.5) * 0.22
+        : 0.08;
+    const rArmTargetX = excitedGreeting
+      ? -1.25 + Math.sin(elapsedTime * 11.5 + Math.PI * 0.7) * 0.42
+      : isScanning
+        ? -0.45 + Math.cos(elapsedTime * 6.5) * 0.22
+        : 0.08;
+    const lArmTargetZ = excitedGreeting ? -0.35 + Math.sin(elapsedTime * 11.5) * 0.22 : 0;
+    const rArmTargetZ = excitedGreeting ? 0.35 - Math.sin(elapsedTime * 11.5) * 0.22 : 0;
+
     this.leftArmPivot.rotation.x = THREE.MathUtils.lerp(this.leftArmPivot.rotation.x, lArmTargetX, lerpF);
     this.rightArmPivot.rotation.x = THREE.MathUtils.lerp(this.rightArmPivot.rotation.x, rArmTargetX, lerpF);
+    this.leftArmPivot.rotation.z = THREE.MathUtils.lerp(this.leftArmPivot.rotation.z, lArmTargetZ, lerpF);
+    this.rightArmPivot.rotation.z = THREE.MathUtils.lerp(this.rightArmPivot.rotation.z, rArmTargetZ, lerpF);
 
-    // 6. Glowing cyan holographic ground scan cone
-    this.scanBeamGroup.visible = isScanning;
-    if (isScanning) {
+    // 6. Glowing cyan holographic ground scan cone (suppressed during friendly greeting)
+    const showScan = isScanning && !excitedGreeting;
+    this.scanBeamGroup.visible = showScan;
+    if (showScan) {
       this.scanBeamMat.opacity = 0.22 + 0.12 * Math.sin(elapsedTime * 12.0);
       const pulse = 0.82 + 0.24 * Math.sin(elapsedTime * 4.5);
       this.scanRing.scale.set(pulse, pulse, 1);
@@ -612,10 +647,10 @@ export class RoverModel {
 
     // 7. Planet-specific accessory animations (Mars anemometer spin, Earth seedling sway)
     if (this.spinAccessory) {
-      this.spinAccessory.rotation.y += safeDt * 4.2;
+      this.spinAccessory.rotation.y += safeDt * (excitedGreeting ? 7.5 : 4.2);
     }
     if (this.swayAccessory) {
-      this.swayAccessory.rotation.z = Math.sin(elapsedTime * 2.8) * 0.12;
+      this.swayAccessory.rotation.z = Math.sin(elapsedTime * (excitedGreeting ? 6.0 : 2.8)) * 0.14;
     }
   }
 
