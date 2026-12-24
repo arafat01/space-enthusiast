@@ -2,6 +2,7 @@ import React from 'react';
 import {
   AlertOctagon,
   Award,
+  Bot,
   Building2,
   Compass,
   Flame,
@@ -10,6 +11,7 @@ import {
   GraduationCap,
   HelpCircle,
   Moon,
+  Paintbrush,
   Play,
   RotateCcw,
   Rocket,
@@ -21,6 +23,7 @@ import {
 } from 'lucide-react';
 import { getOutfitById, getSizeById, type PilotProfile } from '../data/outfits';
 import { PLANETS } from '../data/planets';
+import type { RocketDesign } from '../data/rocketDesign';
 import { LanguageSwitcher, useI18n } from '../i18n/i18n';
 import type {
   DifficultyId,
@@ -40,6 +43,9 @@ export interface TitleOverlayProps {
   progress: SaveProgress;
   hasSavedExpedition?: boolean;
   pilot?: PilotProfile;
+  rocketDesign?: RocketDesign;
+  robotsCount?: number;
+  unreadRobotFacts?: number;
   mode?: GameMode;
   saveSlots?: GameSaveSlot[];
   activeSlotId?: string | null;
@@ -52,6 +58,8 @@ export interface TitleOverlayProps {
   onPracticeLanding?: () => void;
   onOpenGuide: () => void;
   onOpenPilotModal?: () => void;
+  onOpenShipDesigner?: () => void;
+  onOpenRobots?: () => void;
   onOpenStations?: () => void;
   onOpenSaves?: () => void;
   onResetProgress?: () => void;
@@ -64,6 +72,9 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   progress,
   hasSavedExpedition,
   pilot,
+  rocketDesign,
+  robotsCount = 0,
+  unreadRobotFacts = 0,
   saveSlots = [],
   activeSlotId,
   onSelectDifficulty,
@@ -75,6 +86,8 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   onPracticeLanding,
   onOpenGuide,
   onOpenPilotModal,
+  onOpenShipDesigner,
+  onOpenRobots,
   onOpenStations,
   onOpenSaves,
   onResetProgress,
@@ -225,15 +238,38 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
         </div>
 
         {/* Slim Utility Action Row */}
-        <div className="title-utility-grid">
+        <div className="title-utility-grid is-6-grid">
           {onOpenStations && (
             <button
               type="button"
               className="title-util-btn is-cyan"
               onClick={onOpenStations}
             >
-              <Building2 size={14} />
+              <Building2 size={13} />
               <span>{t('title.stationsBtn', { built: builtStationsCount })}</span>
+            </button>
+          )}
+          {onOpenRobots && (
+            <button
+              type="button"
+              className={`title-util-btn is-cyan ${unreadRobotFacts > 0 ? 'has-unread-pulse' : ''}`}
+              onClick={onOpenRobots}
+              title={t('hud.robotsTip')}
+            >
+              <Bot size={13} />
+              <span>{t('title.robotsBtn', { deployed: robotsCount })}</span>
+              {unreadRobotFacts > 0 && <span className="unread-dot-pip" />}
+            </button>
+          )}
+          {onOpenShipDesigner && (
+            <button
+              type="button"
+              className="title-util-btn is-orange"
+              onClick={onOpenShipDesigner}
+              title={rocketDesign ? `${rocketDesign.name} — ${t('hud.shipTip')}` : t('hud.shipTip')}
+            >
+              <Paintbrush size={13} />
+              <span>{t('title.shipBtn')}</span>
             </button>
           )}
           {onOpenSaves && (
@@ -242,7 +278,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               className="title-util-btn"
               onClick={onOpenSaves}
             >
-              <FolderOpen size={14} />
+              <FolderOpen size={13} />
               <span>{t('title.savesBtn', { count: saveSlots.length })}</span>
             </button>
           )}
@@ -253,7 +289,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               onClick={onPracticeLanding}
               title={t('wt.practiceLandingTitle')}
             >
-              <Moon size={14} />
+              <Moon size={13} />
               <span>{t('title.practiceLanding')}</span>
             </button>
           )}
@@ -263,7 +299,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
               className="title-util-btn"
               onClick={onStartWalkthrough}
             >
-              <GraduationCap size={14} />
+              <GraduationCap size={13} />
               <span>{t('title.walkthroughBtn')}</span>
             </button>
           )}

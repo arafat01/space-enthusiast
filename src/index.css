@@ -6342,3 +6342,1140 @@ kbd {
 .station-waypoint.is-building .station-wp-dist {
   color: var(--accent-gold);
 }
+
+/* ============================================================================
+   1. GUIDE SVG CLIPPING FIX (WalkthroughModal & RadarGuideModal)
+   ============================================================================ */
+
+.wt-step-tabs,
+.wt-spotlight-callout,
+.wt-visual-stage,
+.wt-blocks-grid,
+.guide-mini-svg {
+  flex-shrink: 0;
+}
+
+.wt-visual-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  overflow: visible;
+  border-radius: 10px;
+  border: 1px solid rgba(44, 230, 255, 0.32);
+  background: #0a1122;
+}
+
+.wt-svg {
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 260 / 112;
+  height: auto;
+  max-height: 170px;
+  display: block;
+}
+
+.guide-mini-svg {
+  width: 56px;
+  height: 56px;
+  display: block;
+}
+
+/* ============================================================================
+   2. QUICK-ACCESS SHIP DESIGNER & ROBOTS BUTTONS + UNREAD PIP
+   ============================================================================ */
+
+.btn-robots-pill {
+  position: relative;
+  gap: 5px;
+  padding: 0 9px !important;
+  border-color: rgba(56, 229, 155, 0.48);
+  color: var(--accent-mint);
+}
+
+.btn-robots-pill:hover {
+  border-color: var(--accent-mint);
+  color: #fff;
+}
+
+.btn-ship-designer-icon {
+  border-color: rgba(255, 138, 56, 0.45);
+  color: var(--accent-gold);
+}
+
+.btn-ship-designer-icon:hover {
+  border-color: var(--accent-orange);
+  color: #fff;
+}
+
+.unread-dot-pip {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-gold);
+  box-shadow: 0 0 8px rgba(255, 176, 32, 0.95);
+  flex-shrink: 0;
+  animation: pulseGlow 1.15s infinite;
+}
+
+.has-unread-pulse {
+  border-color: rgba(255, 176, 32, 0.8) !important;
+  box-shadow: 0 0 14px rgba(255, 176, 32, 0.34);
+}
+
+.title-utility-grid.is-6-grid {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.title-util-btn.is-orange {
+  border-color: rgba(255, 138, 56, 0.52);
+  color: var(--accent-gold);
+}
+
+.hangar-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-hangar-customize {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: rgba(255, 138, 56, 0.16);
+  border: 1px solid rgba(255, 138, 56, 0.6);
+  color: var(--accent-gold);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  transition: background 0.14s, color 0.14s;
+}
+
+.btn-hangar-customize:hover {
+  background: rgba(255, 138, 56, 0.28);
+  color: #fff;
+}
+
+/* ============================================================================
+   3. SHIP DESIGNER WORKSHOP MODAL
+   ============================================================================ */
+
+.ship-designer-modal {
+  width: min(95vw, 980px);
+  max-height: min(92dvh, 720px);
+}
+
+.ship-split-body {
+  display: grid;
+  grid-template-columns: 1.24fr 0.96fr;
+  gap: 14px;
+  padding: 14px 18px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ship-controls-col {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  overflow-y: auto;
+  padding-right: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ship-preview-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.ship-3d-stage {
+  flex: 1;
+  min-height: 300px;
+}
+
+.ship-livery-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.ship-livery-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 5px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.76);
+  border: 1px solid var(--border-metal);
+  text-align: center;
+  transition: border-color 0.14s, background 0.14s, transform 0.1s;
+}
+
+.ship-livery-card:hover {
+  border-color: var(--border-bright);
+  background: rgba(28, 40, 68, 0.86);
+}
+
+.ship-livery-card.is-selected {
+  border-color: var(--accent-cyan);
+  background: rgba(22, 46, 74, 0.92);
+  box-shadow: 0 0 14px rgba(44, 230, 255, 0.26);
+}
+
+.ship-livery-swatch {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(244, 241, 234, 0.55);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ship-swatch-check {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--accent-cyan);
+  color: #06131f;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ship-livery-name {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--text-ceramic);
+  line-height: 1.15;
+}
+
+.ship-parts-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.ship-part-pill {
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid var(--border-metal);
+  font-family: var(--font-display);
+  font-size: 11px;
+  color: var(--text-ceramic);
+  text-align: center;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.ship-part-pill:hover {
+  border-color: var(--border-bright);
+}
+
+.ship-part-pill.is-selected {
+  border-color: var(--accent-cyan);
+  background: rgba(44, 230, 255, 0.18);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(44, 230, 255, 0.24);
+}
+
+.ship-plume-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ship-plume-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid var(--border-metal);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-ceramic);
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.ship-plume-pill.is-selected {
+  border-color: var(--accent-gold);
+  background: rgba(255, 176, 32, 0.18);
+  color: #fff;
+}
+
+.ship-plume-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ship-decal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.ship-decal-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid var(--border-metal);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-ceramic);
+}
+
+.ship-decal-pill.is-selected {
+  border-color: var(--accent-cyan);
+  background: rgba(44, 230, 255, 0.18);
+  color: #fff;
+}
+
+.ship-decal-icon {
+  font-size: 14px;
+  color: var(--accent-gold);
+}
+
+/* ============================================================================
+   4. WALL-E EXPLORER ROBOTS & PLANET FACTS MODAL
+   ============================================================================ */
+
+.robots-modal {
+  width: min(95vw, 980px);
+  max-height: min(92dvh, 720px);
+}
+
+.robots-facts-counter {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(44, 230, 255, 0.14);
+  border: 1px solid rgba(44, 230, 255, 0.48);
+  color: var(--accent-cyan);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.robots-split-body {
+  display: grid;
+  grid-template-columns: 0.94fr 1.26fr;
+  gap: 14px;
+  padding: 14px 18px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.robots-list-col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+  padding-right: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.robot-card-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid var(--border-metal);
+  text-align: left;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.robot-card-item:hover {
+  border-color: var(--border-bright);
+  background: rgba(28, 40, 68, 0.86);
+}
+
+.robot-card-item.is-selected {
+  border-color: var(--accent-cyan);
+  background: rgba(22, 46, 74, 0.92);
+  box-shadow: 0 0 16px rgba(44, 230, 255, 0.24);
+}
+
+.robot-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.robot-color-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(244, 241, 234, 0.7);
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.robot-card-titles {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.robot-card-titles strong {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  color: var(--text-ceramic);
+}
+
+.robot-card-planet {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.robot-card-badges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.robot-unread-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 176, 32, 0.24);
+  border: 1px solid var(--accent-gold);
+  color: var(--accent-gold);
+  font-size: 9px;
+  font-weight: 700;
+  animation: pulseGlow 1.15s infinite;
+}
+
+.robot-mini-progress-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(7, 11, 23, 0.9);
+  overflow: hidden;
+}
+
+.robot-mini-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s linear;
+}
+
+.robots-detail-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.robot-3d-stage {
+  height: 224px;
+  flex-shrink: 0;
+}
+
+.robot-detail-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.robot-detail-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.robot-detail-title-row h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+}
+
+.robot-code-badge {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(44, 230, 255, 0.16);
+  border: 1px solid rgba(44, 230, 255, 0.5);
+  color: var(--accent-cyan);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.robot-planet-pill {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.robot-role-text {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.robot-patrol-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--accent-mint);
+}
+
+.robot-deploy-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(11, 16, 32, 0.78);
+  border: 1px solid rgba(255, 176, 32, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.robot-cost-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.robot-free-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(56, 229, 155, 0.16);
+  border: 1px solid rgba(56, 229, 155, 0.55);
+  color: var(--accent-mint);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.btn-deploy-robot {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-metal);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.btn-deploy-robot.is-ready {
+  background: linear-gradient(135deg, #1ea870, #2ce6ff);
+  border-color: rgba(215, 255, 245, 0.8);
+  color: #06131f;
+  box-shadow: 0 4px 18px rgba(44, 230, 255, 0.35);
+}
+
+.robot-need-station-note {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--accent-gold);
+}
+
+.robot-facts-box {
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: rgba(11, 16, 32, 0.74);
+  border: 1px solid var(--border-metal);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.robot-facts-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.robot-fact-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 12.5px;
+  line-height: 1.44;
+  color: var(--text-ceramic);
+}
+
+.robot-fact-bullet {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.robot-facts-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.robot-scanning-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(154, 179, 214, 0.16);
+}
+
+.robot-scanning-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-cyan);
+}
+
+.robot-scanning-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(7, 11, 23, 0.9);
+  overflow: hidden;
+}
+
+.robot-scanning-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s linear;
+}
+
+.robot-all-found-pill {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(56, 229, 155, 0.14);
+  border: 1px solid rgba(56, 229, 155, 0.5);
+  color: var(--accent-mint);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ============================================================================
+   5. FULL MULTI-DEVICE RESPONSIVE OVERHAUL (4K → LAPTOP → IPAD → PHONES)
+   ============================================================================ */
+
+html,
+body,
+#root,
+.app-root {
+  height: 100dvh;
+  min-height: 100vh;
+}
+
+/* Safe-Area Insets for iPhone Dynamic Island / Notch / Home Bar & Pixel Gestures */
+.hud-top-bar.is-slim,
+.eva-top-bar {
+  top: max(8px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+}
+
+.hud-bottom-dock,
+.eva-bottom-dock {
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.mobile-stick-dock {
+  left: max(14px, env(safe-area-inset-left));
+  bottom: calc(165px + env(safe-area-inset-bottom));
+}
+
+.mobile-right-dock {
+  right: max(14px, env(safe-area-inset-right));
+  bottom: calc(165px + env(safe-area-inset-bottom));
+}
+
+.modal-backdrop,
+.title-overlay-shell {
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  padding-left: max(10px, env(safe-area-inset-left));
+  padding-right: max(10px, env(safe-area-inset-right));
+}
+
+/* Big Monitors / 4K Ergonomic Margins */
+@media (min-width: 1700px) {
+  .hud-top-bar.is-slim,
+  .eva-top-bar {
+    top: 14px;
+    left: 24px;
+    right: 24px;
+  }
+
+  .hud-bottom-dock,
+  .eva-bottom-dock {
+    left: 24px;
+    right: 24px;
+    bottom: 16px;
+  }
+}
+
+/* iPads & Tablets (<= 1024px) */
+@media (max-width: 1024px) {
+  .hud-top-right,
+  .eva-top-right {
+    overflow-x: auto;
+    scrollbar-width: none;
+    touch-action: pan-x;
+    max-width: 68vw;
+    padding-bottom: 2px;
+  }
+
+  .hud-top-right::-webkit-scrollbar,
+  .eva-top-right::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hud-top-right > *,
+  .eva-top-right > * {
+    flex-shrink: 0;
+  }
+}
+
+/* Tablets (768px–1024px): keep touch controls cleanly above the bottom avionics dock */
+@media (max-width: 1024px) and (min-width: 768px) {
+  .mobile-stick-dock,
+  .mobile-right-dock {
+    bottom: calc(205px + env(safe-area-inset-bottom));
+  }
+
+  .mobile-right-dock {
+    flex-direction: row-reverse;
+    align-items: flex-end;
+    gap: 10px;
+  }
+}
+
+/* Portrait Tablets & Medium Narrow Viewports (<= 860px) */
+@media (max-width: 860px) {
+  .pilot-split-body,
+  .stations-split-body,
+  .ship-split-body,
+  .robots-split-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pilot-controls-col,
+  .pilot-preview-col,
+  .stations-list-col,
+  .stations-detail-col,
+  .ship-controls-col,
+  .ship-preview-col,
+  .robots-list-col,
+  .robots-detail-col {
+    position: static;
+    top: auto;
+    overflow-y: visible;
+    padding-right: 0;
+    flex-shrink: 0;
+  }
+
+  /* Keep interactive 3D preview cleanly at top with zero sticky overlap */
+  .pilot-preview-col,
+  .ship-preview-col {
+    order: -1;
+  }
+
+  .pilot-3d-stage,
+  .ship-3d-stage,
+  .station-3d-stage,
+  .robot-3d-stage {
+    height: 240px;
+    min-height: 220px;
+    flex: none;
+  }
+
+  .ship-livery-grid {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+
+/* All iPhone & Pixel Phone Models (<= 767px) */
+@media (max-width: 767px) {
+  .hud-top-bar.is-slim,
+  .eva-top-bar {
+    gap: 6px;
+  }
+
+  .hud-bar-btn {
+    height: 30px;
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+
+  .hud-bar-btn.icon-only {
+    width: 30px;
+    padding: 0;
+  }
+
+  .planet-env-badge.is-compact-env,
+  .eva-resource-strip {
+    display: none;
+  }
+
+  .pilot-chip-name {
+    max-width: 64px;
+  }
+
+  /* Phone Flight HUD: pin compact Radar up top below top bar so bottom is 100% open for thumb controls */
+  .hud-bottom-dock {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+  }
+
+  .instrument-cluster.is-compact-cluster {
+    display: none;
+  }
+
+  .cockpit-radar-panel.is-minimal-card {
+    position: fixed;
+    top: calc(46px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 5px 8px;
+    gap: 8px;
+    z-index: 20;
+    pointer-events: auto;
+  }
+
+  .cockpit-radar-panel.is-minimal-card .radar-globe-wrap {
+    width: 92px;
+    height: 92px;
+  }
+
+  .cockpit-radar-panel.is-minimal-card .radar-telemetry-col {
+    min-width: 120px;
+    gap: 3px;
+  }
+
+  .stage-switch-bank.is-compact-bank {
+    width: 100%;
+    max-width: 390px;
+    padding: 4px;
+    gap: 4px;
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  .stage-switch-bank.is-compact-bank .stage-switch-btn {
+    padding: 5px 3px;
+    min-height: 36px;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .stage-switch-bank.is-compact-bank .stage-switch-btn.is-wide-btn {
+    grid-column: span 1;
+  }
+
+  .stage-switch-bank.is-compact-bank .switch-sub,
+  .stage-switch-bank.is-compact-bank .switch-keycap {
+    display: none;
+  }
+
+  .stage-switch-bank.is-compact-bank .switch-label {
+    font-size: 9.5px;
+  }
+
+  .hud-alert-stack {
+    top: calc(158px + env(safe-area-inset-top));
+    max-width: calc(100vw - 24px);
+  }
+
+  /* Emote bar moves neatly below EVA top bar so it never collides with touch controls */
+  .emote-bar {
+    top: calc(46px + env(safe-area-inset-top));
+    left: 50%;
+    bottom: auto;
+    padding: 4px 6px;
+    gap: 4px;
+  }
+
+  .emote-bar-btn {
+    padding: 4px 6px;
+    font-size: 13px;
+  }
+
+  .emote-bar-btn kbd {
+    display: none;
+  }
+
+  .emote-toast {
+    top: calc(92px + env(safe-area-inset-top));
+    left: 50%;
+    bottom: auto;
+  }
+
+  .construction-hud-card {
+    top: calc(92px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100vw - 24px);
+    max-width: 340px;
+  }
+
+  .eva-bottom-dock {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .eva-suit-panel.is-compact-suit {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+  }
+
+  .eva-action-bank.is-compact-eva-bank {
+    justify-content: center;
+  }
+
+  .mobile-stick-dock {
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    left: max(10px, env(safe-area-inset-left));
+  }
+
+  .mobile-right-dock {
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    right: max(10px, env(safe-area-inset-right));
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 7px;
+  }
+
+  .mobile-right-dock .mobile-hold-btn {
+    width: 56px;
+    height: 56px;
+    font-size: 9px;
+  }
+
+  .mobile-right-dock .mobile-throttle-track {
+    height: 92px;
+  }
+
+  /* Full-width, touch-scrollable Modals respecting Safe Areas */
+  .retro-modal,
+  .pilot-modal-split,
+  .stations-modal,
+  .ship-designer-modal,
+  .robots-modal,
+  .save-manager-modal,
+  .hangar-modal,
+  .radar-guide-modal {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
+  .title-console-card.is-v2-title {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 14px 14px;
+  }
+
+  .title-scenario-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .title-utility-grid.is-6-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .pilot-3d-stage,
+  .ship-3d-stage,
+  .station-3d-stage,
+  .robot-3d-stage {
+    height: 210px;
+    min-height: 200px;
+  }
+
+  .pilot-outfit-grid.is-compact-outfits {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .ship-livery-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .ship-parts-grid,
+  .ship-decal-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .wt-blocks-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .wt-block-full {
+    grid-column: span 1;
+  }
+
+  .walkthrough-overlay {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    top: calc(48px + env(safe-area-inset-top));
+  }
+}
+
+/* Narrow Phones (360px–430px: iPhone SE / 14 / 15 / 16 / Pixel) */
+@media (max-width: 430px) {
+  .pilot-outfit-grid.is-compact-outfits {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .pilot-emote-row {
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  .pilot-emote-label {
+    display: none;
+  }
+
+  .virtual-stick-base {
+    width: 98px;
+    height: 98px;
+  }
+}
+
+/* Short Phone Landscape (<= 520px height) */
+@media (max-height: 520px) {
+  .hud-top-bar.is-slim,
+  .eva-top-bar {
+    top: max(4px, env(safe-area-inset-top));
+  }
+
+  .hud-bar-btn {
+    height: 28px;
+    font-size: 10px;
+  }
+
+  /* Keep center rocket & sky clear: compact bottom-center radar + side-by-side right touch controls */
+  .instrument-cluster.is-compact-cluster,
+  .stage-switch-bank.is-compact-bank {
+    display: none;
+  }
+
+  .hud-bottom-dock {
+    display: flex;
+    justify-content: flex-start;
+    align-items: flex-end;
+    padding-left: 122px;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    pointer-events: none;
+  }
+
+  .cockpit-radar-panel.is-minimal-card {
+    position: static;
+    transform: none;
+    padding: 4px 8px;
+    gap: 6px;
+    pointer-events: auto;
+  }
+
+  .cockpit-radar-panel.is-minimal-card .radar-globe-wrap {
+    width: 78px;
+    height: 78px;
+  }
+
+  .cockpit-radar-panel.is-minimal-card .radar-telemetry-col {
+    min-width: 106px;
+    gap: 2px;
+  }
+
+  .virtual-stick-base {
+    width: 88px;
+    height: 88px;
+  }
+
+  .mobile-stick-dock {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    left: max(10px, env(safe-area-inset-left));
+  }
+
+  .mobile-right-dock {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    right: max(10px, env(safe-area-inset-right));
+    flex-direction: row-reverse;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .mobile-right-dock .mobile-hold-btn {
+    width: 52px;
+    height: 52px;
+    font-size: 8.5px;
+  }
+
+  .mobile-throttle-track {
+    height: 82px;
+  }
+
+  .modal-header,
+  .modal-footer {
+    padding: 8px 14px;
+  }
+
+  .pilot-3d-stage,
+  .ship-3d-stage,
+  .station-3d-stage,
+  .robot-3d-stage {
+    height: 180px;
+    min-height: 170px;
+  }
+}
+

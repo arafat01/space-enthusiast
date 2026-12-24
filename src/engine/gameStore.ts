@@ -6,6 +6,8 @@ import {
   isValidOutfitId,
 } from '../data/outfits';
 import { PLANET_ORDER, PLANETS, RESOURCE_META } from '../data/planets';
+import { ROBOT_CATALOG } from '../data/robots';
+import { DEFAULT_ROCKET_DESIGN, sanitizeRocketDesign } from '../data/rocketDesign';
 import {
   computeStationPerks,
   STATIONS,
@@ -18,6 +20,7 @@ import type {
   CameraMode,
   ControlInput,
   CrystalNode,
+  DeployedRobotState,
   DifficultyId,
   EmoteId,
   EvaState,
@@ -32,6 +35,7 @@ import type {
   RadarTelemetry,
   ResourceId,
   ResourceInventory,
+  RocketDesign,
   SavedEvaCheckpoint,
   SavedShipCheckpoint,
   SaveProgress,
@@ -131,8 +135,12 @@ export interface GameSnapshot {
   pilotModalOpen: boolean;
   stationsModalOpen: boolean;
   saveManagerOpen: boolean;
+  shipDesignerOpen: boolean;
+  robotsModalOpen: boolean;
   paused: boolean;
   pilot: PilotProfile;
+  rocketDesign: RocketDesign;
+  robots: Partial<Record<PlanetId, DeployedRobotState>>;
   controlsLearned: boolean;
   hudPreferences: HudPreferences;
   activeSlotId: string | null;
@@ -195,7 +203,8 @@ function createDefaultSave(
   difficulty: DifficultyId = 'normal',
   pilot?: PilotProfile,
   hudPreferences?: HudPreferences,
-  controlsLearned = false
+  controlsLearned = false,
+  rocketDesign?: RocketDesign
 ): SaveProgress {
   if (mode === 'freeflight') {
     return {
@@ -210,6 +219,16 @@ function createDefaultSave(
       currentLaunchpad: 'earth',
       totalLandings: 0,
       pilot: pilot ? { ...pilot } : { ...DEFAULT_PILOT_PROFILE },
+      rocketDesign: rocketDesign ? { ...rocketDesign } : { ...DEFAULT_ROCKET_DESIGN },
+      robots: {
+        earth: {
+          planetId: 'earth',
+          deployedAt: Date.now(),
+          exploreElapsedS: 0,
+          discoveredCount: 1,
+          unreadFacts: 1,
+        },
+      },
       controlsLearned,
       hudPreferences: hudPreferences ? { ...hudPreferences } : defaultHudPreferences(),
     };
@@ -233,6 +252,8 @@ function createDefaultSave(
     currentLaunchpad: 'earth',
     totalLandings: 0,
     pilot: pilot ? { ...pilot } : { ...DEFAULT_PILOT_PROFILE },
+    rocketDesign: rocketDesign ? { ...rocketDesign } : { ...DEFAULT_ROCKET_DESIGN },
+    robots: {},
     controlsLearned,
     hudPreferences: hudPreferences ? { ...hudPreferences } : defaultHudPreferences(),
   };
@@ -348,6 +369,55 @@ function sanitizeHudPreferences(raw: unknown, controlsLearned: boolean): HudPref
   };
 }
 
+function sanitizeDeployedRobots(
+  raw: unknown
+): Partial<Record<PlanetId, DeployedRobotState>> {
+  const out: Partial<Record<PlanetId, DeployedRobotState>> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const rec = raw as Record<string, unknown>;
+  for (const id of PLANET_ORDER) {
+    const entry = rec[id];
+    if (!entry || typeof entry !== 'object') continue;
+    const r = entry as Record<string, unknown>;
+    const maxFacts = ROBOT_CATALOG[id].factsEn.length;
+    const deployedAt =
+      typeof r.deployedAt === 'number' && Number.isFinite(r.deployedAt)
+        ? r.deployedAt
+        : Date.now();
+    const exploreElapsedS =
+      typeof r.exploreElapsedS === 'number' && Number.isFinite(r.exploreElapsedS)
+        ? Math.max(0, r.exploreElapsedS)
+        : 0;
+    const discoveredCount =
+      typeof r.discoveredCount === 'number' && Number.isFinite(r.discoveredCount)
+        ? MathUtils.clamp(Math.floor(r.discoveredCount), 1, maxFacts)
+        : 1;
+    const unreadFacts =
+      typeof r.unreadFacts === 'number' && Number.isFinite(r.unreadFacts)
+        ? MathUtils.clamp(Math.floor(r.unreadFacts), 0, discoveredCount)
+        : 0;
+    out[id] = {
+      planetId: id,
+      deployedAt,
+      exploreElapsedS,
+      discoveredCount,
+      unreadFacts,
+    };
+  }
+  return out;
+}
+
+function cloneRobotsMap(
+  robots: Partial<Record<PlanetId, DeployedRobotState>>
+): Partial<Record<PlanetId, DeployedRobotState>> {
+  const out: Partial<Record<PlanetId, DeployedRobotState>> = {};
+  for (const id of PLANET_ORDER) {
+    const r = robots[id];
+    if (r) out[id] = { ...r };
+  }
+  return out;
+}
+
 function sanitizeSaveProgress(raw: unknown): SaveProgress {
   if (!raw || typeof raw !== 'object') return createDefaultSave();
   const parsed = raw as Record<string, unknown>;
@@ -390,6 +460,8 @@ function sanitizeSaveProgress(raw: unknown): SaveProgress {
         ? Math.max(0, Math.floor(parsed.totalLandings))
         : 0,
     pilot: sanitizePilotProfile(parsed.pilot),
+    rocketDesign: sanitizeRocketDesign(parsed.rocketDesign),
+    robots: sanitizeDeployedRobots(parsed.robots),
     controlsLearned,
     hudPreferences: sanitizeHudPreferences(parsed.hudPreferences, controlsLearned),
   };
@@ -861,8 +933,12 @@ export class GameController {
   private pilotModalOpen = false;
   private stationsModalOpen = false;
   private saveManagerOpen = false;
+  private shipDesignerOpen = false;
+  private robotsModalOpen = false;
   private paused = false;
   private pilot: PilotProfile;
+  private rocketDesign: RocketDesign;
+  private robots: Partial<Record<PlanetId, DeployedRobotState>>;
   private controlsLearned: boolean;
   private hudPreferences: HudPreferences;
   private discoveryBanner: DiscoveryBanner | null = null;
@@ -905,6 +981,8 @@ export class GameController {
     this.currentLaunchpad = saved.currentLaunchpad;
     this.totalLandings = saved.totalLandings;
     this.pilot = { ...saved.pilot };
+    this.rocketDesign = { ...saved.rocketDesign };
+    this.robots = cloneRobotsMap(saved.robots);
     this.controlsLearned = saved.controlsLearned;
     this.hudPreferences = { ...saved.hudPreferences };
 
@@ -1019,8 +1097,12 @@ export class GameController {
       pilotModalOpen: this.pilotModalOpen,
       stationsModalOpen: this.stationsModalOpen,
       saveManagerOpen: this.saveManagerOpen,
+      shipDesignerOpen: this.shipDesignerOpen,
+      robotsModalOpen: this.robotsModalOpen,
       paused: this.paused,
       pilot: { ...this.pilot },
+      rocketDesign: { ...this.rocketDesign },
+      robots: cloneRobotsMap(this.robots),
       controlsLearned: this.controlsLearned,
       hudPreferences: { ...this.hudPreferences },
       activeSlotId: this.activeSlotId,
@@ -1054,6 +1136,8 @@ export class GameController {
       currentLaunchpad: this.currentLaunchpad,
       totalLandings: this.totalLandings,
       pilot: { ...this.pilot },
+      rocketDesign: { ...this.rocketDesign },
+      robots: cloneRobotsMap(this.robots),
       controlsLearned: this.controlsLearned,
       hudPreferences: { ...this.hudPreferences },
     };
@@ -1134,6 +1218,8 @@ export class GameController {
     this.pilotModalOpen = false;
     this.stationsModalOpen = false;
     this.saveManagerOpen = false;
+    this.shipDesignerOpen = false;
+    this.robotsModalOpen = false;
   }
 
   private applyDifficultySpecToShip(): void {
@@ -1341,7 +1427,8 @@ export class GameController {
       difficulty,
       this.pilot,
       this.hudPreferences,
-      this.controlsLearned
+      this.controlsLearned,
+      this.rocketDesign
     );
 
     const sameModeCount = this.saveSlots.filter((s) => s.mode === mode).length;
@@ -1365,6 +1452,8 @@ export class GameController {
     this.flagsPlanted = [...fresh.flagsPlanted];
     this.currentLaunchpad = fresh.currentLaunchpad;
     this.totalLandings = 0;
+    this.rocketDesign = { ...fresh.rocketDesign };
+    this.robots = cloneRobotsMap(fresh.robots);
     this.playTimeS = 0;
     this.autoSaveTimer = 0;
     this.activeConstruction = null;
@@ -1446,6 +1535,8 @@ export class GameController {
     this.currentLaunchpad = prog.currentLaunchpad;
     this.totalLandings = prog.totalLandings;
     this.pilot = { ...prog.pilot };
+    this.rocketDesign = { ...prog.rocketDesign };
+    this.robots = cloneRobotsMap(prog.robots);
     this.controlsLearned = prog.controlsLearned;
     this.hudPreferences = { ...prog.hudPreferences };
     this.playTimeS = slot.playTimeS;
@@ -1790,12 +1881,60 @@ export class GameController {
     };
   }
 
+  private tickRobots(dt: number): void {
+    let anyDiscovery = false;
+    let changed = false;
+    const nextRobots: Partial<Record<PlanetId, DeployedRobotState>> = { ...this.robots };
+
+    for (const planetId of PLANET_ORDER) {
+      const bot = this.robots[planetId];
+      if (!bot) continue;
+
+      const bp = ROBOT_CATALOG[planetId];
+      const maxFacts = bp.factsEn.length;
+      const nextElapsed = bot.exploreElapsedS + dt;
+      let nextDiscovered = bot.discoveredCount;
+      let nextUnread = bot.unreadFacts;
+
+      while (
+        nextDiscovered < maxFacts &&
+        nextElapsed >= nextDiscovered * bp.discoveryIntervalS
+      ) {
+        nextDiscovered += 1;
+        nextUnread += 1;
+        anyDiscovery = true;
+        this.emitSound('CHECKPOINT_SAVED');
+        this.pushAlert(
+          'info',
+          `🤖 ${bp.code} "${bp.nameEn}" — NEW ${PLANETS[planetId].name.toUpperCase()} FACT!`,
+          `Open Explorer Robots to read discovery #${nextDiscovered}`,
+          5.5
+        );
+      }
+
+      nextRobots[planetId] = {
+        ...bot,
+        exploreElapsedS: nextElapsed,
+        discoveredCount: nextDiscovered,
+        unreadFacts: nextUnread,
+      };
+      changed = true;
+    }
+
+    if (changed) {
+      this.robots = nextRobots;
+    }
+    if (anyDiscovery) {
+      this.saveProgress();
+    }
+  }
+
   update(dt: number, input: ControlInput, interactHold: boolean): void {
     const clampedDt = Math.min(0.1, Math.max(0, dt));
     if (clampedDt === 0) return;
 
     // Pause simulation completely whenever menus, walkthrough, radar guide, pilot customizer,
-    // stations directory, save manager, or hangar are open
+    // stations directory, save manager, ship designer, robots modal, or hangar are open
     if (
       this.screen !== 'PLAYING' ||
       this.failure !== null ||
@@ -1805,7 +1944,9 @@ export class GameController {
       this.hangarOpen ||
       this.pilotModalOpen ||
       this.stationsModalOpen ||
-      this.saveManagerOpen
+      this.saveManagerOpen ||
+      this.shipDesignerOpen ||
+      this.robotsModalOpen
     ) {
       this.accumulator = 0;
       return;
@@ -1818,6 +1959,9 @@ export class GameController {
 
     // Advance on-planet station construction cleanly in real time (or 4x fast-forward)
     this.tickStationConstruction(clampedDt);
+
+    // Continuously explore & unlock planet facts for all deployed WALL-E robots in background
+    this.tickRobots(clampedDt);
 
     const perks = this.getStationPerks();
 
@@ -2697,6 +2841,113 @@ export class GameController {
     this.notify();
   }
 
+  setShipDesignerOpen(open: boolean): void {
+    if (open) this.closeAllModals();
+    this.shipDesignerOpen = open;
+    this.emitSound('UI_CLICK');
+    this.notify();
+  }
+
+  setRobotsModalOpen(open: boolean): void {
+    if (open) this.closeAllModals();
+    this.robotsModalOpen = open;
+    this.emitSound('UI_CLICK');
+    this.notify();
+  }
+
+  setRocketDesign(patch: Partial<RocketDesign>): void {
+    const merged = sanitizeRocketDesign({
+      ...this.rocketDesign,
+      ...patch,
+    });
+    if (typeof patch.name === 'string') {
+      // Allow editing / clearing the ship name field cleanly up to 22 chars
+      merged.name = patch.name.slice(0, 22);
+    }
+    this.rocketDesign = merged;
+    this.emitSound('UI_CLICK');
+    this.saveProgress();
+    this.notify();
+  }
+
+  deployRobot(planetId: PlanetId): void {
+    if (!this.outposts.includes(planetId)) {
+      this.pushAlert(
+        'warning',
+        'STATION REQUIRED',
+        `Build ${STATIONS[planetId].nameEn} on ${PLANETS[planetId].name} first to deploy its robot.`
+      );
+      this.notify();
+      return;
+    }
+    if (this.robots[planetId]) {
+      return;
+    }
+
+    const bp = ROBOT_CATALOG[planetId];
+    if (this.mode !== 'freeflight') {
+      const combined = combineInventories(this.resources, this.tripCargo);
+      if (!canAfford(combined, bp.cost)) {
+        this.pushAlert(
+          'warning',
+          'INSUFFICIENT RESOURCES',
+          `Gather more minerals to deploy ${bp.code} "${bp.nameEn}".`
+        );
+        this.notify();
+        return;
+      }
+
+      const nextResources = { ...this.resources };
+      const nextTripCargo = { ...this.tripCargo };
+      for (const [k, rawCost] of Object.entries(bp.cost)) {
+        const resId = k as ResourceId;
+        let remaining = rawCost ?? 0;
+        const fromBank = Math.min(nextResources[resId], remaining);
+        nextResources[resId] -= fromBank;
+        remaining -= fromBank;
+        if (remaining > 0) {
+          nextTripCargo[resId] = Math.max(0, nextTripCargo[resId] - remaining);
+        }
+      }
+      this.resources = nextResources;
+      this.tripCargo = nextTripCargo;
+    }
+
+    this.robots = {
+      ...this.robots,
+      [planetId]: {
+        planetId,
+        deployedAt: Date.now(),
+        exploreElapsedS: 0,
+        discoveredCount: 1,
+        unreadFacts: 1,
+      },
+    };
+
+    this.emitSound('UPGRADE_BOUGHT');
+    this.pushAlert(
+      'success',
+      `🤖 ${bp.code} "${bp.nameEn.toUpperCase()}" DEPLOYED!`,
+      `Now exploring ${PLANETS[planetId].name} — discovery #1 ready to read!`
+    );
+    this.saveProgress();
+    this.notify();
+  }
+
+  markRobotRead(planetId: PlanetId): void {
+    const bot = this.robots[planetId];
+    if (!bot || bot.unreadFacts === 0) return;
+    this.robots = {
+      ...this.robots,
+      [planetId]: {
+        ...bot,
+        unreadFacts: 0,
+      },
+    };
+    this.saveProgress();
+    this.notify();
+  }
+
   setPilotProfile(patch: Partial<PilotProfile>): void {
     const next: PilotProfile = { ...this.pilot };
     if (typeof patch.nickname === 'string') {
@@ -2762,6 +3013,8 @@ export class GameController {
     this.currentLaunchpad = fresh.currentLaunchpad;
     this.totalLandings = fresh.totalLandings;
     this.pilot = { ...fresh.pilot };
+    this.rocketDesign = { ...fresh.rocketDesign };
+    this.robots = cloneRobotsMap(fresh.robots);
     this.controlsLearned = fresh.controlsLearned;
     this.hudPreferences = { ...fresh.hudPreferences };
     this.saveSlots = [];

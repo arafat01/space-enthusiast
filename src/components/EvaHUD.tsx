@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Bot,
   Building2,
   Check,
   Flag,
@@ -7,6 +8,7 @@ import {
   FolderOpen,
   Gem,
   Home,
+  Paintbrush,
   Pickaxe,
   Rocket,
   SlidersHorizontal,
@@ -45,8 +47,12 @@ export interface EvaHUDProps {
   hudPreferences?: HudPreferences;
   mode?: GameMode;
   activeConstruction?: StationConstructionState | null;
+  robotsCount?: number;
+  unreadRobotFacts?: number;
   onUpdateHudPreferences?: (patch: Partial<HudPreferences>) => void;
   onOpenPilotModal?: () => void;
+  onOpenShipDesigner?: () => void;
+  onOpenRobots?: () => void;
   onReturnToMenu?: () => void;
   onTriggerEmote?: (emote: EmoteId) => void;
   onToggleFastForward?: () => void;
@@ -95,8 +101,12 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
   hudPreferences,
   mode = 'campaign',
   activeConstruction = null,
+  robotsCount = 0,
+  unreadRobotFacts = 0,
   onUpdateHudPreferences,
   onOpenPilotModal,
+  onOpenShipDesigner,
+  onOpenRobots,
   onReturnToMenu,
   onTriggerEmote,
   onToggleFastForward,
@@ -197,6 +207,33 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
             >
               <Building2 size={13} />
               <span className="mono">{builtCount}/6</span>
+            </button>
+          )}
+
+          {onOpenRobots && (
+            <button
+              type="button"
+              className={`hud-bar-btn btn-robots-pill ${
+                unreadRobotFacts > 0 ? 'has-unread-pulse' : ''
+              }`}
+              onClick={onOpenRobots}
+              title={t('hud.robotsTip')}
+            >
+              <Bot size={13} />
+              <span className="mono">{robotsCount}/6</span>
+              {unreadRobotFacts > 0 && <span className="unread-dot-pip" />}
+            </button>
+          )}
+
+          {onOpenShipDesigner && (
+            <button
+              type="button"
+              className="hud-bar-btn icon-only btn-ship-designer-icon"
+              onClick={onOpenShipDesigner}
+              title={t('hud.shipTip')}
+              aria-label={t('ship.title')}
+            >
+              <Paintbrush size={14} />
             </button>
           )}
 

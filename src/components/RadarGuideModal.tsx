@@ -93,7 +93,7 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
             <h3 className="guide-section-title">{t('guide.sec1')}</h3>
             <div className="guide-key-grid">
               <div className="guide-key-card">
-                <svg className="guide-mini-svg" viewBox="0 0 64 64" aria-hidden="true">
+                <svg className="guide-mini-svg" viewBox="0 0 64 64" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
                   <circle cx="32" cy="32" r="28" fill="#0B1328" stroke="#2B3B5E" strokeWidth="1.5" />
                   <line x1="32" y1="32" x2="45" y2="19" stroke="#2CE6FF" strokeWidth="1.5" strokeDasharray="3 2" />
                   <circle cx="45" cy="19" r="9" fill="rgba(44,230,255,0.22)" />
@@ -107,7 +107,7 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
               </div>
 
               <div className="guide-key-card">
-                <svg className="guide-mini-svg" viewBox="0 0 64 64" aria-hidden="true">
+                <svg className="guide-mini-svg" viewBox="0 0 64 64" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
                   <circle cx="32" cy="32" r="28" fill="#0B1328" stroke="#2B3B5E" strokeWidth="1.5" />
                   <line x1="32" y1="32" x2="14" y2="44" stroke="#FFB020" strokeWidth="1.2" strokeDasharray="2 3" />
                   <g transform="translate(12, 46) rotate(145)">
@@ -126,7 +126,7 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
               </div>
 
               <div className="guide-key-card">
-                <svg className="guide-mini-svg" viewBox="0 0 64 64" aria-hidden="true">
+                <svg className="guide-mini-svg" viewBox="0 0 64 64" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
                   <circle cx="32" cy="32" r="28" fill="#0B1328" stroke="#2B3B5E" strokeWidth="1.5" />
                   <rect x="21" y="21" width="22" height="22" rx="3" fill="none" stroke="#38E59B" strokeWidth="1.5" />
                   <line x1="16" y1="32" x2="26" y2="32" stroke="#38E59B" strokeWidth="1.6" />
@@ -142,7 +142,7 @@ export const RadarGuideModal: React.FC<RadarGuideModalProps> = ({
               </div>
 
               <div className="guide-key-card">
-                <svg className="guide-mini-svg" viewBox="0 0 64 64" aria-hidden="true">
+                <svg className="guide-mini-svg" viewBox="0 0 64 64" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
                   <circle cx="32" cy="32" r="28" fill="#0B1328" stroke="#2B3B5E" strokeWidth="1.5" />
                   <g transform="translate(32, 32)">
                     <circle cx="0" cy="0" r="10" fill="rgba(255,138,56,0.18)" stroke="#FF8A38" strokeWidth="2" />

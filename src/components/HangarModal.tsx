@@ -7,6 +7,7 @@ import {
   Fuel,
   Lock,
   MapPin,
+  Paintbrush,
   Rocket,
   Shield,
   Wrench,
@@ -22,6 +23,7 @@ export interface HangarModalProps {
   progress: SaveProgress;
   onBuyUpgrade: (key: UpgradeKey) => void;
   onLaunchFromOutpost: (planetId: PlanetId) => void;
+  onOpenShipDesigner?: () => void;
   onClose: () => void;
 }
 
@@ -47,6 +49,7 @@ export const HangarModal: React.FC<HangarModalProps> = ({
   progress,
   onBuyUpgrade,
   onLaunchFromOutpost,
+  onOpenShipDesigner,
   onClose,
 }) => {
   const {
@@ -92,14 +95,26 @@ export const HangarModal: React.FC<HangarModalProps> = ({
               {t('hangar.title')}
             </h2>
           </div>
-          <button
-            type="button"
-            className="modal-close-btn"
-            onClick={onClose}
-            aria-label="Close Hangar"
-          >
-            <X size={18} />
-          </button>
+          <div className="hangar-header-actions">
+            {onOpenShipDesigner && (
+              <button
+                type="button"
+                className="btn-hangar-customize"
+                onClick={onOpenShipDesigner}
+              >
+                <Paintbrush size={14} />
+                <span>{t('ship.customizeBtn')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="modal-close-btn"
+              onClick={onClose}
+              aria-label="Close Hangar"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         {/* Collected Resources Strip */}

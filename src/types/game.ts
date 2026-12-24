@@ -1,5 +1,27 @@
 import type { CharacterSizeId, OutfitId, PilotProfile } from '../data/outfits';
-export type { CharacterSizeId, OutfitId, PilotProfile };
+import type { DeployedRobotState } from '../data/robots';
+import type {
+  RocketBoosterStyle,
+  RocketDecalId,
+  RocketDesign,
+  RocketFinStyle,
+  RocketLiveryId,
+  RocketNoseStyle,
+  RocketPlumeId,
+} from '../data/rocketDesign';
+export type {
+  CharacterSizeId,
+  DeployedRobotState,
+  OutfitId,
+  PilotProfile,
+  RocketBoosterStyle,
+  RocketDecalId,
+  RocketDesign,
+  RocketFinStyle,
+  RocketLiveryId,
+  RocketNoseStyle,
+  RocketPlumeId,
+};
 
 export type PlanetId = 'earth' | 'moon' | 'mars' | 'venus' | 'mercury' | 'titan';
 export type ResourceId = 'he3' | 'feIce' | 'sul' | 'ti' | 'ch4';
@@ -318,6 +340,8 @@ export interface SaveProgress {
   currentLaunchpad: PlanetId;
   totalLandings: number;
   pilot: PilotProfile;
+  rocketDesign: RocketDesign;
+  robots: Partial<Record<PlanetId, DeployedRobotState>>;
   controlsLearned: boolean;
   hudPreferences: HudPreferences;
 }

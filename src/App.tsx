@@ -7,7 +7,9 @@ import { DiscoveryBanner, FailureModal, TitleOverlay } from './components/Missio
 import { MobileControls } from './components/MobileControls';
 import { PilotCustomizerModal } from './components/PilotCustomizerModal';
 import { RadarGuideModal } from './components/RadarGuideModal';
+import { RobotsModal } from './components/RobotsModal';
 import { SaveManagerModal } from './components/SaveManagerModal';
+import { ShipDesignerModal } from './components/ShipDesignerModal';
 import { StationsModal } from './components/StationsModal';
 import { WalkthroughModal, type SpotlightTarget } from './components/WalkthroughModal';
 import { PLANETS, RESOURCE_META } from './data/planets';
@@ -211,6 +213,8 @@ export default function App() {
           snapBefore.pilotModalOpen ||
           snapBefore.stationsModalOpen ||
           snapBefore.saveManagerOpen ||
+          snapBefore.shipDesignerOpen ||
+          snapBefore.robotsModalOpen ||
           snapBefore.failure !== null)
       ) {
         renderer.exitPointerLock();
@@ -284,6 +288,8 @@ export default function App() {
         outposts: snap.outposts,
         crystals: snap.crystals,
         pilot: snap.pilot,
+        rocketDesign: snap.rocketDesign,
+        robots: snap.robots,
         activeConstruction: snap.activeConstruction,
         stationLocations: snap.stationLocations,
         dt,
@@ -340,7 +346,9 @@ export default function App() {
       const snap = controller.getSnapshot();
 
       if (e.code === 'Escape') {
-        if (snap.saveManagerOpen) controller.setSaveManagerOpen(false);
+        if (snap.robotsModalOpen) controller.setRobotsModalOpen(false);
+        else if (snap.shipDesignerOpen) controller.setShipDesignerOpen(false);
+        else if (snap.saveManagerOpen) controller.setSaveManagerOpen(false);
         else if (snap.stationsModalOpen) controller.setStationsModalOpen(false);
         else if (snap.pilotModalOpen) controller.setPilotModalOpen(false);
         else if (snap.walkthroughOpen) controller.setWalkthroughOpen(false);
@@ -353,7 +361,9 @@ export default function App() {
         isTyping ||
         snap.pilotModalOpen ||
         snap.stationsModalOpen ||
-        snap.saveManagerOpen
+        snap.saveManagerOpen ||
+        snap.shipDesignerOpen ||
+        snap.robotsModalOpen
       ) {
         return;
       }
@@ -498,6 +508,8 @@ export default function App() {
       currentLaunchpad: snapshot.currentLaunchpad,
       totalLandings: snapshot.totalLandings,
       pilot: snapshot.pilot,
+      rocketDesign: snapshot.rocketDesign,
+      robots: snapshot.robots,
       controlsLearned: snapshot.controlsLearned,
       hudPreferences: snapshot.hudPreferences,
     }),
@@ -584,8 +596,24 @@ export default function App() {
     snapshot.discoveredPlanets.length > 1 ||
     snapshot.outposts.length > 1;
 
+  const deployedRobotValues = Object.values(snapshot.robots).filter(Boolean);
+  const robotsCount = deployedRobotValues.length;
+  const unreadRobotFacts = deployedRobotValues.reduce(
+    (sum, r) => sum + (r?.unreadFacts ?? 0),
+    0
+  );
+
   return (
-    <div className="app-root" style={{ position: 'relative', width: '100vw', height: '100vh', overflow: 'hidden', background: '#0B1020' }}>
+    <div
+      className="app-root"
+      style={{
+        position: 'relative',
+        width: '100vw',
+        height: '100dvh',
+        overflow: 'hidden',
+        background: '#0B1020',
+      }}
+    >
       {/* Live 3D Three.js WebGL Viewport */}
       <div
         ref={containerRef}
@@ -603,6 +631,9 @@ export default function App() {
           mode={snapshot.mode}
           saveSlots={snapshot.saveSlots}
           activeSlotId={snapshot.activeSlotId}
+          rocketDesign={snapshot.rocketDesign}
+          robotsCount={robotsCount}
+          unreadRobotFacts={unreadRobotFacts}
           onSelectDifficulty={(d) => {
             soundRef.current?.unlock();
             controllerRef.current!.setDifficulty(d);
@@ -644,6 +675,14 @@ export default function App() {
             soundRef.current?.unlock();
             controllerRef.current!.setSaveManagerOpen(true);
           }}
+          onOpenShipDesigner={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.setShipDesignerOpen(true);
+          }}
+          onOpenRobots={() => {
+            soundRef.current?.unlock();
+            controllerRef.current!.setRobotsModalOpen(true);
+          }}
           onResetProgress={() => {
             soundRef.current?.unlock();
             controllerRef.current!.resetSave();
@@ -674,12 +713,16 @@ export default function App() {
           mode={snapshot.mode}
           activeConstruction={snapshot.activeConstruction}
           outpostsCount={snapshot.outposts.length}
+          robotsCount={robotsCount}
+          unreadRobotFacts={unreadRobotFacts}
           onUpdateHudPreferences={(patch) =>
             controllerRef.current!.setHudPreferences(patch)
           }
           onOpenPilotModal={() => controllerRef.current!.setPilotModalOpen(true)}
           onOpenStations={() => controllerRef.current!.setStationsModalOpen(true)}
           onOpenSaves={() => controllerRef.current!.setSaveManagerOpen(true)}
+          onOpenShipDesigner={() => controllerRef.current!.setShipDesignerOpen(true)}
+          onOpenRobots={() => controllerRef.current!.setRobotsModalOpen(true)}
           onToggleFastForward={() =>
             controllerRef.current!.toggleConstructionFastForward()
           }
@@ -720,12 +763,16 @@ export default function App() {
           hudPreferences={snapshot.hudPreferences}
           mode={snapshot.mode}
           activeConstruction={snapshot.activeConstruction}
+          robotsCount={robotsCount}
+          unreadRobotFacts={unreadRobotFacts}
           onUpdateHudPreferences={(patch) =>
             controllerRef.current!.setHudPreferences(patch)
           }
           onOpenPilotModal={() => controllerRef.current!.setPilotModalOpen(true)}
           onOpenStations={() => controllerRef.current!.setStationsModalOpen(true)}
           onOpenSaves={() => controllerRef.current!.setSaveManagerOpen(true)}
+          onOpenShipDesigner={() => controllerRef.current!.setShipDesignerOpen(true)}
+          onOpenRobots={() => controllerRef.current!.setRobotsModalOpen(true)}
           onTriggerEmote={(emote) => controllerRef.current!.triggerEmote(emote)}
           onToggleFastForward={() =>
             controllerRef.current!.toggleConstructionFastForward()
@@ -750,6 +797,8 @@ export default function App() {
         !snapshot.pilotModalOpen &&
         !snapshot.stationsModalOpen &&
         !snapshot.saveManagerOpen &&
+        !snapshot.shipDesignerOpen &&
+        !snapshot.robotsModalOpen &&
         !snapshot.failure && (
           <MobileControls
             mode={snapshot.eva.active ? 'EVA' : 'FLIGHT'}
@@ -782,6 +831,29 @@ export default function App() {
         pilot={snapshot.pilot}
         onUpdatePilot={(patch) => controllerRef.current!.setPilotProfile(patch)}
         onClose={() => controllerRef.current!.setPilotModalOpen(false)}
+      />
+
+      {/* Spaceship Designer Workshop + Interactive 3D Rocket Preview */}
+      <ShipDesignerModal
+        open={snapshot.shipDesignerOpen}
+        design={snapshot.rocketDesign}
+        onUpdateDesign={(patch) => controllerRef.current!.setRocketDesign(patch)}
+        onClose={() => controllerRef.current!.setShipDesignerOpen(false)}
+      />
+
+      {/* WALL-E Planet Explorer Robots & Discovered Planet Facts Modal */}
+      <RobotsModal
+        open={snapshot.robotsModalOpen}
+        robots={snapshot.robots}
+        outposts={snapshot.outposts}
+        resources={availableResources}
+        mode={snapshot.mode}
+        onDeployRobot={(planetId) => {
+          soundRef.current?.unlock();
+          controllerRef.current!.deployRobot(planetId);
+        }}
+        onMarkRead={(planetId) => controllerRef.current!.markRobotRead(planetId)}
+        onClose={() => controllerRef.current!.setRobotsModalOpen(false)}
       />
 
       {/* Space Stations Showcase & Interactive 3D Blueprint Modal */}
@@ -842,6 +914,10 @@ export default function App() {
         progress={saveProgress}
         onBuyUpgrade={handleBuyUpgrade}
         onLaunchFromOutpost={handleLaunchFromOutpost}
+        onOpenShipDesigner={() => {
+          controllerRef.current!.setHangarOpen(false);
+          controllerRef.current!.setShipDesignerOpen(true);
+        }}
         onClose={() => controllerRef.current!.setHangarOpen(false)}
       />
 

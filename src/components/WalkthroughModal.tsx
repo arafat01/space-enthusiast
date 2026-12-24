@@ -346,7 +346,7 @@ function renderLessonIllustration(lessonId: string, lang: Lang) {
   switch (lessonId) {
     case 'launch':
       return (
-        <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
+        <svg viewBox="0 0 260 112" preserveAspectRatio="xMidYMid meet" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
           <line x1="20" y1="96" x2="110" y2="96" stroke="#3B507A" strokeWidth="2" />
           <g transform="translate(62, 54)">
@@ -380,7 +380,7 @@ function renderLessonIllustration(lessonId: string, lang: Lang) {
 
     case 'steering':
       return (
-        <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
+        <svg viewBox="0 0 260 112" preserveAspectRatio="xMidYMid meet" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
           <path d="M48 86 Q 112 28, 206 38" fill="none" stroke="#2CE6FF" strokeWidth="2" strokeDasharray="5 4" />
           <circle cx="212" cy="38" r="14" fill="#247BA0" stroke="#2CE6FF" strokeWidth="1.8" />
@@ -410,7 +410,7 @@ function renderLessonIllustration(lessonId: string, lang: Lang) {
 
     case 'boosters':
       return (
-        <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
+        <svg viewBox="0 0 260 112" preserveAspectRatio="xMidYMid meet" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
           <g transform="translate(88, 56)">
             <path d="M0 -34 L9 -16 L9 24 L-9 24 L-9 -16 Z" fill="#F4F1EA" />
@@ -440,7 +440,7 @@ function renderLessonIllustration(lessonId: string, lang: Lang) {
 
     case 'fairing':
       return (
-        <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
+        <svg viewBox="0 0 260 112" preserveAspectRatio="xMidYMid meet" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
           <path d="M0 90 Q 130 68, 260 90 L 260 112 L 0 112 Z" fill="rgba(44, 230, 255, 0.16)" />
           <path d="M0 90 Q 130 68, 260 90" fill="none" stroke="#2CE6FF" strokeWidth="1.2" strokeDasharray="4 3" />
@@ -468,7 +468,7 @@ function renderLessonIllustration(lessonId: string, lang: Lang) {
 
     case 'radar':
       return (
-        <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
+        <svg viewBox="0 0 260 112" preserveAspectRatio="xMidYMid meet" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
           <g transform="translate(60, 56)">
             <circle cx="0" cy="0" r="42" fill="#0D162E" stroke="#38E59B" strokeWidth="3.5" />
@@ -498,7 +498,7 @@ function renderLessonIllustration(lessonId: string, lang: Lang) {
 
     case 'brake':
       return (
-        <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
+        <svg viewBox="0 0 260 112" preserveAspectRatio="xMidYMid meet" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
           <g transform="translate(56, 56)">
             <circle cx="0" cy="0" r="36" fill="#0D162E" stroke="#1E2942" strokeWidth="7" />
@@ -524,7 +524,7 @@ function renderLessonIllustration(lessonId: string, lang: Lang) {
 
     case 'heat':
       return (
-        <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
+        <svg viewBox="0 0 260 112" preserveAspectRatio="xMidYMid meet" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
           <path d="M30 76 Q 66 24, 102 76" fill="none" stroke="#FF5A26" strokeWidth="4" opacity="0.85" />
           <path d="M38 82 Q 66 38, 94 82" fill="none" stroke="#FFB020" strokeWidth="2.5" />
@@ -557,7 +557,7 @@ function renderLessonIllustration(lessonId: string, lang: Lang) {
 
     case 'chute':
       return (
-        <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
+        <svg viewBox="0 0 260 112" preserveAspectRatio="xMidYMid meet" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
           <text x="12" y="18" fill="#38E59B" fontSize="8.5" fontFamily="JetBrains Mono, monospace" fontWeight="700">
             {ru ? 'ЕСТЬ ВОЗДУХ (Марс)' : 'WITH AIR (Mars/Titan)'}
@@ -594,7 +594,7 @@ function renderLessonIllustration(lessonId: string, lang: Lang) {
     case 'eva':
     default:
       return (
-        <svg viewBox="0 0 260 112" className="wt-svg" aria-hidden="true">
+        <svg viewBox="0 0 260 112" preserveAspectRatio="xMidYMid meet" className="wt-svg" aria-hidden="true">
           <rect x="0" y="0" width="260" height="112" rx="8" fill="#0A1122" />
           <path d="M0 92 Q 130 82, 260 92 L260 112 L0 112 Z" fill="#1E2942" />
           <g transform="translate(48, 68)">

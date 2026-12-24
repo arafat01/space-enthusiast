@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PLANETS, PLANET_ORDER, RESOURCE_META, SATURN_BACKDROP, SUN_CONFIG } from '../data/planets';
 import type {
   CrystalNode,
+  DeployedRobotState,
   EvaState,
   PlanetConfig,
   PlanetId,
@@ -10,6 +11,7 @@ import type {
   StationLocation,
   Vec3Tuple,
 } from '../types/game';
+import { RoverModel } from './RoverModel';
 import { createSpaceStationModel, type SpaceStationHandle } from './StationFactory';
 
 const COLOR_CERAMIC = '#F4F1EA';
@@ -2452,6 +2454,7 @@ export class SolarSystemWorld {
   private readonly earthBeaconMat: THREE.MeshBasicMaterial;
   private readonly earthRadarDish: THREE.Object3D;
   private readonly outposts = new Map<PlanetId, SpaceStationHandle>();
+  private readonly rovers = new Map<PlanetId, { model: RoverModel; phaseOffset: number; patrolClock: number }>();
 
   // Active Live 4-Stage Autonomous Drone Construction Site
   private constructionRig: {
@@ -2509,6 +2512,13 @@ export class SolarSystemWorld {
   private readonly tmpPatchQuat = new THREE.Quaternion();
   private readonly tmpPatchScale = new THREE.Vector3();
   private readonly tmpPatchMat = new THREE.Matrix4();
+  private readonly tmpRoverRef = new THREE.Vector3();
+  private readonly tmpRoverEast = new THREE.Vector3();
+  private readonly tmpRoverNorth = new THREE.Vector3();
+  private readonly tmpRoverPos = new THREE.Vector3();
+  private readonly tmpRoverFwd = new THREE.Vector3();
+  private readonly tmpRoverBasisX = new THREE.Vector3();
+  private readonly tmpRoverMat = new THREE.Matrix4();
 
   constructor() {
     this.group = new THREE.Group();
@@ -3594,6 +3604,121 @@ export class SolarSystemWorld {
     posAttr.needsUpdate = true;
   }
 
+  /**
+   * Keeps deployed WALL-E style planet explorer robots patrolling right around each planet's
+   * Space Station (11.5–21.5 m closed organic loop — stays outside central launchpad ring and
+   * never wanders far away), alternating 7s rolling exploration with 3.5s curious scan pauses.
+   */
+  public syncRobots(
+    robots: Partial<Record<PlanetId, DeployedRobotState>> | undefined,
+    stationLocations: Partial<Record<PlanetId, StationLocation>> | undefined,
+    elapsedTime: number,
+    dt: number
+  ): void {
+    const activeIds = new Set<PlanetId>();
+    if (robots) {
+      for (const id of PLANET_ORDER) {
+        if (robots[id]) {
+          activeIds.add(id);
+        }
+      }
+    }
+
+    // Remove & dispose rovers that were deleted or reset
+    for (const [id, entry] of this.rovers.entries()) {
+      if (!activeIds.has(id)) {
+        this.group.remove(entry.model.group);
+        entry.model.dispose();
+        this.rovers.delete(id);
+      }
+    }
+
+    const safeDt = Math.min(Math.max(dt, 0.001), 0.1);
+
+    for (const id of activeIds) {
+      let entry = this.rovers.get(id);
+      if (!entry) {
+        const model = new RoverModel(id);
+        this.group.add(model.group);
+        entry = {
+          model,
+          phaseOffset: PLANET_ORDER.indexOf(id) * 1.15,
+          patrolClock: PLANET_ORDER.indexOf(id) * 2.4,
+        };
+        this.rovers.set(id, entry);
+      }
+
+      const cfg = PLANETS[id];
+      const customLoc = stationLocations?.[id];
+
+      // Station center anchor & canonical local tangent basis (east, north)
+      if (customLoc) {
+        this.tmpAnchor.set(customLoc.position.x, customLoc.position.y, customLoc.position.z);
+        this.tmpNormal.set(customLoc.normal.x, customLoc.normal.y, customLoc.normal.z).normalize();
+      } else {
+        this.tmpAnchor.set(cfg.position.x, cfg.position.y + cfg.radius, cfg.position.z);
+        this.tmpNormal.set(0, 1, 0);
+      }
+
+      if (Math.abs(this.tmpNormal.z) < 0.92) {
+        this.tmpRoverRef.set(0, 0, -1);
+      } else {
+        this.tmpRoverRef.set(0, 1, 0);
+      }
+      this.tmpRoverEast.crossVectors(this.tmpRoverRef, this.tmpNormal).normalize();
+      this.tmpRoverNorth.crossVectors(this.tmpNormal, this.tmpRoverEast).normalize();
+
+      // Alternate smoothly between 7.0s rolling exploration and 3.5s curious scan pauses (10.5s cycle)
+      const cycle = (elapsedTime + entry.phaseOffset * 2.1) % 10.5;
+      const isScanning = cycle >= 7.0;
+      let speedFactor = 0;
+      if (!isScanning) {
+        // Gentle acceleration / deceleration ramps at start & end of rolling interval
+        const rampUp = THREE.MathUtils.smoothstep(cycle, 0.0, 0.65);
+        const rampDown = THREE.MathUtils.smoothstep(7.0 - cycle, 0.0, 0.65);
+        speedFactor = rampUp * rampDown;
+      }
+
+      const angularRate = 0.185; // ~16.5 m * 0.185 ≈ 3.05 m/s cute brisk WALL-E roll!
+      entry.patrolClock += safeDt * angularRate * speedFactor;
+
+      // Closed organic patrol loop 11.7 m to 21.3 m around the Space Station
+      const evalLoop = (ang: number, out: THREE.Vector3) => {
+        const r = 16.5 + 4.8 * Math.sin(2.0 * ang);
+        const ex = Math.cos(ang) * r;
+        const nz = Math.sin(ang) * r;
+        out
+          .copy(this.tmpAnchor)
+          .addScaledVector(this.tmpRoverEast, ex)
+          .addScaledVector(this.tmpRoverNorth, nz);
+      };
+
+      evalLoop(entry.patrolClock, this.tmpRoverPos);
+      evalLoop(entry.patrolClock + 0.03, this.tmpRoverFwd);
+      this.tmpRoverFwd.sub(this.tmpRoverPos);
+
+      // Project robot onto exact curved planet surface at planet.position + sphereNormal * radius
+      this.tmpPlanetPos.set(cfg.position.x, cfg.position.y, cfg.position.z);
+      this.tmpNormal.copy(this.tmpRoverPos).sub(this.tmpPlanetPos).normalize();
+      this.tmpRoverPos.copy(this.tmpPlanetPos).addScaledVector(this.tmpNormal, cfg.radius);
+
+      // Project forward tangent cleanly perpendicular to local sphere normal
+      this.tmpRoverFwd.addScaledVector(this.tmpNormal, -this.tmpRoverFwd.dot(this.tmpNormal));
+      if (this.tmpRoverFwd.lengthSq() > 1e-6) {
+        this.tmpRoverFwd.normalize();
+      } else {
+        this.tmpRoverFwd.copy(this.tmpRoverEast);
+      }
+
+      this.tmpRoverBasisX.crossVectors(this.tmpNormal, this.tmpRoverFwd).normalize();
+      this.tmpRoverMat.makeBasis(this.tmpRoverBasisX, this.tmpNormal, this.tmpRoverFwd);
+
+      entry.model.group.position.copy(this.tmpRoverPos);
+      entry.model.group.quaternion.setFromRotationMatrix(this.tmpRoverMat);
+      entry.model.update(safeDt, elapsedTime + entry.phaseOffset, isScanning, speedFactor * 3.0);
+    }
+  }
+
   public update(
     ship: ShipPhysicsState,
     eva: EvaState,
@@ -3602,7 +3727,8 @@ export class SolarSystemWorld {
     elapsedTime: number,
     dt: number,
     activeConstruction?: StationConstructionState | null,
-    stationLocations?: Partial<Record<PlanetId, StationLocation>>
+    stationLocations?: Partial<Record<PlanetId, StationLocation>>,
+    robots?: Partial<Record<PlanetId, DeployedRobotState>>
   ): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.1);
 
@@ -3634,6 +3760,9 @@ export class SolarSystemWorld {
         station.update(elapsedTime, safeDt);
       }
     }
+
+    // Sync deployed WALL-E style planet explorer robots patrolling around their station
+    this.syncRobots(robots, stationLocations, elapsedTime, safeDt);
 
     // Sync live 4-stage autonomous drone construction site
     this.syncConstruction(activeConstruction ?? null, elapsedTime, safeDt);
@@ -3677,6 +3806,12 @@ export class SolarSystemWorld {
 
   public dispose(): void {
     this.disposeConstructionRig();
+    for (const entry of this.rovers.values()) {
+      this.group.remove(entry.model.group);
+      entry.model.dispose();
+    }
+    this.rovers.clear();
+
     this.disposeObjectTree(this.group);
     this.skyTexture.dispose();
     this.sunTexture.dispose();

@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import type { EmoteId, PilotProfile, PlanetId } from '../types/game';
+import { DEFAULT_ROCKET_DESIGN } from '../data/rocketDesign';
+import type { EmoteId, PilotProfile, PlanetId, RocketDesign } from '../types/game';
 import { AstronautModel } from './AstronautModel';
+import { RocketModel } from './RocketModel';
+import { RoverModel } from './RoverModel';
 import { createSpaceStationModel, type SpaceStationHandle } from './StationFactory';
 
-export type PreviewStageMode = 'astronaut' | 'station';
+export type PreviewStageMode = 'astronaut' | 'station' | 'rocket' | 'robot';
 
 const EMOTE_PREVIEW_DURATION: Record<EmoteId, number> = {
   peace: 2.8,
@@ -14,9 +17,11 @@ const EMOTE_PREVIEW_DURATION: Record<EmoteId, number> = {
 };
 
 /**
- * Lightweight, leak-free interactive 360° Three.js studio preview viewport for React modals
- * (Pilot Locker 3D Astronaut Preview & Space Stations 3D Preview).
- * Supports mouse/touch 360° orbit drag, wheel zoom, gentle auto-rotation, and live emotes.
+ * Lightweight, leak-free interactive 360° Three.js studio preview viewport for React modals:
+ * - `'astronaut'`: Pilot Locker 3D Astronaut Preview (20 outfits, 5 sizes, live `1`–`5` emotes)
+ * - `'station'`: Space Stations 3D Gallery (6 bespoke Retro-NASA stations)
+ * - `'rocket'`: Spaceship Designer 3D Hangar (10 liveries, 6 decals + custom hull name, 4 noses/fins/boosters, 5 plumes)
+ * - `'robot'`: Planet Explorer Robots 3D Gallery (6 bespoke WALL-E bots with live scan demos)
  */
 export class PreviewStage {
   private readonly container: HTMLElement;
@@ -32,6 +37,9 @@ export class PreviewStage {
   private astronaut: AstronautModel | null = null;
   private station: SpaceStationHandle | null = null;
   private currentStationId: PlanetId | null = null;
+  private rocket: RocketModel | null = null;
+  private rover: RoverModel | null = null;
+  private currentRobotId: PlanetId | null = null;
 
   // Interactive 360° orbit camera state
   private yaw = 0.25;
@@ -95,10 +103,10 @@ export class PreviewStage {
     this.renderer.setSize(w, h, false);
 
     // Crisp studio lighting: soft sky/ground hemisphere + warm key + cool cyan rim + floor bounce
-    const hemi = new THREE.HemisphereLight('#B8D8FF', '#19233D', 0.9);
+    const hemi = new THREE.HemisphereLight('#B8D8FF', '#19233D', 0.92);
     this.scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight('#FFF2DC', 2.1);
+    const keyLight = new THREE.DirectionalLight('#FFF2DC', 2.15);
     keyLight.position.set(8, 14, 12);
     this.scene.add(keyLight);
 
@@ -157,13 +165,22 @@ export class PreviewStage {
     this.starPoints = new THREE.Points(starGeo, starMat);
     this.scene.add(this.starPoints);
 
-    // Mount initial subject
+    // Mount initial subject for selected mode
     if (mode === 'astronaut') {
       this.astronaut = new AstronautModel();
       this.scene.add(this.astronaut.group);
       this.frameForAstronaut();
-    } else {
+    } else if (mode === 'station') {
       this.setStation('moon');
+    } else if (mode === 'rocket') {
+      this.rocket = new RocketModel();
+      // Rocket footpads rest at local y = -4.22 -> shift up so footpads sit flush on studio pedestal y = 0!
+      this.rocket.group.position.set(0, 4.22, 0);
+      this.rocket.applyRocketDesign(DEFAULT_ROCKET_DESIGN);
+      this.scene.add(this.rocket.group);
+      this.frameForRocket();
+    } else {
+      this.setRobot('earth');
     }
 
     // Bind 360° mouse & touch orbit listeners
@@ -186,8 +203,38 @@ export class PreviewStage {
     this.defaultDistance = Math.max(3.6, h * 2.15);
     this.minDistance = Math.max(2.0, h * 1.15);
     this.maxDistance = Math.max(7.5, h * 4.2);
+    this.yaw = this.defaultYaw;
+    this.pitch = this.defaultPitch;
     this.distance = THREE.MathUtils.clamp(this.defaultDistance, this.minDistance, this.maxDistance);
     this.floorLight.distance = 18;
+  }
+
+  private frameForRocket(): void {
+    this.pedestalGroup.scale.setScalar(2.45);
+    this.targetY = 4.2;
+    this.defaultYaw = 0.35;
+    this.defaultPitch = 0.16;
+    this.defaultDistance = 13.5;
+    this.minDistance = 7.2;
+    this.maxDistance = 24.0;
+    this.yaw = this.defaultYaw;
+    this.pitch = this.defaultPitch;
+    this.distance = this.defaultDistance;
+    this.floorLight.distance = 36;
+  }
+
+  private frameForRobot(): void {
+    this.pedestalGroup.scale.setScalar(0.88);
+    this.targetY = 0.72;
+    this.defaultYaw = 0.38;
+    this.defaultPitch = 0.24;
+    this.defaultDistance = 3.4;
+    this.minDistance = 1.9;
+    this.maxDistance = 6.8;
+    this.yaw = this.defaultYaw;
+    this.pitch = this.defaultPitch;
+    this.distance = this.defaultDistance;
+    this.floorLight.distance = 14;
   }
 
   private readonly onPointerDown = (e: PointerEvent): void => {
@@ -247,10 +294,31 @@ export class PreviewStage {
     this.activeEmote = emote;
     this.emoteElapsed = 0;
     this.emoteDuration = EMOTE_PREVIEW_DURATION[emote] ?? 3.2;
-    // Gently swing view toward front-3/4 portrait so peace sign / flex / moonwalk look awesome!
     this.yaw = 0.18;
     this.pitch = 0.16;
     this.autoRotate = false;
+  }
+
+  public setRocketDesign(design: RocketDesign): void {
+    if (this.mode !== 'rocket' || !this.rocket) return;
+    this.rocket.applyRocketDesign(design);
+  }
+
+  public setRobot(planetId: PlanetId): void {
+    if (this.mode !== 'robot') return;
+    if (this.currentRobotId === planetId && this.rover) return;
+
+    if (this.rover) {
+      this.scene.remove(this.rover.group);
+      this.rover.dispose();
+      this.rover = null;
+    }
+
+    const bot = new RoverModel(planetId);
+    this.scene.add(bot.group);
+    this.rover = bot;
+    this.currentRobotId = planetId;
+    this.frameForRobot();
   }
 
   public setStation(planetId: PlanetId): void {
@@ -265,7 +333,6 @@ export class PreviewStage {
 
     const handle = createSpaceStationModel(planetId);
     handle.setBuildProgress(1.0);
-    // Center station slightly forward so back towers & front landing pad both sit centered on pedestal
     handle.group.position.set(0, 0.45, 3.2);
     this.scene.add(handle.group);
     this.station = handle;
@@ -315,7 +382,9 @@ export class PreviewStage {
     this.elapsedTime += dt;
 
     if (this.autoRotate && !this.isDragging) {
-      this.yaw += (this.mode === 'astronaut' ? 0.36 : 0.24) * dt;
+      const spinSpeed =
+        this.mode === 'astronaut' ? 0.36 : this.mode === 'robot' ? 0.32 : this.mode === 'rocket' ? 0.28 : 0.24;
+      this.yaw += spinSpeed * dt;
     }
 
     if (this.astronaut) {
@@ -334,6 +403,18 @@ export class PreviewStage {
 
     if (this.station) {
       this.station.update(this.elapsedTime, dt);
+    }
+
+    if (this.rocket) {
+      this.rocket.setPreviewPose(dt, this.elapsedTime);
+    }
+
+    if (this.rover) {
+      // Alternate cute rolling wheels/head-tilts (4s) and periodic ground scanning cone demo (3s)!
+      const demoCycle = this.elapsedTime % 7.0;
+      const isScanning = demoCycle >= 4.0;
+      const moveSpeed = isScanning ? 0 : 1.8;
+      this.rover.update(dt, this.elapsedTime, isScanning, moveSpeed);
     }
 
     this.starPoints.rotation.y = this.elapsedTime * 0.015;
@@ -372,6 +453,14 @@ export class PreviewStage {
     if (this.station) {
       this.station.dispose();
       this.station = null;
+    }
+    if (this.rocket) {
+      this.rocket.dispose();
+      this.rocket = null;
+    }
+    if (this.rover) {
+      this.rover.dispose();
+      this.rover = null;
     }
 
     const geos = new Set<THREE.BufferGeometry>();

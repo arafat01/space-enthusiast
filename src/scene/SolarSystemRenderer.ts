@@ -4,9 +4,11 @@ import { PLANETS, PLANET_ORDER } from '../data/planets';
 import type {
   CameraMode,
   CrystalNode,
+  DeployedRobotState,
   EvaState,
   PlanetId,
   RadarTelemetry,
+  RocketDesign,
   ShipPhysicsState,
   StationConstructionState,
   StationLocation,
@@ -37,6 +39,8 @@ export interface RenderFrameParams {
   outposts: PlanetId[];
   crystals: CrystalNode[];
   pilot?: PilotProfile;
+  rocketDesign?: RocketDesign;
+  robots?: Partial<Record<PlanetId, DeployedRobotState>>;
   activeConstruction?: StationConstructionState | null;
   stationLocations?: Partial<Record<PlanetId, StationLocation>>;
   flagsPlanted?: Array<{ planetId: PlanetId; position: Vec3Tuple; normal: Vec3Tuple }>;
@@ -797,9 +801,7 @@ export class SolarSystemRenderer {
         if (!isBuilding && dist < 12) return;
       } else {
         const isRelevant =
-          planetId === ship.dominantPlanet ||
-          planetId === ship.lockedTarget ||
-          dist < cfg.soiRadius * 1.5;
+          planetId === ship.dominantPlanet || dist < cfg.soiRadius * 1.35;
         if (!isRelevant) return;
         // Hide once docked right on this station's pad (< 22 m)
         if (ship.landedPlanet === planetId && dist < 22) return;
@@ -934,6 +936,8 @@ export class SolarSystemRenderer {
       outposts,
       crystals,
       pilot,
+      rocketDesign,
+      robots,
       activeConstruction,
       stationLocations,
       flagsPlanted,
@@ -941,7 +945,10 @@ export class SolarSystemRenderer {
       elapsedTime,
     } = params;
 
-    // 1. Update rocket world transform & animations
+    // 1. Apply custom rocket design & update rocket world transform + animations
+    if (rocketDesign) {
+      this.rocket.applyRocketDesign(rocketDesign);
+    }
     this.tmpShipPos.set(ship.position.x, ship.position.y, ship.position.z);
     this.tmpShipQuat.set(
       ship.quaternion[0],
@@ -977,7 +984,7 @@ export class SolarSystemRenderer {
         this.world.syncFlags(f.planetId, f.position, f.normal);
       }
     }
-    this.world.update(ship, eva, outposts, crystals, elapsedTime, dt, activeConstruction, stationLocations);
+    this.world.update(ship, eva, outposts, crystals, elapsedTime, dt, activeConstruction, stationLocations, robots);
 
     // 5. Update active camera (EVA / COCKPIT / CHASE) + cockpit interior live telemetry
     this.updateCamera(ship, eva, cameraMode, dt, elapsedTime);
