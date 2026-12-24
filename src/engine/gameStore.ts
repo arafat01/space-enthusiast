@@ -1195,6 +1195,72 @@ export class GameController {
     this.ship = restaged;
   }
 
+  /**
+   * Transports and docks the rocket onto the built Space Station's circular launchpad deck
+   * (using the custom built stationLocations[planetId] if present, or default +Y pole station),
+   * aligned perpendicular to the planet surface, refueled & restaged.
+   */
+  private dockShipAtStationPad(planetId: PlanetId): void {
+    const planet = PLANETS[planetId];
+    const customLoc = this.stationLocations[planetId];
+    const padPos = customLoc
+      ? new Vector3(customLoc.position.x, customLoc.position.y, customLoc.position.z)
+      : new Vector3(planet.position.x, planet.position.y + planet.radius, planet.position.z);
+    const up = customLoc
+      ? new Vector3(customLoc.normal.x, customLoc.normal.y, customLoc.normal.z)
+      : new Vector3(0, 1, 0);
+    if (up.lengthSq() < 1e-6) {
+      up.set(0, 1, 0);
+    } else {
+      up.normalize();
+    }
+
+    const q = new Quaternion();
+    if (up.y < -0.9999) {
+      q.setFromAxisAngle(new Vector3(1, 0, 0), Math.PI);
+    } else {
+      q.setFromUnitVectors(new Vector3(0, 1, 0), up);
+    }
+
+    const padDeckOffset = SHIP_HALF_HEIGHT + (planetId === 'earth' ? 0 : 0.55);
+    const dockedPos: Vec3Tuple = {
+      x: padPos.x + up.x * padDeckOffset,
+      y: padPos.y + up.y * padDeckOffset,
+      z: padPos.z + up.z * padDeckOffset,
+    };
+
+    this.restageShipAtCurrentPad(planetId);
+    this.ship = {
+      ...this.ship,
+      position: dockedPos,
+      velocity: { x: 0, y: 0, z: 0 },
+      quaternion: [q.x, q.y, q.z, q.w],
+      angularVelocity: { x: 0, y: 0, z: 0 },
+      altitude: 0,
+      verticalSpeed: 0,
+      horizontalSpeed: 0,
+      speed: 0,
+      tiltDeg: 0,
+      phase: this.eva.active ? 'EVA_SURFACE' : 'PRELAUNCH',
+      dominantPlanet: planetId,
+      landedPlanet: planetId,
+      launchOrigin: planetId,
+    };
+
+    if (this.eva.active && this.eva.planetId === planetId) {
+      const distToShip = Math.hypot(
+        this.eva.position.x - dockedPos.x,
+        this.eva.position.y - dockedPos.y,
+        this.eva.position.z - dockedPos.z
+      );
+      this.eva = {
+        ...this.eva,
+        distanceToShip: distToShip,
+        nearShip: distToShip <= 7.0,
+      };
+    }
+  }
+
   private handlePhysicsEvents(events: PhysicsEvent[]): void {
     for (const evt of events) {
       switch (evt.type) {
@@ -1692,8 +1758,8 @@ export class GameController {
       this.currentLaunchpad = planetId;
       this.bankTripCargo(false);
 
-      if (this.ship.landedPlanet === planetId) {
-        this.restageShipAtCurrentPad(planetId);
+      if (this.ship.landedPlanet === planetId || this.eva.planetId === planetId) {
+        this.dockShipAtStationPad(planetId);
       } else {
         this.applyDifficultySpecToShip();
       }
@@ -1709,7 +1775,7 @@ export class GameController {
       this.pushAlert(
         'success',
         `${bp.nameEn.toUpperCase()} ONLINE!`,
-        `${bp.perkTitleEn}: ${bp.perkDetailEn}`,
+        `Ship docked on station pad · ${bp.perkTitleEn}: ${bp.perkDetailEn}`,
         6.5
       );
       this.saveProgress();
@@ -1980,11 +2046,18 @@ export class GameController {
       };
     }
 
-    // Bank cargo and restage ship automatically if landing at Earth or a built Outpost
+    // Bank cargo and automatically transport/dock ship onto built Space Station pad
     if (this.outposts.includes(planetId)) {
       this.bankTripCargo(true);
       this.currentLaunchpad = planetId;
-      this.restageShipAtCurrentPad(planetId);
+      this.dockShipAtStationPad(planetId);
+      const bp = STATIONS[planetId];
+      this.pushAlert(
+        'success',
+        `DOCKED AT ${bp.nameEn.toUpperCase()}`,
+        'Ship transported to station pad, refueled & restaged!',
+        5.0
+      );
     }
 
     // Spawn surface mineral crystals for this landing

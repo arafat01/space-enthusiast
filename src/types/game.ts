@@ -152,6 +152,17 @@ export interface PlanetScreenMarker {
   distance: number;
 }
 
+export interface StationScreenMarker {
+  planetId: PlanetId;
+  x: number;
+  y: number;
+  visible: boolean;
+  inFront: boolean;
+  distance: number;
+  isBuilding: boolean;
+  progress: number;
+}
+
 export interface RadarTelemetry {
   targetId: PlanetId | null;
   targetName: string;

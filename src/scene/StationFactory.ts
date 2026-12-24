@@ -93,7 +93,10 @@ function createRadarDishAssembly(
  * Creates one of 6 unique, architecturally distinct Retro-NASA space stations split cleanly
  * into 4 progressive construction stages (`[foundation, framework, modules, powerAndBeacons]`).
  */
-export function createSpaceStationModel(planetId: PlanetId): SpaceStationHandle {
+export function createSpaceStationModel(
+  planetId: PlanetId,
+  options?: { showSkyBeacon?: boolean }
+): SpaceStationHandle {
   const group = new THREE.Group();
   const s0 = new THREE.Group(); // Stage 1: Foundation & anchors
   const s1 = new THREE.Group(); // Stage 2: Structural framework & connectors
@@ -683,6 +686,49 @@ export function createSpaceStationModel(planetId: PlanetId): SpaceStationHandle 
     s3.add(padHalo);
   }
 
+  // Optional vertical Orbital Sky Beacon Beam so built stations are visible from space & across craters
+  let skyBeaconOuterMat: THREE.MeshBasicMaterial | null = null;
+  let skyBeaconInnerMat: THREE.MeshBasicMaterial | null = null;
+  if (options?.showSkyBeacon) {
+    const beaconPalette: Record<PlanetId, string> = {
+      earth: '#4EC5FF',
+      moon: '#2CE6FF',
+      mars: '#FF7A4D',
+      venus: '#FFB84D',
+      mercury: '#FFD972',
+      titan: '#38E59B',
+    };
+    const beamColor = beaconPalette[planetId];
+    const beamHeight = 96;
+    skyBeaconOuterMat = new THREE.MeshBasicMaterial({
+      color: beamColor,
+      transparent: true,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    skyBeaconInnerMat = new THREE.MeshBasicMaterial({
+      color: '#FFFFFF',
+      transparent: true,
+      opacity: 0.26,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const outerBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 1.35, beamHeight, 12, 1, true),
+      skyBeaconOuterMat
+    );
+    outerBeam.position.set(0, beamHeight * 0.5 + 1.0, 0);
+    const innerBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.35, beamHeight, 8, 1, true),
+      skyBeaconInnerMat
+    );
+    innerBeam.position.set(0, beamHeight * 0.5 + 1.0, 0);
+    s3.add(outerBeam, innerBeam);
+  }
+
   const stageGroups: [THREE.Group, THREE.Group, THREE.Group, THREE.Group] = [s0, s1, s2, s3];
 
   const setBuildProgress = (progress: number): void => {
@@ -725,6 +771,11 @@ export function createSpaceStationModel(planetId: PlanetId): SpaceStationHandle 
     }
     for (let i = 0; i < glowMats.length; i++) {
       glowMats[i].emissiveIntensity = 1.25 + 0.38 * Math.sin(elapsedTime * 3.1 + i * 0.9);
+    }
+    if (skyBeaconOuterMat && skyBeaconInnerMat) {
+      const wave = 0.5 + 0.5 * Math.sin(elapsedTime * 2.4);
+      skyBeaconOuterMat.opacity = 0.1 + 0.07 * wave;
+      skyBeaconInnerMat.opacity = 0.2 + 0.12 * wave;
     }
   };
 

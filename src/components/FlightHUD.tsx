@@ -35,8 +35,10 @@ import type {
   RadarTelemetry,
   ShipPhysicsState,
   StationConstructionState,
+  StationScreenMarker,
 } from '../types/game';
 import { CockpitRadar } from './CockpitRadar';
+import { StationWaypoints } from './StationWaypoints';
 import type { SpotlightTarget } from './WalkthroughModal';
 
 export interface SkyPlanetMarker {
@@ -59,6 +61,7 @@ export interface FlightHUDProps {
   spotlightTarget?: SpotlightTarget;
   isPaused?: boolean;
   planetMarkers?: Record<PlanetId, SkyPlanetMarker>;
+  stationMarkers?: StationScreenMarker[];
   onSelectTarget?: (planetId: PlanetId) => void;
   mouseSteerEnabled?: boolean;
   pointerLocked?: boolean;
@@ -155,6 +158,7 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
   spotlightTarget = null,
   isPaused = false,
   planetMarkers,
+  stationMarkers,
   onSelectTarget,
   mouseSteerEnabled = false,
   pointerLocked = false,
@@ -491,6 +495,9 @@ export const FlightHUD: React.FC<FlightHUDProps> = ({
 
       {/* 3D Sky Target Diamond Overlay */}
       {renderSkyTargetMarker()}
+
+      {/* 3D Built/Building Space Station Waypoint Markers */}
+      <StationWaypoints markers={stationMarkers} hidden={prefs.minimalHud} />
 
       {/* SLIM TOP BAR */}
       <header className="hud-top-bar is-slim">

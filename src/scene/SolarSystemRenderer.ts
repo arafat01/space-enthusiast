@@ -10,6 +10,7 @@ import type {
   ShipPhysicsState,
   StationConstructionState,
   StationLocation,
+  StationScreenMarker,
   Vec3Tuple,
 } from '../types/game';
 import { AstronautModel } from './AstronautModel';
@@ -108,6 +109,7 @@ export class SolarSystemRenderer {
     mercury: { x: 0.5, y: 0.5, visible: false, inFront: false, distance: 0 },
     titan: { x: 0.5, y: 0.5, visible: false, inFront: false, distance: 0 },
   };
+  private stationMarkers: StationScreenMarker[] = [];
 
   // Orbital pointer-drag camera offsets (CHASE mode) + independent GTA/CS2 EVA camera
   private isDragging = false;
@@ -407,6 +409,10 @@ export class SolarSystemRenderer {
 
   public getPlanetMarkers(): Record<PlanetId, PlanetScreenMarker> {
     return this.planetMarkers;
+  }
+
+  public getStationMarkers(): StationScreenMarker[] {
+    return this.stationMarkers;
   }
 
   private syncDetachedParts(ship: ShipPhysicsState): void {
@@ -757,6 +763,102 @@ export class SolarSystemRenderer {
     }
   }
 
+  private updateStationMarkers(
+    outposts: PlanetId[],
+    stationLocations: Partial<Record<PlanetId, StationLocation>> | undefined,
+    activeConstruction: StationConstructionState | null | undefined,
+    ship: ShipPhysicsState,
+    eva: EvaState
+  ): void {
+    const next: StationScreenMarker[] = [];
+    const observerPos = eva.active
+      ? this.tmpOffset.set(eva.position.x, eva.position.y, eva.position.z)
+      : this.tmpOffset.set(ship.position.x, ship.position.y, ship.position.z);
+
+    const projectBeacon = (
+      planetId: PlanetId,
+      worldPos: Vec3Tuple,
+      normal: Vec3Tuple,
+      isBuilding: boolean,
+      progress: number
+    ) => {
+      const cfg = PLANETS[planetId];
+      // Float marker 14 m above the station roof/pad along the surface normal
+      this.tmpProject.set(
+        worldPos.x + normal.x * 14,
+        worldPos.y + normal.y * 14,
+        worldPos.z + normal.z * 14
+      );
+      const dist = this.tmpProject.distanceTo(observerPos);
+
+      if (eva.active) {
+        if (eva.planetId !== planetId) return;
+        // Hide if standing right inside the station pad (< 12 m)
+        if (!isBuilding && dist < 12) return;
+      } else {
+        const isRelevant =
+          planetId === ship.dominantPlanet ||
+          planetId === ship.lockedTarget ||
+          dist < cfg.soiRadius * 1.5;
+        if (!isRelevant) return;
+        // Hide once docked right on this station's pad (< 22 m)
+        if (ship.landedPlanet === planetId && dist < 22) return;
+      }
+
+      this.tmpCamSpace.copy(this.tmpProject).applyMatrix4(this.tmpInvCamMatrix);
+      const inFront = this.tmpCamSpace.z < -0.1;
+
+      this.tmpProject.project(this.camera);
+      let x = (this.tmpProject.x + 1) * 0.5;
+      let y = (1 - this.tmpProject.y) * 0.5;
+      if (!inFront) {
+        x = 1 - x;
+        y = 1 - y;
+      }
+
+      const visible = inFront && x >= 0.03 && x <= 0.97 && y >= 0.07 && y <= 0.88;
+      next.push({
+        planetId,
+        x,
+        y,
+        visible,
+        inFront,
+        distance: dist,
+        isBuilding,
+        progress,
+      });
+    };
+
+    const builtSet = new Set<PlanetId>(outposts);
+    for (const id of builtSet) {
+      const cfg = PLANETS[id];
+      const loc = stationLocations?.[id];
+      if (loc) {
+        projectBeacon(id, loc.position, loc.normal, false, 1);
+      } else {
+        projectBeacon(
+          id,
+          { x: cfg.position.x, y: cfg.position.y + cfg.radius, z: cfg.position.z },
+          { x: 0, y: 1, z: 0 },
+          false,
+          1
+        );
+      }
+    }
+
+    if (activeConstruction && !builtSet.has(activeConstruction.planetId)) {
+      projectBeacon(
+        activeConstruction.planetId,
+        activeConstruction.position,
+        activeConstruction.normal,
+        true,
+        activeConstruction.progress
+      );
+    }
+
+    this.stationMarkers = next;
+  }
+
   /**
    * Computes seamless sky-to-space atmospheric transitions (daytime sky background,
    * exponential horizon fog, starfield fading, atmospheric lighting bounce, and
@@ -899,9 +1001,10 @@ export class SolarSystemRenderer {
     // 6. Apply seamless sky-to-space atmospheric background, fog, star fade, and cloud shell LOD
     this.updateAtmosphericSky();
 
-    // 7. Render frame & project all 6 planet centers to normalized screen space (0..1)
+    // 7. Render frame & project all 6 planet centers + built/building space stations to normalized screen space (0..1)
     this.renderer.render(this.scene, this.camera);
     this.updateAllPlanetMarkers();
+    this.updateStationMarkers(outposts, stationLocations, activeConstruction, ship, eva);
 
     const targetId = ship.lockedTarget ?? radar.targetId;
     if (!targetId) {

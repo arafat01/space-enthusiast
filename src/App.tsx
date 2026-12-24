@@ -27,6 +27,7 @@ import type {
   PlanetId,
   ResourceInventory,
   SaveProgress,
+  StationScreenMarker,
   UpgradeKey,
 } from './types/game';
 
@@ -64,6 +65,7 @@ export default function App() {
   const [planetMarkers, setPlanetMarkers] = useState<
     Record<PlanetId, PlanetScreenMarker> | undefined
   >(undefined);
+  const [stationMarkers, setStationMarkers] = useState<StationScreenMarker[]>([]);
   const [muted, setMuted] = useState(false);
   const [showTouchControls, setShowTouchControls] = useState<boolean>(() =>
     detectTouchDevice()
@@ -309,6 +311,7 @@ export default function App() {
           mercury: { ...allMarkers.mercury },
           titan: { ...allMarkers.titan },
         });
+        setStationMarkers(renderer.getStationMarkers().map((m) => ({ ...m })));
       }
     };
 
@@ -654,6 +657,7 @@ export default function App() {
           ship={snapshot.ship}
           radar={liveRadar}
           planetMarkers={planetMarkers}
+          stationMarkers={stationMarkers}
           difficulty={snapshot.difficulty}
           cameraMode={snapshot.cameraMode}
           alerts={snapshot.alerts}
@@ -710,6 +714,7 @@ export default function App() {
           crystals={snapshot.crystals}
           resources={availableResources}
           outposts={snapshot.outposts}
+          stationMarkers={stationMarkers}
           pointerLocked={pointerLocked}
           pilot={snapshot.pilot}
           hudPreferences={snapshot.hudPreferences}

@@ -2864,7 +2864,7 @@ export class SolarSystemWorld {
         earthBeaconMatRef = spaceport.beaconMat;
         earthRadarDishRef = spaceport.radarDish;
       } else {
-        const station = createSpaceStationModel(id);
+        const station = createSpaceStationModel(id, { showSkyBeacon: true });
         station.group.position.set(cfg.position.x, cfg.position.y + cfg.radius, cfg.position.z);
         station.group.visible = false;
         this.group.add(station.group);

@@ -29,7 +29,9 @@ import type {
   ResourceInventory,
   ShipPhysicsState,
   StationConstructionState,
+  StationScreenMarker,
 } from '../types/game';
+import { StationWaypoints } from './StationWaypoints';
 
 export interface EvaHUDProps {
   eva: EvaState;
@@ -37,6 +39,7 @@ export interface EvaHUDProps {
   crystals: CrystalNode[];
   resources: ResourceInventory;
   outposts: PlanetId[];
+  stationMarkers?: StationScreenMarker[];
   pointerLocked?: boolean;
   pilot?: PilotProfile;
   hudPreferences?: HudPreferences;
@@ -86,6 +89,7 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
   crystals,
   resources,
   outposts,
+  stationMarkers,
   pointerLocked = false,
   pilot,
   hudPreferences,
@@ -157,6 +161,9 @@ export const EvaHUD: React.FC<EvaHUDProps> = ({
 
   return (
     <div className="eva-hud-layer">
+      {/* 3D Built/Building Space Station Waypoint Markers */}
+      <StationWaypoints markers={stationMarkers} hidden={prefs.minimalHud} />
+
       {/* SLIM TOP EVA BAR */}
       <header className="eva-top-bar">
         <div className="eva-planet-pill" title={planetWeather(planetId)}>
