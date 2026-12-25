@@ -7834,3 +7834,158 @@ body,
 }
 
 
+
+/* ============================================================================
+   NATIVE iOS WKWEBVIEW POLISH, LANDSCAPE GUARD & FULLSCREEN INSTALL BANNER
+   ============================================================================ */
+
+html,
+body,
+#root,
+.app-root {
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.landscape-guard-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 35%, rgba(22, 36, 68, 0.96), rgba(7, 11, 24, 0.99));
+  backdrop-filter: blur(18px);
+}
+
+.landscape-guard-card {
+  width: 100%;
+  max-width: 340px;
+  padding: 26px 22px;
+  border-radius: 18px;
+  background: rgba(15, 22, 42, 0.92);
+  border: 1px solid rgba(44, 230, 255, 0.42);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), 0 0 28px rgba(44, 230, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.landscape-phone-anim {
+  width: 78px;
+  height: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.landscape-phone-frame {
+  width: 44px;
+  height: 70px;
+  border-radius: 10px;
+  border: 2.5px solid var(--accent-cyan);
+  background: rgba(44, 230, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  animation: rotatePhoneHint 2.6s ease-in-out infinite;
+}
+
+.landscape-phone-notch {
+  position: absolute;
+  top: 4px;
+  width: 14px;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(44, 230, 255, 0.65);
+}
+
+.landscape-rotate-icon {
+  color: var(--accent-gold);
+}
+
+@keyframes rotatePhoneHint {
+  0%, 15% {
+    transform: rotate(0deg);
+  }
+  45%, 70% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.landscape-guard-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-ceramic);
+}
+
+.landscape-guard-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.48;
+  color: var(--text-muted);
+}
+
+.landscape-guard-skip {
+  margin-top: 4px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(30, 41, 66, 0.55);
+  border: 1px solid rgba(154, 179, 214, 0.28);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.landscape-guard-skip:hover {
+  color: var(--text-ceramic);
+  border-color: var(--border-bright);
+}
+
+.ios-install-banner {
+  position: fixed;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 65;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(15, 22, 42, 0.94);
+  border: 1px solid rgba(44, 230, 255, 0.45);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+  color: var(--text-ceramic);
+  font-size: 11.5px;
+  font-weight: 600;
+  max-width: calc(100vw - 24px);
+  backdrop-filter: blur(12px);
+}
+
+.ios-install-icon {
+  color: var(--accent-cyan);
+  flex-shrink: 0;
+}
+
+.ios-install-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}

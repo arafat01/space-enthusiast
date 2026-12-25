@@ -3,6 +3,7 @@ import { SoundEngine } from './audio/SoundEngine';
 import { EvaHUD } from './components/EvaHUD';
 import { FlightHUD } from './components/FlightHUD';
 import { HangarModal } from './components/HangarModal';
+import { IosInstallBanner, LandscapeGuard } from './components/LandscapeGuard';
 import { DiscoveryBanner, FailureModal, TitleOverlay } from './components/MissionModals';
 import { MobileControls } from './components/MobileControls';
 import { PilotCustomizerModal } from './components/PilotCustomizerModal';
@@ -19,6 +20,7 @@ import {
   type GameSnapshot,
   type SoundEventType,
 } from './engine/gameStore';
+import { hideNativeSplash, isNativeIosApp, nativeHaptics } from './native/iosBridge';
 import {
   SolarSystemRenderer,
   type PlanetScreenMarker,
@@ -35,6 +37,7 @@ import type {
 
 function detectTouchDevice(): boolean {
   if (typeof window === 'undefined') return false;
+  if (isNativeIosApp()) return true;
   return (
     'ontouchstart' in window ||
     navigator.maxTouchPoints > 0 ||
@@ -104,69 +107,90 @@ export default function App() {
       switch (evt) {
         case 'IGNITION':
           sound.playIgnition();
+          nativeHaptics.ignition();
           break;
         case 'BOOSTER_SEP':
           sound.playStageSep();
+          nativeHaptics.stageSep();
           break;
         case 'FAIRING_SEP':
           sound.playFairingPop();
+          nativeHaptics.fairingPop();
           break;
         case 'CHUTE_OPEN':
           sound.playChuteOpen();
+          nativeHaptics.chuteOpen();
           break;
         case 'CHUTE_WARN':
         case 'CHUTE_SHRED':
           sound.playChuteBlocked();
+          nativeHaptics.warning();
           break;
         case 'LEGS_TOGGLE':
           sound.playUiClick();
+          nativeHaptics.stageSep();
           break;
         case 'TOUCHDOWN_SAFE':
           sound.playTouchdown();
+          nativeHaptics.touchdownSafe();
           break;
         case 'TOUCHDOWN_BOUNCE':
           sound.playStageSep();
+          nativeHaptics.touchdownBounce();
           break;
         case 'CRASH':
           sound.playCrash();
+          nativeHaptics.crash();
           break;
         case 'HEAT_WARN':
           sound.playThermalAlarm();
+          nativeHaptics.warning();
           break;
         case 'BRAKE_PREPARE':
           sound.playRadarChime('PREPARE');
+          nativeHaptics.uiTap();
           break;
         case 'BRAKE_NOW':
           sound.playRadarChime('BRAKE_NOW');
+          nativeHaptics.warning();
           break;
         case 'OVERSHOOT':
           sound.playRadarChime('OVERSHOOT');
+          nativeHaptics.warning();
           break;
         case 'CRYSTAL_COLLECTED':
           sound.playCrystalCollect();
+          nativeHaptics.crystalCollect();
           break;
         case 'FLAG_PLANTED':
         case 'OUTPOST_BUILT':
           sound.playFlagPlant();
+          nativeHaptics.success();
           break;
         case 'UPGRADE_BOUGHT':
           sound.playUpgrade();
+          nativeHaptics.success();
           break;
         case 'ROBOT_CHIRP':
           sound.playRobotChirp();
+          nativeHaptics.robotChirp();
           break;
         case 'LASER_SHOT':
           sound.playLaserShot();
+          nativeHaptics.laserShot();
           break;
         case 'BOUNCE_PAD':
           sound.playBouncePad();
+          nativeHaptics.bouncePad();
           break;
         case 'PARTY_FIREWORKS':
           sound.playPartyFireworks();
+          nativeHaptics.partyFireworks();
           break;
         case 'CHECKPOINT_SAVED':
         case 'UI_CLICK':
           sound.playUiClick();
+          nativeHaptics.uiTap();
           break;
       }
     });
@@ -185,6 +209,7 @@ export default function App() {
     const renderer = new SolarSystemRenderer(container);
     rendererRef.current = renderer;
     renderer.setMouseSteerEnabled(mouseSteerEnabledRef.current);
+    void hideNativeSplash();
     const unsubPointerLock = renderer.onPointerLockChange((locked) => {
       setPointerLocked(locked);
     });
@@ -999,6 +1024,12 @@ export default function App() {
         bonusText={discoveryBonusText}
         onDismiss={() => controllerRef.current!.dismissDiscoveryBanner()}
       />
+
+      {/* iPhone Fullscreen Safari Install Tip (only on mobile Safari Title Screen) */}
+      {snapshot.screen === 'TITLE' && <IosInstallBanner />}
+
+      {/* Landscape-Only Rotation Guard for Mobile Web / PWA */}
+      <LandscapeGuard />
     </div>
   );
 }
